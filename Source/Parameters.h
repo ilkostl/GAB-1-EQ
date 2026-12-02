@@ -1,0 +1,82 @@
+// GAB-1 EQ - parameter IDs, ranges and text formatting
+
+#pragma once
+
+#include <juce_audio_processors/juce_audio_processors.h>
+#include "EqMath.h"
+
+namespace gab1
+{
+
+constexpr float maxBandGainDb = 15.0f;
+constexpr float maxOutputGainDb = 15.0f;
+constexpr float minFreq = 20.0f, maxFreq = 20000.0f;
+
+// "lc_freq", "b3_gain", "hc_slope", ...
+inline juce::String paramId (int node, const juce::String& name)
+{
+    if (node == lowCutNode)  return "lc_" + name;
+    if (node == highCutNode) return "hc_" + name;
+    return "b" + juce::String (node) + "_" + name;
+}
+
+inline const juce::String outputGainId = "out_gain";
+inline const juce::String impactId = "impact";
+inline const juce::String bypassId = "bypass";
+
+inline juce::String nodeName (int node)
+{
+    if (node == lowCutNode)  return "Low Cut";
+    if (node == highCutNode) return "High Cut";
+    return "Band " + juce::String (node);
+}
+
+inline juce::String nodeShortName (int node)
+{
+    if (node == lowCutNode)  return "LC";
+    if (node == highCutNode) return "HC";
+    return juce::String (node);
+}
+
+inline juce::Colour nodeColour (int node)
+{
+    static const juce::uint32 colours[numNodes] = {
+        0xff9aa5b1, // low cut
+        0xffff6b6b, 0xffffa94d, 0xffffd43b, 0xff69db7c, 0xff4dabf7,
+        0xffb197fc  // high cut
+    };
+    return juce::Colour (colours[juce::jlimit (0, numNodes - 1, node)]);
+}
+
+inline juce::String formatFreq (float hz)
+{
+    if (hz < 100.0f)   return juce::String (hz, 1) + " Hz";
+    if (hz < 1000.0f)  return juce::String (juce::roundToInt (hz)) + " Hz";
+    if (hz < 10000.0f) return juce::String (hz / 1000.0f, 2) + " kHz";
+    return juce::String (hz / 1000.0f, 1) + " kHz";
+}
+
+inline juce::String formatGain (float db)
+{
+    return (db > 0.0f ? "+" : "") + juce::String (db, 1) + " dB";
+}
+
+// Logarithmic range: knob travel and automation feel even across the range
+inline juce::NormalisableRange<float> logRange (float start, float end)
+{
+    return { start, end,
+             [] (float s, float e, float n) { return s * std::pow (e / s, n); },
+             [] (float s, float e, float v) { return std::log (v / s) / std::log (e / s); },
+             [] (float s, float e, float v) { return juce::jlimit (s, e, v); } };
+}
+
+inline float parseFreq (const juce::String& text)
+{
+    const auto t = text.trim().toLowerCase();
+    auto v = t.getFloatValue();
+    if (t.containsChar ('k'))
+        v *= 1000.0f;
+    return v;
+}
+
+} // namespace gab1

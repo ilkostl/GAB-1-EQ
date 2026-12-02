@@ -1,0 +1,54 @@
+# Builds GAB-1 EQ on GitHub's free Mac and Windows machines.
+# Push this project to a GitHub repository (or click "Run workflow" on the
+# Actions tab) and download the finished plugins from the run's "Artifacts".
+
+name: Build GAB-1 EQ
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-14
+            artifact: GAB-1-EQ-Mac-VST3-AU
+          - os: windows-2022
+            artifact: GAB-1-EQ-Windows-VST3
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        run: cmake --build build --config Release --parallel 4
+
+      - name: Package (Mac)
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p out
+          cp -R "build/GAB1EQ_artefacts/Release/VST3/GAB-1 EQ.vst3" out/
+          cp -R "build/GAB1EQ_artefacts/Release/AU/GAB-1 EQ.component" out/
+          cp -R "build/GAB1EQ_artefacts/Release/Standalone/GAB-1 EQ.app" out/
+          codesign --force --deep --sign - "out/GAB-1 EQ.vst3" "out/GAB-1 EQ.component" "out/GAB-1 EQ.app"
+          cp "Packaging/Install Downloaded GAB-1 EQ (Mac).command" out/
+          chmod +x out/*.command
+
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force out | Out-Null
+          Copy-Item -Recurse "build/GAB1EQ_artefacts/Release/VST3/GAB-1 EQ.vst3" out/
+          Copy-Item "build/GAB1EQ_artefacts/Release/Standalone/GAB-1 EQ.exe" out/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: out
