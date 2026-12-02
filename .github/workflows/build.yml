@@ -16,9 +16,14 @@ jobs:
         include:
           - os: macos-latest
             artifact: GAB-1-EQ-Mac-VST3-AU
+          # Same universal Mac plugin, built on GitHub's Intel Macs (a backup
+          # route for when the Apple Silicon machines are busy)
+          - os: macos-15-intel
+            artifact: GAB-1-EQ-Mac-VST3-AU-intel-built
           - os: windows-2022
             artifact: GAB-1-EQ-Windows-VST3
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
 
     steps:
       - uses: actions/checkout@v4
