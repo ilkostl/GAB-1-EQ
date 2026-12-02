@@ -14,7 +14,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-14
+          - os: macos-latest
             artifact: GAB-1-EQ-Mac-VST3-AU
           - os: windows-2022
             artifact: GAB-1-EQ-Windows-VST3
