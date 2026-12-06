@@ -1,9 +1,12 @@
-// Runs the real GAB-1 EQ processor without a DAW: audio accuracy, click tests,
+// Runs the real GAB-2 EQ processor without a DAW: audio accuracy, click tests,
 // block-size independence, state save/restore, and renders the UI to a PNG.
 
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include "ReferenceScenario.h"
 #include <cstdio>
+#include <cstdlib>
+#include <cstring>
 
 using namespace gab1;
 
@@ -228,6 +231,161 @@ int main (int argc, char** argv)
         resetToDefaults (p);
     }
 
+
+    std::puts ("GAB-2 colour stage (Mode + Intensity)");
+    {
+        // Same stereo test material for all of these: loud, bass-heavy, with noise
+        auto renderMusic = [&] (int blockSize, std::function<void (int)> atBlock = {}, int numBlocksTotal = 200, double rate = 48000.0)
+        {
+            p.setPlayConfigDetails (2, 2, rate, blockSize);
+            p.prepareToPlay (rate, blockSize);
+            juce::Random rng (7);
+            juce::AudioBuffer<float> buffer (2, blockSize);
+            juce::MidiBuffer midi;
+            std::vector<float> out;
+            long t = 0;
+            for (int block = 0; block < numBlocksTotal * 480 / blockSize; ++block)
+            {
+                if (atBlock) atBlock (block * blockSize);
+                for (int i = 0; i < blockSize; ++i, ++t)
+                {
+                    double x = 0.0;
+                    for (double f0 : { 55.0, 110.0, 330.0, 1200.0 })
+                        for (int h = 1; f0 * h < 18000.0; ++h)
+                            x += 0.12 / std::pow ((double) h, 1.1) * std::sin (2.0 * pi * f0 * h * (double) t / rate + h);
+                    x += 0.02 * (rng.nextFloat() * 2.0f - 1.0f);
+                    buffer.setSample (0, i, (float) x);
+                    buffer.setSample (1, i, (float) (0.9 * x));
+                }
+                p.processBlock (buffer, midi);
+                for (int i = 0; i < blockSize; ++i)          // interleaved, so the order doesn't depend on block size
+                    for (int ch = 0; ch < 2; ++ch)
+                        out.push_back (buffer.getSample (ch, i));
+            }
+            return out;
+        };
+
+        resetToDefaults (p);
+        check ("default Mode is Digital, Intensity 50", p.getMode() == modeDigital
+               && std::abs (p.apvts.getRawParameterValue (intensityId)->load() - 50.0f) < 1e-6f);
+        check ("reports no latency in any mode", p.getLatencySamples() == 0);
+
+        // 1) Digital is bit-for-bit GAB-1 EQ 1.4
+        if (const char* refPath = std::getenv ("GAB2_REFERENCE"))
+        {
+            juce::MemoryBlock refData;
+            if (juce::File (refPath).loadFileAsData (refData))
+            {
+                Gab1Processor fresh;
+                const auto mine = renderReferenceScenario (fresh);
+                const bool same = refData.getSize() == mine.size() * sizeof (float)
+                                  && std::memcmp (refData.getData(), mine.data(), refData.getSize()) == 0;
+                check ("Digital mode is bit-identical to GAB-1 EQ 1.4", same,
+                       juce::String ((int) mine.size()) + " samples compared");
+            }
+            else check ("reference file readable", false, refPath);
+        }
+        else std::puts ("  --  (set GAB2_REFERENCE=<v1.4 dump> to compare Digital against GAB-1 EQ 1.4)");
+
+        resetToDefaults (p);
+        const auto digital = renderMusic (480);
+
+        // 2) Intensity 0 adds nothing, in either mode
+        for (int mode : { modeAnalog, modeTube })
+        {
+            resetToDefaults (p);
+            setParam (p, "mode", (float) mode);
+            setParam (p, "intensity", 0.0f);
+            const auto zero = renderMusic (480);
+            check (mode == modeAnalog ? "Analog at Intensity 0 equals Digital exactly" : "Tube at Intensity 0 equals Digital exactly",
+                   zero == digital);
+        }
+
+        // 3) Modes change the sound, as heard: more harmonics, same loudness
+        for (int mode : { modeAnalog, modeTube })
+            for (float intensity : { 50.0f, 100.0f })
+            {
+                resetToDefaults (p);
+                setParam (p, "mode", (float) mode);
+                setParam (p, "intensity", intensity);
+                const auto out = renderMusic (480);
+                double diffSum = 0, refSum = 0;
+                for (size_t i = 24000; i < out.size(); ++i)
+                {
+                    diffSum += (double) (out[i] - digital[i]) * (out[i] - digital[i]);
+                    refSum += (double) digital[i] * digital[i];
+                }
+                const double addedDb = 10.0 * std::log10 (diffSum / refSum);
+                const double levelDb = rmsDb (out, 24000) - rmsDb (digital, 24000);
+                bool finite = true;
+                for (float v : out) if (! std::isfinite (v)) finite = false;
+                check ((juce::String (mode == modeAnalog ? "Analog " : "Tube ") + juce::String ((int) intensity)
+                        + ": audible change, loudness within 1 dB").toRawUTF8(),
+                       finite && addedDb > -45.0 && addedDb < -8.0 && std::abs (levelDb) < 1.0,
+                       "colour is " + juce::String (addedDb, 1) + " dB below the music, level " + juce::String (levelDb, 2) + " dB");
+            }
+
+        // 4) Block size must not change the sound
+        {
+            resetToDefaults (p);
+            setParam (p, "mode", 1.0f);
+            const auto a = renderMusic (480);
+            const auto b = renderMusic (32);
+            double maxDiff = 0;
+            for (size_t i = 0; i < a.size(); ++i) maxDiff = std::max (maxDiff, (double) std::abs (a[i] - b[i]));
+            check ("Analog: 480-sample and 32-sample blocks give identical output", maxDiff < 1e-6, juce::String (maxDiff, 9));
+        }
+
+        // 5) No clicks while slamming Mode and Intensity (100 Hz test tone, same detector as above)
+        {
+            resetToDefaults (p);
+            auto out = run (p, 100.0, 48000 * 3, 512, [&] (int pos)
+            {
+                const int block = pos / 512;
+                if (block % 10 != 0) return;
+                setParam (p, "mode", (float) ((block / 10) % 3));
+                setParam (p, "intensity", (block / 10) % 2 == 0 ? 100.0f : 0.0f);
+            });
+            const double clickDb = clickLevelDb (out);
+            check ("no clicks while switching modes and slamming Intensity", clickDb < -80.0,
+                   "click energy " + juce::String (clickDb, 1) + " dB");
+            resetToDefaults (p);
+            run (p, 100.0, 4800, 512);
+        }
+
+        // 6) Stable at other sample rates and with extreme input
+        for (double rate : { 44100.0, 96000.0 })
+        {
+            resetToDefaults (p);
+            setParam (p, "mode", 1.0f);
+            setParam (p, "intensity", 100.0f);
+            setParam (p, "impact", 200.0f);
+            setParam (p, "b2_gain", 15.0f);
+            const auto out = renderMusic (512, {}, 40, rate);
+            bool finite = true; float peak = 0;
+            for (float v : out) { if (! std::isfinite (v)) finite = false; peak = std::max (peak, std::abs (v)); }
+            check ((juce::String ("Analog 100 + boosted EQ at ") + juce::String ((int) rate) + " Hz: stable, no NaN").toRawUTF8(),
+                   finite && peak < 20.0f, "peak " + juce::String (peak, 2));
+        }
+
+        // 7) Mode and Intensity are saved with the session
+        {
+            resetToDefaults (p);
+            setParam (p, "mode", 2.0f);
+            setParam (p, "intensity", 73.0f);
+            juce::MemoryBlock state;
+            p.getStateInformation (state);
+            resetToDefaults (p);
+            p.setStateInformation (state.getData(), (int) state.getSize());
+            check ("Mode and Intensity come back after save/restore",
+                   p.getMode() == modeTube && std::abs (p.apvts.getRawParameterValue (intensityId)->load() - 73.0f) < 0.01f);
+        }
+
+        resetToDefaults (p);
+        p.setPlayConfigDetails (2, 2, 48000.0, 512);
+        p.prepareToPlay (48000.0, 512);
+    }
+
     std::puts ("Save / restore");
     {
         setParam (p, "b4_gain", 7.5f);
@@ -288,7 +446,7 @@ int main (int argc, char** argv)
         setParam (p, "out_gain", -1.5f);
 
         std::unique_ptr<juce::AudioProcessorEditor> editor (p.createEditor());
-        editor->setSize (1060, 700);
+        editor->setSize (1180, 700);
         auto* gabEditor = dynamic_cast<Gab1Editor*> (editor.get());
 
         // Feed a guitar-chord-like test signal (E, A, D with harmonics, plus a little noise)
@@ -315,6 +473,7 @@ int main (int argc, char** argv)
 
         auto snapshot = [&] (const juce::String& name)
         {
+            gabEditor->updateColourControls();
             gabEditor->getGraph().refresh();
             auto image = editor->createComponentSnapshot (editor->getLocalBounds(), true, 2.0f);
             const auto file = juce::File (juce::String (argv[1])).getChildFile (name);
@@ -324,6 +483,14 @@ int main (int argc, char** argv)
             std::printf ("UI rendered to %s\n", file.getFullPathName().toRawUTF8());
         };
 
+        snapshot ("gab2-digital.png");
+        setParam (p, "mode", 1.0f);
+        snapshot ("gab2-analog.png");
+        setParam (p, "mode", 2.0f);
+        setParam (p, "intensity", 75.0f);
+        snapshot ("gab2-tube.png");
+        setParam (p, "mode", 0.0f);
+        setParam (p, "intensity", 50.0f);
         snapshot ("gab1-range18.png");
         gabEditor->setDisplayRange (6);
         setParam (p, "b4_gain", 1.5f); setParam (p, "b2_gain", -2.5f); setParam (p, "b1_gain", 2.0f);

@@ -1,4 +1,4 @@
-// GAB-1 EQ - Parametric EQ by Elteko Sound Design
+// GAB-2 EQ - Parametric EQ by Elteko Sound Design
 
 #pragma once
 
@@ -83,6 +83,19 @@ private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (NodeStrip)
 };
 
+// Small landscape picture of the selected mode's gear: digital display, analog transformer
+// module or a pair of glass tubes. Drawn in code (no image files). Purely visual.
+class ModeIcon : public juce::Component
+{
+public:
+    void setMode (int newMode, float newGlow);
+    void paint (juce::Graphics&) override;
+
+private:
+    int mode = 0;
+    float glow = 0.5f;
+};
+
 //==============================================================================
 class Gab1Editor : public juce::AudioProcessorEditor, private juce::Timer
 {
@@ -94,6 +107,7 @@ public:
     void resized() override;
 
     EqGraph& getGraph() { return graph; }
+    void updateColourControls();   // picture + Intensity follow the Mode
     void setDisplayRange (int db);
 
 private:
@@ -113,6 +127,15 @@ private:
     juce::Slider outputKnob, impactKnob;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> outputAttachment, impactAttachment;
     juce::Rectangle<int> headerArea, outputPanel, rangeLabelArea, impactCaption, outputCaption;
+
+    // Colour section: Mode drop-down, picture of the gear, Intensity knob
+    juce::ComboBox modeBox;
+    ModeIcon modeIcon;
+    juce::Slider intensityKnob;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> modeAttachment;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> intensityAttachment;
+    juce::Rectangle<int> colourPanel, modeCaption, intensityCaption;
+    int shownMode = -1;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Gab1Editor)
 };

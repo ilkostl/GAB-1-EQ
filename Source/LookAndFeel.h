@@ -1,4 +1,4 @@
-// GAB-1 EQ - colours, knobs and buttons
+// GAB-2 EQ - colours, knobs and buttons
 
 #pragma once
 

@@ -1,4 +1,4 @@
-// Standalone test for GAB-1 EQ's filter math. Build and run with:
+// Standalone test for GAB-2 EQ's filter math. Build and run with:
 //   c++ -std=c++17 -O2 -I../Source EqMathTest.cpp -o eqtest && ./eqtest
 
 #include "EqMath.h"
@@ -75,7 +75,7 @@ int main()
     expectNear ("bell 30 Hz +15 dB at 30 Hz (192k)", nodeMagnitudeDb (1, bell (30, 15, 1), 30, 192000), 15.0, 0.001);
 
     std::puts ("\nCramping: worst difference from the ideal analog bell, 20 Hz-20 kHz (dB)");
-    std::puts ("   (old = classic bilinear design most EQs use, new = GAB-1 matched design)");
+    std::puts ("   (old = classic bilinear design most EQs use, new = GAB-2 matched design)");
     double worstNew = 0.0;
     for (double sr : { 44100.0, 48000.0, 96000.0 })
         for (double f0 : { 1000.0, 5000.0, 10000.0, 15000.0 })

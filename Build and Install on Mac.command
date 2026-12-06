@@ -1,5 +1,5 @@
 #!/bin/bash
-# GAB-1 EQ - one-click build and install for macOS.
+# GAB-2 EQ - one-click build and install for macOS.
 # Double-click this file (first time: right-click > Open).
 
 cd "$(dirname "$0")" || exit 1
@@ -11,7 +11,7 @@ pause_and_exit() {
 }
 
 echo "=================================================="
-echo "  GAB-1 EQ - building for your Mac"
+echo "  GAB-2 EQ - building for your Mac"
 echo "=================================================="
 echo
 
@@ -54,18 +54,18 @@ echo
 VST3_DIR="$HOME/Library/Audio/Plug-Ins/VST3"
 AU_DIR="$HOME/Library/Audio/Plug-Ins/Components"
 mkdir -p "$VST3_DIR" "$AU_DIR"
-rm -rf "$VST3_DIR/GAB-1 EQ.vst3" "$AU_DIR/GAB-1 EQ.component"
-cp -R "build/GAB1EQ_artefacts/Release/VST3/GAB-1 EQ.vst3" "$VST3_DIR/"
-cp -R "build/GAB1EQ_artefacts/Release/AU/GAB-1 EQ.component" "$AU_DIR/"
+rm -rf "$VST3_DIR/GAB-2 EQ.vst3" "$AU_DIR/GAB-2 EQ.component"
+cp -R "build/GAB2EQ_artefacts/Release/VST3/GAB-2 EQ.vst3" "$VST3_DIR/"
+cp -R "build/GAB2EQ_artefacts/Release/AU/GAB-2 EQ.component" "$AU_DIR/"
 killall -9 AudioComponentRegistrar >/dev/null 2>&1 || true
 
 echo
 echo "=================================================="
-echo "  Done! GAB-1 EQ is installed:"
-echo "    VST3: $VST3_DIR/GAB-1 EQ.vst3"
-echo "    AU:   $AU_DIR/GAB-1 EQ.component"
+echo "  Done! GAB-2 EQ is installed:"
+echo "    VST3: $VST3_DIR/GAB-2 EQ.vst3"
+echo "    AU:   $AU_DIR/GAB-2 EQ.component"
 echo "  Also built a standalone app you can try right away:"
-echo "    $(pwd)/build/GAB1EQ_artefacts/Release/Standalone/GAB-1 EQ.app"
-echo "  Restart your DAW (or rescan plugins) to see GAB-1 EQ."
+echo "    $(pwd)/build/GAB2EQ_artefacts/Release/Standalone/GAB-2 EQ.app"
+echo "  Restart your DAW (or rescan plugins) to see GAB-2 EQ."
 echo "=================================================="
 pause_and_exit 0

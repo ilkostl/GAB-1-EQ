@@ -1,4 +1,4 @@
-// GAB-1 EQ - Parametric EQ by Elteko Sound Design
+// GAB-2 EQ - Parametric EQ by Elteko Sound Design
 
 #pragma once
 
@@ -88,6 +88,9 @@ public:
     bool isEqBypassed() const { return bypassRaw->load() > 0.5f; }
     juce::AudioProcessorParameter* getBypassParameter() const override { return bypassParam; }
 
+    // Colour stage (Analog / Tube) after the EQ
+    int getMode() const { return juce::jlimit (0, gab1::numModes - 1, juce::roundToInt (modeRaw->load())); }
+
     // Graph display range (+/-6 or +/-18 dB). A view setting, saved with the session.
     int getDisplayRangeDb() const { return (int) apvts.state.getProperty ("displayRangeDb", 18) == 6 ? 6 : 18; }
     void setDisplayRangeDb (int db) { apvts.state.setProperty ("displayRangeDb", db == 6 ? 6 : 18, nullptr); }
@@ -139,12 +142,17 @@ private:
     std::atomic<float>* outGainRaw = nullptr;
     std::atomic<float>* impactRaw = nullptr;
     std::atomic<float>* bypassRaw = nullptr;
+    std::atomic<float>* modeRaw = nullptr;
+    std::atomic<float>* intensityRaw = nullptr;
     juce::AudioProcessorParameter* bypassParam = nullptr;
 
     std::array<NodeState, gab1::numNodes> nodes;
     std::array<std::array<ChannelState, gab1::numNodes>, maxChannels> channels;
     gab1::Smoother outGain;
     gab1::Smoother wetMix;   // EQ on/off crossfade
+    gab1::Smoother analogAmount, tubeAmount; // colour stage: 0 = off, 1 = Intensity 50, 2 = Intensity 100
+    gab1::ColourStage colourStage;
+    std::array<gab1::ColourChannel, maxChannels> colourChannels;
 
     std::atomic<double> currentSampleRate { 44100.0 };
 

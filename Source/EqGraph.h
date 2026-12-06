@@ -1,4 +1,4 @@
-// GAB-1 EQ - the EQ curve display with draggable nodes and spectrum analyzer
+// GAB-2 EQ - the EQ curve display with draggable nodes and spectrum analyzer
 
 #pragma once
 

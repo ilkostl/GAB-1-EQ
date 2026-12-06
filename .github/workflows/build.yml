@@ -1,8 +1,8 @@
-# Builds GAB-1 EQ on GitHub's free Mac and Windows machines.
+# Builds GAB-2 EQ on GitHub's free Mac and Windows machines.
 # Push this project to a GitHub repository (or click "Run workflow" on the
 # Actions tab) and download the finished plugins from the run's "Artifacts".
 
-name: Build GAB-1 EQ
+name: Build GAB-2 EQ
 
 on:
   push:
@@ -15,13 +15,13 @@ jobs:
       matrix:
         include:
           - os: macos-latest
-            artifact: GAB-1-EQ-Mac-VST3-AU
+            artifact: GAB-2-EQ-Mac-VST3-AU
           # Same universal Mac plugin, built on GitHub's Intel Macs (a backup
           # route for when the Apple Silicon machines are busy)
           - os: macos-15-intel
-            artifact: GAB-1-EQ-Mac-VST3-AU-intel-built
+            artifact: GAB-2-EQ-Mac-VST3-AU-intel-built
           - os: windows-2022
-            artifact: GAB-1-EQ-Windows-VST3
+            artifact: GAB-2-EQ-Windows-VST3
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
 
@@ -38,11 +38,11 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           mkdir -p out
-          cp -R "build/GAB1EQ_artefacts/Release/VST3/GAB-1 EQ.vst3" out/
-          cp -R "build/GAB1EQ_artefacts/Release/AU/GAB-1 EQ.component" out/
-          cp -R "build/GAB1EQ_artefacts/Release/Standalone/GAB-1 EQ.app" out/
-          codesign --force --deep --sign - "out/GAB-1 EQ.vst3" "out/GAB-1 EQ.component" "out/GAB-1 EQ.app"
-          cp "Packaging/Install Downloaded GAB-1 EQ (Mac).command" out/
+          cp -R "build/GAB2EQ_artefacts/Release/VST3/GAB-2 EQ.vst3" out/
+          cp -R "build/GAB2EQ_artefacts/Release/AU/GAB-2 EQ.component" out/
+          cp -R "build/GAB2EQ_artefacts/Release/Standalone/GAB-2 EQ.app" out/
+          codesign --force --deep --sign - "out/GAB-2 EQ.vst3" "out/GAB-2 EQ.component" "out/GAB-2 EQ.app"
+          cp "Packaging/Install Downloaded GAB-2 EQ (Mac).command" out/
           chmod +x out/*.command
 
       - name: Package (Windows)
@@ -50,8 +50,8 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force out | Out-Null
-          Copy-Item -Recurse "build/GAB1EQ_artefacts/Release/VST3/GAB-1 EQ.vst3" out/
-          Copy-Item "build/GAB1EQ_artefacts/Release/Standalone/GAB-1 EQ.exe" out/
+          Copy-Item -Recurse "build/GAB2EQ_artefacts/Release/VST3/GAB-2 EQ.vst3" out/
+          Copy-Item "build/GAB2EQ_artefacts/Release/Standalone/GAB-2 EQ.exe" out/
 
       - uses: actions/upload-artifact@v4
         with:

@@ -1,4 +1,4 @@
-// GAB-1 EQ - Parametric EQ by Elteko Sound Design
+// GAB-2 EQ - Parametric EQ by Elteko Sound Design
 
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
@@ -16,7 +16,7 @@ Gab1Processor::Gab1Processor()
     : AudioProcessor (BusesProperties()
                           .withInput  ("Input",  juce::AudioChannelSet::stereo(), true)
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
-      apvts (*this, nullptr, "GAB1EQ", createParameterLayout())
+      apvts (*this, nullptr, "GAB2EQ", createParameterLayout())
 {
     for (int node = 0; node < numNodes; ++node)
     {
@@ -38,6 +38,8 @@ Gab1Processor::Gab1Processor()
     impactRaw  = apvts.getRawParameterValue (impactId);
     bypassRaw  = apvts.getRawParameterValue (bypassId);
     bypassParam = apvts.getParameter (bypassId);
+    modeRaw      = apvts.getRawParameterValue (modeId);
+    intensityRaw = apvts.getRawParameterValue (intensityId);
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout Gab1Processor::createParameterLayout()
@@ -108,6 +110,15 @@ juce::AudioProcessorValueTreeState::ParameterLayout Gab1Processor::createParamet
                                                             .withStringFromValueFunction ([] (float v, int) { const int i = roundToInt (v); return (i > 0 ? "+" : "") + String (i) + "%"; })
                                                             .withValueFromStringFunction ([] (const String& t) { return t.getFloatValue(); })));
 
+    layout.add (std::make_unique<AudioParameterChoice> (ParameterID { modeId, 1 }, "Mode",
+                                                         StringArray { "Digital", "Analog", "Tube" }, modeDigital));
+
+    layout.add (std::make_unique<AudioParameterFloat> (ParameterID { intensityId, 1 }, "Intensity",
+                                                        NormalisableRange<float> (0.0f, 100.0f, 1.0f), (float) intensityDefault,
+                                                        AudioParameterFloatAttributes()
+                                                            .withStringFromValueFunction ([] (float v, int) { return String (roundToInt (v)) + "%"; })
+                                                            .withValueFromStringFunction ([] (const String& t) { return t.getFloatValue(); })));
+
     layout.add (std::make_unique<AudioParameterBool> (ParameterID { bypassId, 1 }, "Bypass", false));
     return layout;
 }
@@ -137,6 +148,9 @@ void Gab1Processor::prepareToPlay (double sampleRate, int)
 
     outGain.prepare (sampleRate, smoothingTimeConstant);
     wetMix.prepare (sampleRate, smoothingTimeConstant);
+    analogAmount.prepare (sampleRate, smoothingTimeConstant);
+    tubeAmount.prepare (sampleRate, smoothingTimeConstant);
+    colourStage.prepare (sampleRate);
 
     readTargets (true);
     reset();
@@ -147,6 +161,9 @@ void Gab1Processor::reset()
     for (auto& ch : channels)
         for (auto& cs : ch)
             cs.reset();
+
+    for (auto& c : colourChannels)
+        c.reset();
 }
 
 void Gab1Processor::readTargets (bool snapToTargets)
@@ -194,6 +211,12 @@ void Gab1Processor::readTargets (bool snapToTargets)
 
     setTarget (outGain, (double) juce::Decibels::decibelsToGain (outGainRaw->load()));
     setTarget (wetMix, bypassRaw->load() > 0.5f ? 0.0 : 1.0);
+
+    // Mode and Intensity: each circuit fades in or out smoothly. Digital = both at exactly 0.
+    const double amount = intensityToAmount ((double) intensityRaw->load());
+    const int mode = getMode();
+    setTarget (analogAmount, mode == modeAnalog ? amount : 0.0);
+    setTarget (tubeAmount,   mode == modeTube   ? amount : 0.0);
 }
 
 void Gab1Processor::updateCoeffs (int node, double freq, double q, double gainDb, double fs)
@@ -264,6 +287,8 @@ void Gab1Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
         }
         const double gain = outGain.next();
         const double wet = wetMix.next();
+        const double analogAmt = analogAmount.next(), tubeAmt = tubeAmount.next();
+        const bool colourOn = analogAmt > 0.0 || tubeAmt > 0.0;
         const double lowShelfMix  = nodes[(size_t) lowShelfNode].shelfMix.next();
         const double highShelfMix = nodes[(size_t) highShelfNode].shelfMix.next();
 
@@ -294,6 +319,19 @@ void Gab1Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
             }
 
             x = runCut (cs[(size_t) highCutNode], hc, x, hcOn, hcW);
+
+            // Colour: adds harmonics on top of the EQ'd signal. Digital skips it entirely,
+            // so the audio is then exactly what it was before this stage existed.
+            auto& colourState = colourChannels[(size_t) ch];
+            if (colourOn)
+            {
+                x = colourStage.process (colourState, x, analogAmt, tubeAmt);
+            }
+            else
+            {
+                colourState.idle();
+            }
+
             x *= gain;
 
             // EQ on/off: the filters keep running while off, so switching back

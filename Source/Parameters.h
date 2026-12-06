@@ -1,9 +1,10 @@
-// GAB-1 EQ - parameter IDs, ranges and text formatting
+// GAB-2 EQ - parameter IDs, ranges and text formatting
 
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "EqMath.h"
+#include "ColourStage.h"
 
 namespace gab1
 {
@@ -23,6 +24,8 @@ inline juce::String paramId (int node, const juce::String& name)
 inline const juce::String outputGainId = "out_gain";
 inline const juce::String impactId = "impact";
 inline const juce::String bypassId = "bypass";
+inline const juce::String modeId = "mode";
+inline const juce::String intensityId = "intensity";
 
 inline juce::String nodeName (int node)
 {

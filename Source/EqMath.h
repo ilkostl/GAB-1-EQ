@@ -1,9 +1,9 @@
-// GAB-1 EQ - Parametric EQ by Elteko Sound Design
+// GAB-2 EQ - Parametric EQ by Elteko Sound Design
 // EqMath.h : the filters. Plain C++ (no JUCE), so it can be tested on its own.
 //
 // All filters run as "topology-preserving" trapezoidal state-variable filters
 // (Cytomic / Andrew Simper). Unlike classic direct-form biquads, these stay
-// clean when their settings change on every sample, which is what lets GAB-1 EQ
+// clean when their settings change on every sample, which is what lets GAB-2 EQ
 // glide frequency, gain and Q smoothly with no zipper noise, pops or clicks.
 //
 // The bell bands use a "matched" design (after Martin Vicanek, "Matched Second

@@ -1,5 +1,5 @@
 @echo off
-rem GAB-1 EQ - one-click build and install for Windows.
+rem GAB-2 EQ - one-click build and install for Windows.
 rem Needs the free "Build Tools for Visual Studio" with "Desktop development with C++".
 
 rem Ask for admin rights (needed to install into C:\Program Files\Common Files\VST3)
@@ -11,7 +11,7 @@ if errorlevel 1 (
 
 cd /d "%~dp0"
 echo ==================================================
-echo   GAB-1 EQ - building for Windows
+echo   GAB-2 EQ - building for Windows
 echo ==================================================
 echo.
 
@@ -39,16 +39,16 @@ cmake --build build --config Release --parallel || goto failed
 
 set "DEST=%CommonProgramFiles%\VST3"
 if not exist "%DEST%" mkdir "%DEST%"
-if exist "%DEST%\GAB-1 EQ.vst3" rmdir /s /q "%DEST%\GAB-1 EQ.vst3"
-xcopy /e /i /q /y "build\GAB1EQ_artefacts\Release\VST3\GAB-1 EQ.vst3" "%DEST%\GAB-1 EQ.vst3" >nul || goto failed
+if exist "%DEST%\GAB-2 EQ.vst3" rmdir /s /q "%DEST%\GAB-2 EQ.vst3"
+xcopy /e /i /q /y "build\GAB2EQ_artefacts\Release\VST3\GAB-2 EQ.vst3" "%DEST%\GAB-2 EQ.vst3" >nul || goto failed
 
 echo.
 echo ==================================================
-echo   Done! GAB-1 EQ is installed:
-echo     %DEST%\GAB-1 EQ.vst3
+echo   Done! GAB-2 EQ is installed:
+echo     %DEST%\GAB-2 EQ.vst3
 echo   Standalone app to try right away:
-echo     %CD%\build\GAB1EQ_artefacts\Release\Standalone\GAB-1 EQ.exe
-echo   Restart your DAW (or rescan plugins) to see GAB-1 EQ.
+echo     %CD%\build\GAB2EQ_artefacts\Release\Standalone\GAB-2 EQ.exe
+echo   Restart your DAW (or rescan plugins) to see GAB-2 EQ.
 echo ==================================================
 pause
 exit /b 0
