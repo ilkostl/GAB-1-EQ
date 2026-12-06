@@ -129,10 +129,10 @@ private:
     juce::Rectangle<int> headerArea, outputPanel, rangeLabelArea, impactCaption, outputCaption;
 
     // Colour section: Mode drop-down, picture of the gear, Intensity knob
-    juce::ComboBox modeBox;
+    std::array<juce::TextButton, 3> modeButtons;   // Digital | Analog | Tube (plain buttons: no pop-up menu)
     ModeIcon modeIcon;
     juce::Slider intensityKnob;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> modeAttachment;
+    std::unique_ptr<juce::ParameterAttachment> modeAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> intensityAttachment;
     juce::Rectangle<int> colourPanel, modeCaption, intensityCaption;
     int shownMode = -1;

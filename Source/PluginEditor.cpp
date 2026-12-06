@@ -483,11 +483,21 @@ Gab1Editor::Gab1Editor (Gab1Processor& p)
     setDoubleClickToDefault (outputKnob, proc.apvts.getParameter (outputGainId));
 
     // Colour: Mode drop-down, picture of the selected gear, Intensity knob
-    modeBox.addItemList ({ "Digital", "Analog", "Tube" }, 1);
-    modeBox.setTooltip ("Digital: the EQ exactly as it is.  Analog: transformer / transistor colour.  Tube: valve warmth.");
-    addAndMakeVisible (modeBox);
-    modeBox.onChange = [this] { updateColourControls(); };
-    modeAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (proc.apvts, modeId, modeBox);
+    modeAttachment = std::make_unique<juce::ParameterAttachment> (*proc.apvts.getParameter (modeId),
+                                                                  [this] (float) { updateColourControls(); });
+    {
+        const char* names[3] = { "Digital", "Analog", "Tube" };
+        for (int i = 0; i < 3; ++i)
+        {
+            auto& b = modeButtons[(size_t) i];
+            b.setButtonText (names[i]);
+            b.setClickingTogglesState (false);
+            b.setColour (juce::TextButton::buttonOnColourId, modeAccent[i]);
+            b.setTooltip (i == 0 ? "The EQ exactly as it is" : i == 1 ? "Transformer / transistor colour" : "Valve warmth");
+            b.onClick = [this, i] { modeAttachment->setValueAsCompleteGesture ((float) i); };
+            addAndMakeVisible (b);
+        }
+    }
 
     addAndMakeVisible (modeIcon);
 
@@ -546,6 +556,8 @@ void Gab1Editor::updateColourControls()
     if (mode != shownMode)
     {
         shownMode = mode;
+        for (int i = 0; i < 3; ++i)
+            modeButtons[(size_t) i].setToggleState (i == mode, juce::dontSendNotification);
         const bool active = mode != modeDigital;
         intensityKnob.setEnabled (active);        // greyed out in Digital
         intensityKnob.setAlpha (active ? 1.0f : 0.3f);
@@ -649,9 +661,13 @@ void Gab1Editor::resized()
     {
         auto col = colourPanel.reduced (8);
         modeCaption = col.removeFromTop (16);
-        modeBox.setBounds (col.removeFromTop (26));
-        col.removeFromTop (8);
-        const int iconH = juce::jlimit (40, 64, col.getHeight() / 4);
+        for (auto& b : modeButtons)
+        {
+            b.setBounds (col.removeFromTop (21));
+            col.removeFromTop (2);
+        }
+        col.removeFromTop (6);
+        const int iconH = juce::jlimit (36, 56, col.getHeight() / 4);
         modeIcon.setBounds (col.removeFromTop (iconH));
         col.removeFromTop (6);
         intensityCaption = col.removeFromTop (16);
