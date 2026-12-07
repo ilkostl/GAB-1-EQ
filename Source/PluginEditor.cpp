@@ -503,17 +503,20 @@ void ModeIcon::setMode (int newMode, float newGlow)
 void ModeIcon::paint (juce::Graphics& g)
 {
     const auto b = getLocalBounds().toFloat().reduced (1.0f);
-    const float corner = b.getHeight() * 0.16f;
 
-    // Rounded box, lit softly from the middle and fading into the dark background, soft outline
+    // No box: a soft coloured glow behind the gear that fades into the background (as in the mockup)
     const Colour tint = mode == modeDigital ? Colour (0xff1f4a32)               // dark green
                       : mode == modeAnalog  ? Colour (0xff3e5268)               // blue-grey
-                                            : Colour (0xff6a2a12).interpolatedWith (Colour (0xff8a3a16), glow); // red-brown glow
-    ColourGradient bg (tint, b.getCentreX(), b.getCentreY(), colours::background, b.getX() - b.getWidth() * 0.05f, b.getY(), true);
-    g.setGradientFill (bg);
-    g.fillRoundedRectangle (b, corner);
-    g.setColour (tint.brighter (0.4f).withAlpha (0.35f));
-    g.drawRoundedRectangle (b, corner, 1.0f);
+                                            : Colour (0xff6a2a12).interpolatedWith (Colour (0xff8a3a16), glow); // red-brown
+    {
+        juce::Graphics::ScopedSaveState state (g);
+        g.addTransform (juce::AffineTransform::scale (1.0f, b.getHeight() / b.getWidth(), b.getCentreX(), b.getCentreY()));
+        ColourGradient bg (tint.withAlpha (0.95f), b.getCentreX(), b.getCentreY(),
+                           tint.withAlpha (0.0f), b.getCentreX() + b.getWidth() * 0.5f, b.getCentreY(), true);
+        bg.addColour (0.55, tint.withAlpha (0.6f));
+        g.setGradientFill (bg);
+        g.fillEllipse (juce::Rectangle<float> (b.getWidth(), b.getWidth()).withCentre (b.getCentre()));
+    }
 
     const auto inner = b.reduced (b.getWidth() * 0.06f, b.getHeight() * 0.12f);
 
