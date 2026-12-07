@@ -566,17 +566,17 @@ Gab1Editor::Gab1Editor (Gab1Processor& p)
         strips[(size_t) n] = std::move (strip);
     }
 
-    // Display range selector
-    for (auto* b : { &range6Button, &range18Button })
+    // Display range selector: +/-6, 12, 18, 24 dB. Only the graph's scale; never limits GAIN.
+    for (size_t i = 0; i < rangeButtons.size(); ++i)
     {
-        b->setClickingTogglesState (false);
-        b->setColour (juce::TextButton::buttonOnColourId, colours::text);
-        addAndMakeVisible (*b);
+        auto& b = rangeButtons[i];
+        const int db = Gab1Processor::displayRanges[i];
+        b.setClickingTogglesState (false);
+        b.setColour (juce::TextButton::buttonOnColourId, colours::text);
+        b.setButtonText (plusMinus (db));
+        b.onClick = [this, db] { setDisplayRange (db); };
+        addAndMakeVisible (b);
     }
-    range6Button.setButtonText (plusMinus (6));
-    range18Button.setButtonText (plusMinus (18));
-    range6Button.onClick  = [this] { setDisplayRange (6); };
-    range18Button.onClick = [this] { setDisplayRange (18); };
     updateRangeButtons();
 
     // EQ on/off for the whole plugin (the same switch as the DAW's bypass)
@@ -694,8 +694,8 @@ void Gab1Editor::updateColourControls()
 void Gab1Editor::updateRangeButtons()
 {
     const int range = proc.getDisplayRangeDb();
-    range6Button.setToggleState (range == 6, juce::dontSendNotification);
-    range18Button.setToggleState (range == 18, juce::dontSendNotification);
+    for (size_t i = 0; i < rangeButtons.size(); ++i)
+        rangeButtons[i].setToggleState (range == Gab1Processor::displayRanges[i], juce::dontSendNotification);
 }
 
 void Gab1Editor::timerCallback()
@@ -756,10 +756,12 @@ void Gab1Editor::resized()
 
     // Range buttons at the right of the header
     auto header = headerArea.reduced (2, 5);
-    range18Button.setBounds (header.removeFromRight (62));
-    header.removeFromRight (4);
-    range6Button.setBounds (header.removeFromRight (62));
-    header.removeFromRight (8);
+    // (54 px each: about 13% narrower than the old 62 px, so four fit)
+    for (int i = (int) rangeButtons.size() - 1; i >= 0; --i)
+    {
+        rangeButtons[(size_t) i].setBounds (header.removeFromRight (54));
+        header.removeFromRight (i > 0 ? 4 : 8);
+    }
     rangeLabelArea = header.removeFromRight (56);
     header.removeFromRight (18);
     eqOnButton.setBounds (header.removeFromRight (92));

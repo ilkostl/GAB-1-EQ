@@ -328,7 +328,7 @@ NodeSettings EqGraph::displaySettings (int node) const
 {
     auto s = proc.getNodeSettings (node);
     if (! isCutNode (node))
-        s.gainDb = juce::jlimit (-Gab1Processor::maxImpactGainDb, Gab1Processor::maxImpactGainDb, s.gainDb * proc.getImpact());
+        s.gainDb = Gab1Processor::finalBandGainDb (s.gainDb, proc.getImpact());
     return s;
 }
 
@@ -381,7 +381,8 @@ void EqGraph::mouseDrag (const juce::MouseEvent& e)
 
     if (! isCutNode (dragging))
     {
-        // Follows the display range: in +/-6 dB view, the same mouse move is 3x finer
+        // Follows the display range: the more zoomed in the view, the finer the same mouse move
+        // (+/-6 dB view: 4x finer than +/-24, 2x finer than +/-12)
         const double dbPerPixel = 2.0 * displayRangeDb / area.getHeight();
         const double deltaDb = -dy * dbPerPixel * scale;
 
@@ -544,9 +545,9 @@ void EqGraph::drawGrid (juce::Graphics& g, juce::Rectangle<float> area)
                     juce::Justification::centred);
     }
 
-    // Horizontal gain lines: every 6 dB in the +/-18 view, every 2 dB in the +/-6 view
+    // Horizontal gain lines: every 2 dB (+/-6 view), 4 dB (+/-12), 6 dB (+/-18 and +/-24)
     const int range = juce::roundToInt (displayRangeDb);
-    const int step = range <= 6 ? 2 : 6;
+    const int step = range <= 6 ? 2 : (range <= 12 ? 4 : 6);
     for (int db = -range; db <= range; db += step)
     {
         const float y = dbToY (db);
@@ -570,7 +571,11 @@ void EqGraph::drawCurves (juce::Graphics& g, juce::Rectangle<float> area)
 
     const int numPoints = (int) totalCurveDb.size() - 1;
     const float zeroY = dbToY (0.0);
-    const float top = area.getY() - 4.0f, bottom = area.getBottom() + 4.0f;
+
+    // A curve beyond the display range is simply cut off at the graph's edge
+    juce::Graphics::ScopedSaveState clipState (g);
+    g.reduceClipRegion (area.expanded (0.0f, 1.0f).getSmallestIntegerContainer());
+    const float top = area.getY() - area.getHeight(), bottom = area.getBottom() + area.getHeight();
     const bool showSelected = selected >= 0 && settings[(size_t) selected].enabled && ! eqBypassed;
 
     juce::Path total, selectedCurve;

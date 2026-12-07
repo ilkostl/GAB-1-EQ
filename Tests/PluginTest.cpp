@@ -1,5 +1,8 @@
 // Runs the real GAB-2 EQ processor without a DAW: audio accuracy, click tests,
 // block-size independence, state save/restore, and renders the UI to a PNG.
+//
+// GAB-2 EQ has a constant latency of Gab1Processor::latencySamples (24) in every mode, so
+// comparisons with the input are made against the input delayed by that much.
 
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
@@ -57,6 +60,11 @@ static std::vector<float> run (Gab1Processor& p, double freq, int numSamples, in
     return out;
 }
 
+static constexpr int L = Gab1Processor::latencySamples;
+
+// The test sine as it went in, delayed by the plugin's latency
+static double inputSine (double freq, int i) { return i < L ? 0.0 : 0.5 * std::sin (2.0 * pi * freq * (i - L) / 48000.0); }
+
 static double rmsDb (const std::vector<float>& v, size_t from)
 {
     double sum = 0;
@@ -96,8 +104,9 @@ int main (int argc, char** argv)
         auto out = run (p, 1000.0, 48000, 512);
         double maxDiff = 0;
         for (int i = 0; i < 48000; ++i)
-            maxDiff = std::max (maxDiff, std::abs (out[(size_t) i] - 0.5 * std::sin (2.0 * pi * 1000.0 * i / 48000.0)));
-        check ("flat by default (output == input)", maxDiff < 1e-6, juce::String (maxDiff, 9));
+            maxDiff = std::max (maxDiff, std::abs (out[(size_t) i] - inputSine (1000.0, i)));
+        check ("flat by default (output == input, 24 samples later)", maxDiff < 1e-6, juce::String (maxDiff, 9));
+        check ("reports its latency (24 samples) to the host", p.getLatencySamples() == L, juce::String (p.getLatencySamples()));
     }
 
     std::puts ("Accuracy");
@@ -111,6 +120,34 @@ int main (int argc, char** argv)
         out = run (p, 1000.0, 48000, 512);
         const double db2 = rmsDb (out, 24000) - sineDb;
         check ("band 3 -15 dB at 1 kHz measures -15 dB", std::abs (db2 + 15.0) < 0.02, juce::String (db2, 3) + " dB");
+
+        // GAIN range is now +/-18 dB
+        const auto* gainParam = p.apvts.getParameter ("b3_gain");
+        check ("band GAIN range is -18 .. +18 dB", std::abs (gainParam->getNormalisableRange().start + 18.0f) < 1e-6f
+                                                   && std::abs (gainParam->getNormalisableRange().end - 18.0f) < 1e-6f);
+        for (float g : { 18.0f, -18.0f })
+        {
+            setParam (p, "b3_gain", g);
+            out = run (p, 1000.0, 48000, 512);
+            const double dbg = rmsDb (out, 24000) - sineDb;
+            check ((juce::String ("band 3 ") + formatGain (g) + " at 1 kHz measures " + formatGain (g)).toRawUTF8(),
+                   std::abs (dbg - g) < 0.02, juce::String (dbg, 3) + " dB");
+        }
+
+        // IMPACT can push a band to at most +/-24 dB (final gain = GAIN x IMPACT, capped)
+        for (const auto& t : { std::pair<float, float> { 18.0f, 100.0f }, { -18.0f, 200.0f }, { 10.0f, 100.0f }, { 12.0f, 100.0f } })
+        {
+            setParam (p, "b3_gain", t.first);
+            setParam (p, "impact", t.second);
+            out = run (p, 1000.0, 48000, 512);
+            const double dbi = rmsDb (out, 24000) - sineDb;
+            const double want = juce::jlimit (-24.0, 24.0, t.first * (1.0 + t.second / 100.0));
+            const juce::String label = "GAIN " + formatGain (t.first) + " with IMPACT +" + juce::String ((int) t.second) + "% measures " + formatGain ((float) want);
+            check (label.toRawUTF8(), std::abs (dbi - want) < 0.03, juce::String (dbi, 3) + " dB");
+        }
+        check ("final band gain is capped at +/-24 dB", Gab1Processor::finalBandGainDb (18.0, 3.0) == 24.0
+                                                         && Gab1Processor::finalBandGainDb (-18.0, 3.0) == -24.0
+                                                         && Gab1Processor::finalBandGainDb (18.0, -1.0) == -18.0);
         resetToDefaults (p);
 
         setParam (p, "lc_on", 1.0f);
@@ -158,8 +195,29 @@ int main (int argc, char** argv)
         out = run (p, 1000.0, 48000, 512);
         double maxDiff = 0;
         for (int i = 24000; i < 48000; ++i)
-            maxDiff = std::max (maxDiff, std::abs (out[(size_t) i] - 0.5 * std::sin (2.0 * pi * 1000.0 * i / 48000.0)));
-        check ("EQ off gives back the original signal", maxDiff < 1e-6, juce::String (maxDiff, 9));
+            maxDiff = std::max (maxDiff, std::abs (out[(size_t) i] - inputSine (1000.0, i)));
+        check ("EQ off gives back the original signal (same latency)", maxDiff < 1e-6, juce::String (maxDiff, 9));
+
+        // Same when the host bypasses through processBlockBypassed instead of our parameter
+        setParam (p, "bypass", 0.0f);
+        {
+            std::vector<float> outB (48000);
+            juce::AudioBuffer<float> buffer (2, 512);
+            juce::MidiBuffer midi;
+            for (int pos = 0; pos < 48000; pos += 512)
+            {
+                const int n = juce::jmin (512, 48000 - pos);
+                buffer.setSize (2, n, false, false, true);
+                for (int i = 0; i < n; ++i)
+                    for (int c = 0; c < 2; ++c)
+                        buffer.setSample (c, i, (float) (0.5 * std::sin (2.0 * pi * 1000.0 * (pos + i) / 48000.0)));
+                p.processBlockBypassed (buffer, midi);
+                for (int i = 0; i < n; ++i) outB[(size_t) (pos + i)] = buffer.getSample (0, i);
+            }
+            double md = 0;
+            for (int i = 24000; i < 48000; ++i) md = std::max (md, std::abs (outB[(size_t) i] - inputSine (1000.0, i)));
+            check ("host bypass gives back the original signal, same latency", md < 1e-6 && p.getLatencySamples() == L, juce::String (md, 9));
+        }
         resetToDefaults (p);
 
         setParam (p, "out_gain", -6.0f);
@@ -178,7 +236,7 @@ int main (int argc, char** argv)
             const int block = pos / 512;
             if (block % 20 != 0) return;
             const bool flip = (block / 20) % 2 == 0;
-            setParam (p, "b1_gain", flip ? 15.0f : -15.0f);
+            setParam (p, "b1_gain", flip ? 18.0f : -18.0f);
             setParam (p, "b1_freq", flip ? 80.0f : 400.0f);
             setParam (p, "b1_q", flip ? 0.3f : 8.0f);
             setParam (p, "b2_on", flip ? 0.0f : 1.0f);
@@ -268,7 +326,17 @@ int main (int argc, char** argv)
         resetToDefaults (p);
         check ("default Mode is Digital, Intensity 50", p.getMode() == modeDigital
                && std::abs (p.apvts.getRawParameterValue (intensityId)->load() - 50.0f) < 1e-6f);
-        check ("reports no latency in any mode", p.getLatencySamples() == 0);
+        {
+            bool same = true;
+            for (int mode : { modeDigital, modeAnalog, modeTube })
+            {
+                setParam (p, "mode", (float) mode);
+                p.prepareToPlay (48000.0, 512);
+                same &= p.getLatencySamples() == L;
+            }
+            check ("reports the same latency (24 samples) in every mode", same);
+            resetToDefaults (p);
+        }
 
         // 1) Digital is bit-for-bit GAB-1 EQ 1.4
         if (const char* refPath = std::getenv ("GAB2_REFERENCE"))
@@ -278,10 +346,28 @@ int main (int argc, char** argv)
             {
                 Gab1Processor fresh;
                 const auto mine = renderReferenceScenario (fresh);
-                const bool same = refData.getSize() == mine.size() * sizeof (float)
-                                  && std::memcmp (refData.getData(), mine.data(), refData.getSize()) == 0;
-                check ("Digital mode is bit-identical to GAB-1 EQ 1.4", same,
-                       juce::String ((int) mine.size()) + " samples compared");
+                const auto* ref = static_cast<const float*> (refData.getData());
+                const size_t refCount = refData.getSize() / sizeof (float);
+
+                // Both files hold [left block][right block] per 480-sample block. Rebuild each
+                // channel as one stream, then compare GAB-2 against GAB-1 shifted by the latency.
+                auto channelStream = [] (const float* data, size_t count, int ch)
+                {
+                    std::vector<float> v;
+                    for (size_t b = 0; b + 960 <= count; b += 960)
+                        v.insert (v.end(), data + b + (size_t) ch * 480, data + b + (size_t) ch * 480 + 480);
+                    return v;
+                };
+                bool same = refCount == mine.size();
+                size_t compared = 0;
+                for (int ch = 0; ch < 2 && same; ++ch)
+                {
+                    const auto a = channelStream (ref, refCount, ch), b = channelStream (mine.data(), mine.size(), ch);
+                    for (size_t i = 0; i + (size_t) L < a.size(); ++i, ++compared)
+                        if (std::memcmp (&a[i], &b[i + (size_t) L], sizeof (float)) != 0) { same = false; break; }
+                }
+                check ("Digital mode is bit-identical to GAB-1 EQ 1.4 (24 samples later)", same,
+                       juce::String ((int) compared) + " samples compared");
             }
             else check ("reference file readable", false, refPath);
         }
@@ -347,7 +433,7 @@ int main (int argc, char** argv)
                 setParam (p, "intensity", (block / 10) % 2 == 0 ? 100.0f : 0.0f);
             });
             const double clickDb = clickLevelDb (out);
-            check ("no clicks while switching modes and slamming Intensity", clickDb < -80.0,
+            check ("no clicks while switching modes and slamming Intensity", clickDb < -100.0,
                    "click energy " + juce::String (clickDb, 1) + " dB");
             resetToDefaults (p);
             run (p, 100.0, 4800, 512);
@@ -360,15 +446,46 @@ int main (int argc, char** argv)
             setParam (p, "mode", 1.0f);
             setParam (p, "intensity", 100.0f);
             setParam (p, "impact", 200.0f);
-            setParam (p, "b2_gain", 15.0f);
-            const auto out = renderMusic (512, {}, 40, rate);
-            bool finite = true; float peak = 0;
-            for (float v : out) { if (! std::isfinite (v)) finite = false; peak = std::max (peak, std::abs (v)); }
-            check ((juce::String ("Analog 100 + boosted EQ at ") + juce::String ((int) rate) + " Hz: stable, no NaN").toRawUTF8(),
-                   finite && peak < 20.0f, "peak " + juce::String (peak, 2));
+            setParam (p, "b2_gain", 18.0f);   // x3 -> capped at +24 dB
+            for (int mode : { modeAnalog, modeTube })
+            {
+                setParam (p, "mode", (float) mode);
+                const auto out = renderMusic (512, {}, 40, rate);
+                bool finite = true; float peak = 0;
+                for (float v : out) { if (! std::isfinite (v)) finite = false; peak = std::max (peak, std::abs (v)); }
+                check ((juce::String (mode == modeAnalog ? "Analog" : "Tube") + " 100 + band at +24 dB at " + juce::String ((int) rate) + " Hz: stable, no NaN").toRawUTF8(),
+                       finite && peak < 40.0f, "peak " + juce::String (peak, 2));
+            }
         }
 
-        // 7) Mode and Intensity are saved with the session
+        // 7) Left and right are processed identically (no variation between channels)
+        for (int mode : { modeAnalog, modeTube })
+        {
+            resetToDefaults (p);
+            setParam (p, "mode", (float) mode);
+            setParam (p, "intensity", 100.0f);
+            setParam (p, "b1_type", 1.0f); setParam (p, "b1_gain", 12.0f);
+            p.setPlayConfigDetails (2, 2, 48000.0, 512);
+            p.prepareToPlay (48000.0, 512);
+            juce::AudioBuffer<float> buffer (2, 512);
+            juce::MidiBuffer midi;
+            bool identical = true;
+            juce::Random rng (3);
+            for (int block = 0; block < 100; ++block)
+            {
+                for (int i = 0; i < 512; ++i)
+                {
+                    const float x = 0.9f * (float) std::sin (2.0 * pi * 60.0 * (block * 512 + i) / 48000.0) + 0.05f * (rng.nextFloat() - 0.5f);
+                    buffer.setSample (0, i, x);
+                    buffer.setSample (1, i, x);
+                }
+                p.processBlock (buffer, midi);
+                identical &= std::memcmp (buffer.getReadPointer (0), buffer.getReadPointer (1), 512 * sizeof (float)) == 0;
+            }
+            check ((juce::String (mode == modeAnalog ? "Analog" : "Tube") + " 100: left and right come out bit-identical").toRawUTF8(), identical);
+        }
+
+        // 8) Mode and Intensity are saved with the session
         {
             resetToDefaults (p);
             setParam (p, "mode", 2.0f);
@@ -384,6 +501,22 @@ int main (int argc, char** argv)
         resetToDefaults (p);
         p.setPlayConfigDetails (2, 2, 48000.0, 512);
         p.prepareToPlay (48000.0, 512);
+    }
+
+    std::puts ("Display range (view only)");
+    {
+        check ("default display range is +/-12 dB", p.getDisplayRangeDb() == 12, juce::String (p.getDisplayRangeDb()));
+        bool all = true;
+        for (int r : { 6, 12, 18, 24 }) { p.setDisplayRangeDb (r); all &= p.getDisplayRangeDb() == r; }
+        p.setDisplayRangeDb (7);
+        check ("+/-6, 12, 18 and 24 dB all selectable; anything else falls back to 12", all && p.getDisplayRangeDb() == 12);
+        p.setDisplayRangeDb (24);
+        juce::MemoryBlock state;
+        p.getStateInformation (state);
+        p.setDisplayRangeDb (6);
+        p.setStateInformation (state.getData(), (int) state.getSize());
+        check ("display range is saved with the session", p.getDisplayRangeDb() == 24);
+        p.setDisplayRangeDb (12);
     }
 
     std::puts ("Save / restore");
@@ -491,12 +624,15 @@ int main (int argc, char** argv)
         snapshot ("gab2-tube.png");
         setParam (p, "mode", 0.0f);
         setParam (p, "intensity", 50.0f);
-        snapshot ("gab1-range18.png");
+        snapshot ("gab2-range12.png");
+        gabEditor->setDisplayRange (24);
+        setParam (p, "b4_gain", 18.0f);
+        snapshot ("gab2-range24.png");
         gabEditor->setDisplayRange (6);
+        snapshot ("gab2-range6-cutoff.png");   // the +18 dB band runs off the top of the graph
         setParam (p, "b4_gain", 1.5f); setParam (p, "b2_gain", -2.5f); setParam (p, "b1_gain", 2.0f);
-        // let the editor's timers catch up with the new range
         for (int i = 0; i < 3; ++i) { gabEditor->getGraph().refresh(); }
-        snapshot ("gab1-range6.png");
+        snapshot ("gab2-range6.png");
         gabEditor->setDisplayRange (18);
         setParam (p, "b4_gain", 2.5f); setParam (p, "b2_gain", -4.5f); setParam (p, "b1_gain", 3.5f);
         setParam (p, "impact", -200.0f);

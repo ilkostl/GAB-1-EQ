@@ -40,6 +40,8 @@ Gab1Processor::Gab1Processor()
     bypassParam = apvts.getParameter (bypassId);
     modeRaw      = apvts.getRawParameterValue (modeId);
     intensityRaw = apvts.getRawParameterValue (intensityId);
+
+    setLatencySamples (latencySamples);
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout Gab1Processor::createParameterLayout()
@@ -151,6 +153,7 @@ void Gab1Processor::prepareToPlay (double sampleRate, int)
     analogAmount.prepare (sampleRate, smoothingTimeConstant);
     tubeAmount.prepare (sampleRate, smoothingTimeConstant);
     colourStage.prepare (sampleRate);
+    setLatencySamples (latencySamples);
 
     readTargets (true);
     reset();
@@ -164,6 +167,10 @@ void Gab1Processor::reset()
 
     for (auto& c : colourChannels)
         c.reset();
+
+    for (auto& d : dryDelay)
+        d.reset();
+    lateControls.reset ({ outGain.current(), wetMix.current() });
 }
 
 void Gab1Processor::readTargets (bool snapToTargets)
@@ -199,7 +206,7 @@ void Gab1Processor::readTargets (bool snapToTargets)
             // A bell at 0 dB is a perfect pass-through, so switching a band off
             // simply glides its gain to 0 dB: no click, no phase jump.
             // IMPACT scales every bell's gain the same way, through the same smoothing.
-            setTarget (s.gain, on ? juce::jlimit (-maxImpactGainDb, maxImpactGainDb, (double) r.gain->load() * impact) : 0.0);
+            setTarget (s.gain, on ? finalBandGainDb ((double) r.gain->load(), impact) : 0.0);
 
             if (r.type != nullptr)
                 setTarget (s.shelfMix, r.type->load() > 0.5f ? 1.0 : 0.0);
@@ -210,13 +217,13 @@ void Gab1Processor::readTargets (bool snapToTargets)
     }
 
     setTarget (outGain, (double) juce::Decibels::decibelsToGain (outGainRaw->load()));
-    setTarget (wetMix, bypassRaw->load() > 0.5f ? 0.0 : 1.0);
+    setTarget (wetMix, (bypassRaw->load() > 0.5f || hostBypass) ? 0.0 : 1.0);
 
     // Mode and Intensity: each circuit fades in or out smoothly. Digital = both at exactly 0.
-    const double amount = intensityToAmount ((double) intensityRaw->load());
+    const double intensity = (double) intensityRaw->load();
     const int mode = getMode();
-    setTarget (analogAmount, mode == modeAnalog ? amount : 0.0);
-    setTarget (tubeAmount,   mode == modeTube   ? amount : 0.0);
+    setTarget (analogAmount, mode == modeAnalog ? analogAmountFromIntensity (intensity) : 0.0);
+    setTarget (tubeAmount,   mode == modeTube   ? tubeAmountFromIntensity (intensity) : 0.0);
 }
 
 void Gab1Processor::updateCoeffs (int node, double freq, double q, double gainDb, double fs)
@@ -235,7 +242,18 @@ void Gab1Processor::updateCoeffs (int node, double freq, double q, double gainDb
 
 void Gab1Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
+    process (buffer, false);
+}
+
+void Gab1Processor::processBlockBypassed (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+{
+    process (buffer, true);
+}
+
+void Gab1Processor::process (juce::AudioBuffer<float>& buffer, bool hostBypassed)
+{
     juce::ScopedNoDenormals noDenormals;
+    hostBypass = hostBypassed;
 
     const int numIn  = getTotalNumInputChannels();
     const int numOut = getTotalNumOutputChannels();
@@ -285,10 +303,9 @@ void Gab1Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
             lcW[k] = lc.slopeMix[(size_t) k].next();
             hcW[k] = hc.slopeMix[(size_t) k].next();
         }
-        const double gain = outGain.next();
-        const double wet = wetMix.next();
+        // Output level and EQ on/off belong to the audio leaving the colour stage's delay
+        const auto late = lateControls.push ({ outGain.next(), wetMix.next() });
         const double analogAmt = analogAmount.next(), tubeAmt = tubeAmount.next();
-        const bool colourOn = analogAmt > 0.0 || tubeAmt > 0.0;
         const double lowShelfMix  = nodes[(size_t) lowShelfNode].shelfMix.next();
         const double highShelfMix = nodes[(size_t) highShelfNode].shelfMix.next();
 
@@ -320,23 +337,16 @@ void Gab1Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
 
             x = runCut (cs[(size_t) highCutNode], hc, x, hcOn, hcW);
 
-            // Colour: adds harmonics on top of the EQ'd signal. Digital skips it entirely,
-            // so the audio is then exactly what it was before this stage existed.
-            auto& colourState = colourChannels[(size_t) ch];
-            if (colourOn)
-            {
-                x = colourStage.process (colourState, x, analogAmt, tubeAmt);
-            }
-            else
-            {
-                colourState.idle();
-            }
+            // Colour (Analog / Tube), with its constant latency. In Digital this is only the
+            // delay: the EQ'd audio comes out bit for bit as it went in, just later.
+            x = colourStage.process (colourChannels[(size_t) ch], x, analogAmt, tubeAmt);
+            const double dryLate = dryDelay[(size_t) ch].push (dry);
 
-            x *= gain;
+            x *= late.gain;
 
             // EQ on/off: the filters keep running while off, so switching back
             // on is seamless; the change itself is a smooth crossfade
-            data[ch][i] = (float) (dry + wet * (x - dry));
+            data[ch][i] = (float) (dryLate + late.wet * (x - dryLate));
         }
     }
 

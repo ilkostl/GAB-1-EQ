@@ -53,6 +53,11 @@ public:
     void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
     using AudioProcessor::processBlock;
 
+    // Some hosts bypass by calling this instead of using our bypass parameter. It runs the
+    // normal processing with the EQ faded out, so the latency (and the fade) stay the same.
+    void processBlockBypassed (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    using AudioProcessor::processBlockBypassed;
+
     //==============================================================================
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
@@ -80,9 +85,14 @@ public:
     double getCurrentSampleRate() const { return currentSampleRate.load(); }
 
     // IMPACT as a gain multiplier: knob at 0% -> x1 (as set), +100% -> x2,
-    // -100% -> x0 (flat), -200% -> x-1 (mirror image), +200% -> x3
+    // -100% -> x0 (flat), -200% -> x-1 (mirror image), +200% -> x3.
+    // A band's final gain (GAIN x IMPACT) never goes beyond +/-24 dB.
     double getImpact() const { return 1.0 + impactRaw->load() / 100.0; }
-    static constexpr double maxImpactGainDb = 30.0;
+    static constexpr double maxImpactGainDb = 24.0;
+    static double finalBandGainDb (double gainDb, double impact) { return juce::jlimit (-maxImpactGainDb, maxImpactGainDb, gainDb * impact); }
+
+    // Constant latency in every mode (the colour stage's oversampling), reported to the host
+    static constexpr int latencySamples = gab1::ColourStage::latencySamples;
 
     // EQ on/off (linked to the DAW's own bypass)
     bool isEqBypassed() const { return bypassRaw->load() > 0.5f; }
@@ -91,9 +101,17 @@ public:
     // Colour stage (Analog / Tube) after the EQ
     int getMode() const { return juce::jlimit (0, gab1::numModes - 1, juce::roundToInt (modeRaw->load())); }
 
-    // Graph display range (+/-6 or +/-18 dB). A view setting, saved with the session.
-    int getDisplayRangeDb() const { return (int) apvts.state.getProperty ("displayRangeDb", 18) == 6 ? 6 : 18; }
-    void setDisplayRangeDb (int db) { apvts.state.setProperty ("displayRangeDb", db == 6 ? 6 : 18, nullptr); }
+    // Graph display range: +/-6, 12, 18 or 24 dB (default 12). Only changes the view, never the
+    // sound or the GAIN range. Saved with the session.
+    static constexpr int displayRanges[] = { 6, 12, 18, 24 };
+    static constexpr int defaultDisplayRangeDb = 12;
+    static int validDisplayRange (int db)
+    {
+        for (int r : displayRanges) if (r == db) return r;
+        return defaultDisplayRangeDb;
+    }
+    int getDisplayRangeDb() const { return validDisplayRange ((int) apvts.state.getProperty ("displayRangeDb", defaultDisplayRangeDb)); }
+    void setDisplayRangeDb (int db) { apvts.state.setProperty ("displayRangeDb", validDisplayRange (db), nullptr); }
 
     // Spectrum analyzer feed (post-EQ). Only filled while the editor is open.
     AnalyzerFifo analyzerFifo;
@@ -136,6 +154,7 @@ private:
     static constexpr int maxChannels = 2;
 
     void readTargets (bool snapToTargets);
+    void process (juce::AudioBuffer<float>&, bool hostBypassed);
     void updateCoeffs (int node, double freq, double q, double gainDb, double fs);
 
     std::array<RawParams, gab1::numNodes> raw;
@@ -150,6 +169,13 @@ private:
     std::array<std::array<ChannelState, gab1::numNodes>, maxChannels> channels;
     gab1::Smoother outGain;
     gab1::Smoother wetMix;   // EQ on/off crossfade
+    bool hostBypass = false;
+
+    // Output level and EQ on/off are applied after the colour stage's delay, so their
+    // smoothed values are delayed by the same amount and stay in step with the audio.
+    struct LateControls { double gain = 1.0, wet = 1.0; };
+    gab1::colour::Delay<LateControls> lateControls;
+    std::array<gab1::colour::Delay<double>, 2> dryDelay;   // the untouched input, for EQ off
     gab1::Smoother analogAmount, tubeAmount; // colour stage: 0 = off, 1 = Intensity 50, 2 = Intensity 100
     gab1::ColourStage colourStage;
     std::array<gab1::ColourChannel, maxChannels> colourChannels;

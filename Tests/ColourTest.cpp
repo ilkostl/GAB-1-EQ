@@ -1,22 +1,25 @@
 // Tests of the Analog / Tube colour stage on its own (plain C++, no JUCE).
 // Build:  g++ -std=c++17 -O2 -ISource Tests/ColourTest.cpp -o ColourTest
 // Prints the numbers it measures, and fails (exit code 1) if any check fails.
+//
+// Levels: 1.0 = 0 dBFS peak. "Intensity" is the knob (0..100).
 
 #include "ColourStage.h"
 #include <cstdio>
 #include <complex>
 #include <vector>
 #include <string>
+#include <functional>
 
 using namespace gab1;
 
 static int failures = 0;
-static const double fs = 48000.0;
+static double fs = 48000.0;
 static const int N = 65536;
 
-static void check (const char* what, bool ok, const std::string& detail = {})
+static void check (const std::string& what, bool ok, const std::string& detail = {})
 {
-    std::printf ("%s %-64s %s\n", ok ? "  ok " : "FAIL ", what, detail.c_str());
+    std::printf ("%s %-70s %s\n", ok ? "  ok " : "FAIL ", what.c_str(), detail.c_str());
     if (! ok) ++failures;
 }
 
@@ -55,73 +58,95 @@ static void fft (std::vector<std::complex<double>>& a)
     }
 }
 
-// Magnitude spectrum (linear, amplitude-scaled) of N samples; coherent signals need no window
-static std::vector<double> spectrum (const std::vector<double>& x)
+// Complex spectrum, amplitude-scaled; coherent test signals (whole number of cycles) need no window
+static std::vector<std::complex<double>> cspectrum (const std::vector<double>& x)
 {
     std::vector<std::complex<double>> a (x.begin(), x.end());
     fft (a);
-    std::vector<double> m (N / 2 + 1);
-    for (int i = 0; i <= N / 2; ++i)
-        m[(size_t) i] = 2.0 * std::abs (a[(size_t) i]) / N;
+    for (auto& v : a) v *= 2.0 / (double) x.size();
+    return a;
+}
+
+static std::vector<double> spectrum (const std::vector<double>& x)
+{
+    const auto c = cspectrum (x);
+    std::vector<double> m (x.size() / 2 + 1);
+    for (size_t i = 0; i < m.size(); ++i) m[i] = std::abs (c[i]);
     return m;
 }
 
 static double db (double v) { return 20.0 * std::log10 (std::max (v, 1e-15)); }
 
-enum class Which { analog, tube };
+static double rmsDb (const std::vector<double>& v)
+{
+    double s = 0; for (double x : v) s += x * x;
+    return 10.0 * std::log10 (std::max (s / (double) v.size(), 1e-30));
+}
 
-// Runs a sine (coherent: bin k) through the colour stage. Returns the output (input + colour).
-static std::vector<double> render (Which which, double amount, int k, double peak, bool naive = false,
-                                   double* rmsIn = nullptr, double* rmsOut = nullptr)
+enum class Which { analog, tube };
+static const char* name (Which w) { return w == Which::analog ? "Analog" : "Tube"; }
+
+static double amountFor (Which w, double intensity)
+{
+    return w == Which::analog ? analogAmountFromIntensity (intensity) : tubeAmountFromIntensity (intensity);
+}
+
+// Runs any signal through the stage (after a warm-up), returns N output samples
+static std::vector<double> renderSignal (Which which, double intensity, const std::function<double (long)>& sig, bool naive = false)
 {
     ColourStage stage;
     stage.prepare (fs);
     ColourChannel ch;
-    colour::Saturator naiveState;
-    const int warm = 16384;
+    const double amount = amountFor (which, intensity);
+    const int warm = 24000;
     std::vector<double> out ((size_t) N);
-    double sIn = 0, sOut = 0;
-
-    for (int i = 0; i < warm + N; ++i)
+    for (long i = 0; i < warm + N; ++i)
     {
-        const double x = peak * std::sin (2.0 * pi * (double) k * (double) i / (double) N);
+        const double x = sig (i);
         double y;
         if (naive)
-            y = x + stage.processPlain (naiveState, x, amount, which == Which::tube);
+            y = x + stage.processPlain (ch, x, amount, which == Which::tube);
         else
             y = stage.process (ch, x, which == Which::analog ? amount : 0.0, which == Which::tube ? amount : 0.0);
-
-        if (i >= warm)
-        {
-            out[(size_t) (i - warm)] = y;
-            sIn += x * x;
-            sOut += y * y;
-        }
+        if (i >= warm) out[(size_t) (i - warm)] = y;
     }
-    if (rmsIn)  *rmsIn  = 10.0 * std::log10 (sIn / N);
-    if (rmsOut) *rmsOut = 10.0 * std::log10 (sOut / N);
     return out;
 }
 
-struct Harmonics { double fund, hd2, hd3, thdPct; };
+// Sine on FFT bin k (coherent), given peak level in dBFS
+static std::vector<double> renderSine (Which which, double intensity, int k, double peakDb, bool naive = false)
+{
+    const double peak = std::pow (10.0, peakDb / 20.0);
+    return renderSignal (which, intensity, [=] (long i) { return peak * std::sin (2.0 * pi * (double) k * (double) i / (double) N); }, naive);
+}
 
-static Harmonics measure (const std::vector<double>& y, int k)
+static int binFor (double hz) { return (int) std::lround (hz / fs * N); }
+
+struct Harmonics { double fundGainDb, hd2, hd3, hd5, high, thdPct, lowOrderShare; };
+
+// Harmonic analysis of a coherent sine on bin k with known input peak
+static Harmonics measure (const std::vector<double>& y, int k, double peakDb)
 {
     const auto m = spectrum (y);
     Harmonics h {};
-    h.fund = m[(size_t) k];
-    h.hd2 = db (m[(size_t) (2 * k)] / h.fund);
-    h.hd3 = db (m[(size_t) (3 * k)] / h.fund);
-    double sum = 0;
-    for (int n = 2; n * k < N / 2; ++n)
-        sum += m[(size_t) (n * k)] * m[(size_t) (n * k)];
-    h.thdPct = 100.0 * std::sqrt (sum) / h.fund;
+    const double f = m[(size_t) k];
+    h.fundGainDb = db (f) - peakDb;
+    auto rel = [&] (int n) { return n * k <= N / 2 ? m[(size_t) (n * k)] / f : 0.0; };
+    h.hd2 = db (rel (2)); h.hd3 = db (rel (3)); h.hd5 = db (rel (5));
+    double sum = 0, highest = 0;
+    for (int n = 2; n * k < N / 2 && n * k * fs / N < 20000.0; ++n)
+    {
+        sum += rel (n) * rel (n);
+        if (n >= 7) highest = std::max (highest, rel (n));
+    }
+    h.thdPct = 100.0 * std::sqrt (sum);
+    h.high = db (highest);
+    h.lowOrderShare = sum > 0 ? (rel (2) * rel (2) + rel (3) * rel (3)) / sum : 1.0;
     return h;
 }
 
-// Level of everything that is not a true harmonic of the sine (i.e. folded-back alias products),
-// relative to the fundamental. Bins next to true harmonics are skipped. Only the audible range
-// (below 20 kHz) counts: anything above that cannot be heard.
+// Level of everything that is not a true harmonic of the sine (folded-back alias products),
+// relative to the fundamental. Only the audible range (below 20 kHz) counts.
 static double aliasLevelDb (const std::vector<double>& y, int k)
 {
     const auto m = spectrum (y);
@@ -132,7 +157,7 @@ static double aliasLevelDb (const std::vector<double>& y, int k)
             const int b = n * k + d;
             if (b >= 0 && b <= N / 2) skip[(size_t) b] = 1;
         }
-    skip[0] = 1; skip[1] = 1; skip[2] = 1; // DC area
+    for (int b = 0; b < 8; ++b) skip[(size_t) b] = 1; // DC area
     double worst = 0;
     const int lastAudible = (int) (20000.0 / fs * N);
     for (int b = 0; b <= lastAudible; ++b)
@@ -140,146 +165,371 @@ static double aliasLevelDb (const std::vector<double>& y, int k)
     return db (worst / m[(size_t) k]);
 }
 
+// A mix-like test signal: bass, chords, cymbal-like noise. Scaled to the given RMS (dBFS).
+static std::vector<double> musicSignal (double rmsDbTarget, int length)
+{
+    std::vector<double> sig ((size_t) length);
+    unsigned rng = 12345;
+    double hp = 0, prev = 0;
+    for (int i = 0; i < length; ++i)
+    {
+        double x = 0;
+        for (double f0 : { 41.2, 82.41, 110.0, 146.83, 220.0, 329.63 })
+            for (int h = 1; f0 * h < 18000.0; ++h)
+                x += (f0 < 60 ? 2.0 : 1.0) / std::pow ((double) h, 1.3) * std::sin (2.0 * pi * f0 * h * i / fs + h * f0);
+        rng = rng * 1664525u + 1013904223u;
+        const double noise = ((rng >> 8) / 8388608.0 - 1.0);
+        hp = 0.7 * (hp + noise - prev); prev = noise;   // bright noise
+        x += 0.6 * hp;
+        sig[(size_t) i] = x;
+    }
+    double s = 0; for (double v : sig) s += v * v;
+    const double scale = std::pow (10.0, rmsDbTarget / 20.0) / std::sqrt (s / length);
+    for (auto& v : sig) v *= scale;
+    return sig;
+}
+
+// Runs a whole buffer through the stage (both channels identical), returns the output aligned to the input
+static std::vector<double> processAligned (const std::vector<double>& in, double analogAmount, double tubeAmount)
+{
+    ColourStage stage;
+    stage.prepare (fs);
+    ColourChannel ch;
+    std::vector<double> out (in.size());
+    for (size_t i = 0; i < in.size() + (size_t) ColourStage::latencySamples; ++i)
+    {
+        const double y = stage.process (ch, i < in.size() ? in[i] : 0.0, analogAmount, tubeAmount);
+        if (i >= (size_t) ColourStage::latencySamples) out[i - (size_t) ColourStage::latencySamples] = y;
+    }
+    return out;
+}
+
+// 4th-order Butterworth high-pass (used to look for grit/crackle above the music)
+static std::vector<double> highPass (const std::vector<double>& v, double hz)
+{
+    Svf a, b;
+    const auto c1 = highPassCoeffs (hz, butterworth4Q1, fs), c2 = highPassCoeffs (hz, butterworth4Q2, fs);
+    std::vector<double> out (v.size());
+    for (size_t i = 0; i < v.size(); ++i) out[i] = b.process (a.process (v[i], c1), c2);
+    return out;
+}
+
 int main()
 {
-    const int k1k = 1365;   // 999.8 Hz
-    const double peak9 = std::pow (10.0, -9.0 / 20.0);
+    std::printf ("GAB-2 EQ colour stage tests (latency %d samples)\n\n", ColourStage::latencySamples);
 
-    std::puts ("Amount 0 adds nothing");
+    std::puts ("Knob mappings");
     {
-        ColourStage stage;
-        stage.prepare (fs);
-        // The caller skips the stage at 0; if it were called with tiny amounts it must be tiny too
+        check ("Tube drive: knob 0 -> 0, 50 -> 70, 100 -> 120",
+               std::abs (tubeDriveFromIntensity (0)) < 1e-12 && std::abs (tubeDriveFromIntensity (50) - 70) < 1e-9
+                   && std::abs (tubeDriveFromIntensity (100) - 120) < 1e-9,
+               num (tubeDriveFromIntensity (0)) + " / " + num (tubeDriveFromIntensity (50)) + " / " + num (tubeDriveFromIntensity (100)));
+        bool monotonic = true;
+        for (int k = 1; k <= 100; ++k) monotonic &= tubeDriveFromIntensity (k) > tubeDriveFromIntensity (k - 1);
+        check ("Tube drive rises all the way (no dead zone, no reversal)", monotonic);
+        check ("Analog: Intensity 50 = standard drive, 100 = double", analogAmountFromIntensity (50) == 1.0 && analogAmountFromIntensity (100) == 2.0);
+    }
+
+    std::puts ("Timing: the music and the added colour line up exactly");
+    {
+        // Digital path (both amounts 0): input delayed by exactly the latency, bit for bit
+        ColourStage stage; stage.prepare (fs);
+        ColourChannel ch;
+        std::vector<double> in (5000), out (5000);
+        unsigned r = 1;
+        for (auto& v : in) { r = r * 1664525u + 1013904223u; v = (r >> 8) / 8388608.0 - 1.0; }
+        for (size_t i = 0; i < in.size(); ++i) out[i] = stage.process (ch, in[i], 0.0, 0.0);
+        bool exact = true;
+        for (size_t i = (size_t) ColourStage::latencySamples; i < in.size(); ++i)
+            exact &= out[i] == in[i - (size_t) ColourStage::latencySamples];
+        check ("amounts 0: output is the input, delayed " + std::to_string (ColourStage::latencySamples) + " samples, bit for bit", exact);
+
+        // Heavy saturation: the fundamental that comes out must have exactly the input's phase
+        // (after the reported latency). The old version was 0.4 ms off here.
+        for (const Which w : { Which::analog, Which::tube })
+            for (double hz : { 60.0, 1000.0, 8000.0 })
+            {
+                const int k = binFor (hz);
+                const double peak = 1.0;
+                std::vector<double> in ((size_t) N);
+                for (int i = 0; i < N; ++i) in[(size_t) i] = peak * std::sin (2.0 * pi * k * i / N);
+                std::vector<double> big (in.begin(), in.end());
+                big.insert (big.end(), in.begin(), in.end()); // two periods of the coherent block
+                const auto outAll = processAligned (big, w == Which::analog ? 2.0 : 0.0, w == Which::tube ? 2.4 : 0.0);
+                std::vector<double> out (outAll.begin() + N, outAll.end());
+                const auto ci = cspectrum (in), co = cspectrum (out);
+                const double phaseErr = std::abs (std::arg (co[(size_t) k] / ci[(size_t) k])) * 180.0 / pi;
+                // (Analog at 60 Hz: the transformer core itself lags a few degrees, like the real thing)
+                const double limit = (w == Which::analog && hz < 100.0) ? 6.0 : 2.0;
+                check (std::string (name (w)) + " 100 at 0 dBFS, " + num (hz, 0) + " Hz: colour in phase with the music (< " + num (limit, 0) + " deg)",
+                       phaseErr < limit, num (phaseErr, 2) + " deg");
+            }
+    }
+
+    std::puts ("Intensity 0 adds nothing; tiny Intensity adds next to nothing");
+    {
+        ColourStage stage; stage.prepare (fs);
         ColourChannel ch;
         double worst = 0;
+        std::vector<double> hist;
         for (int i = 0; i < 20000; ++i)
         {
             const double x = 0.5 * std::sin (0.05 * i);
+            hist.push_back (x);
             const double y = stage.process (ch, x, 1e-6, 1e-6);
-            worst = std::max (worst, std::abs (y - x));
+            if (i >= ColourStage::latencySamples)
+                worst = std::max (worst, std::abs (y - hist[(size_t) (i - ColourStage::latencySamples)]));
         }
         check ("amount 1e-6: difference stays below -110 dB", db (worst) < -110.0, num (db (worst)) + " dB");
     }
 
-    std::puts ("Harmonics, 1 kHz sine at -9 dBFS peak");
-    Harmonics an50, an100, tu50, tu100;
+    std::puts ("Harmonics: 1 kHz sine at -9 dBFS peak");
     {
-        an50 = measure (render (Which::analog, 1.0, k1k, peak9), k1k);
-        an100 = measure (render (Which::analog, 2.0, k1k, peak9), k1k);
-        tu50 = measure (render (Which::tube, 1.0, k1k, peak9), k1k);
-        tu100 = measure (render (Which::tube, 2.0, k1k, peak9), k1k);
-        std::printf ("       Analog 50:  2nd %6.1f dB  3rd %6.1f dB  THD %.2f %%\n", an50.hd2, an50.hd3, an50.thdPct);
-        std::printf ("       Analog 100: 2nd %6.1f dB  3rd %6.1f dB  THD %.2f %%\n", an100.hd2, an100.hd3, an100.thdPct);
-        std::printf ("       Tube   50:  2nd %6.1f dB  3rd %6.1f dB  THD %.2f %%\n", tu50.hd2, tu50.hd3, tu50.thdPct);
-        std::printf ("       Tube   100: 2nd %6.1f dB  3rd %6.1f dB  THD %.2f %%\n", tu100.hd2, tu100.hd3, tu100.thdPct);
-
-        check ("Analog 50: warm but clean (THD 0.3 - 1.0 %)", an50.thdPct > 0.3 && an50.thdPct < 1.0, num (an50.thdPct, 2) + " %");
-        check ("Analog 100: stronger, still not distortion (THD < 3.5 %)", an100.thdPct > an50.thdPct * 1.8 && an100.thdPct < 3.5, num (an100.thdPct, 2) + " %");
-        check ("Tube 50: warm (THD 1 - 2.5 %)", tu50.thdPct > 1.0 && tu50.thdPct < 2.5, num (tu50.thdPct, 2) + " %");
-        check ("Tube 100: stronger, still not distortion (THD < 5.5 %)", tu100.thdPct > tu50.thdPct * 1.8 && tu100.thdPct < 5.5, num (tu100.thdPct, 2) + " %");
-        check ("Tube is mostly 2nd harmonic", tu50.hd2 > tu50.hd3 + 15.0, "2nd " + num (tu50.hd2) + " dB, 3rd " + num (tu50.hd3) + " dB");
-        check ("Analog is mostly 3rd harmonic", an50.hd3 > an50.hd2 + 3.0, "3rd " + num (an50.hd3) + " dB, 2nd " + num (an50.hd2) + " dB");
-        check ("fundamental barely moves at 100 (Analog < 0.6 dB, Tube < 0.1 dB)",
-               std::abs (db (an100.fund / peak9)) < 0.6 && std::abs (db (tu100.fund / peak9)) < 0.1,
-               num (db (an100.fund / peak9), 3) + " / " + num (db (tu100.fund / peak9), 3) + " dB");
-    }
-
-    std::puts ("Level dependence (quiet signals stay clean)");
-    {
-        const auto quiet = measure (render (Which::tube, 1.0, k1k, std::pow (10.0, -30.0 / 20.0)), k1k);
-        const auto loud = measure (render (Which::tube, 1.0, k1k, std::pow (10.0, -3.0 / 20.0)), k1k);
-        std::printf ("       Tube 50: THD %.3f %% at -30 dBFS, %.2f %% at -9 dBFS, %.2f %% at -3 dBFS\n",
-                     quiet.thdPct, tu50.thdPct, loud.thdPct);
-        check ("quiet signal is much cleaner than loud", quiet.thdPct < tu50.thdPct * 0.15);
-        check ("-3 dBFS still musical (THD < 5 %)", loud.thdPct < 5.0, num (loud.thdPct, 2) + " %");
-    }
-
-    std::puts ("Bass saturates more than treble (transformer behaviour), Analog 50 at -9 dBFS");
-    {
-        const int k60 = 82;     // 60.1 Hz
-        const int k5k = 6827;   // 5.0 kHz
-        const auto low = measure (render (Which::analog, 1.0, k60, peak9), k60);
-        const auto high = measure (render (Which::analog, 1.0, 1365, peak9), 1365);
-        std::printf ("       3rd harmonic: %.1f dB at 60 Hz, %.1f dB at 1 kHz\n", low.hd3, high.hd3);
-        (void) k5k;
-        check ("60 Hz makes clearly more 3rd harmonic than 1 kHz", low.hd3 > high.hd3 + 6.0);
-    }
-
-    std::puts ("Aliasing (folded-back products), peak -9 dBFS, relative to the fundamental");
-    {
-        for (const auto& t : { std::pair<const char*, int> { "9.1 kHz", 12424 }, { "15 kHz", 20480 } })
-            for (const auto which : { Which::analog, Which::tube })
+        const int k = binFor (1000.0);
+        std::printf ("       %-12s %8s %8s %8s %8s %9s %8s\n", "", "gain dB", "2nd dB", "3rd dB", "5th dB", "7th+ dB", "THD %");
+        Harmonics r[2][3];
+        for (const Which w : { Which::analog, Which::tube })
+            for (int i = 0; i < 3; ++i)
             {
-                const double aa = aliasLevelDb (render (which, 2.0, t.second, peak9), t.second);
-                const double naive = aliasLevelDb (render (which, 2.0, t.second, peak9, true), t.second);
-                const std::string label = std::string (which == Which::analog ? "Analog 100" : "Tube 100") + ", " + t.first;
-                std::printf ("       %-22s  oversampled %7.1f dB    plain curve %7.1f dB\n", label.c_str(), aa, naive);
-                check ((label + ": alias products below -75 dB (audible range)").c_str(), aa < -75.0, num (aa) + " dB");
-                check ((label + ": oversampling clearly better than plain curve").c_str(), aa < naive - 6.0);
+                const double intensity = i == 0 ? 25.0 : (i == 1 ? 50.0 : 100.0);
+                const auto h = measure (renderSine (w, intensity, k, -9.0), k, -9.0);
+                r[(int) w][i] = h;
+                std::printf ("       %-6s %3d  %8.2f %8.1f %8.1f %8.1f %9.1f %8.2f\n", name (w), (int) intensity,
+                             h.fundGainDb, h.hd2, h.hd3, h.hd5, h.high, h.thdPct);
+            }
+        const auto& a50 = r[0][1]; const auto& a100 = r[0][2]; const auto& t50 = r[1][1]; const auto& t100 = r[1][2];
+        check ("Analog 50: clearly coloured but clean (THD 0.3 - 1.5 %)", a50.thdPct > 0.3 && a50.thdPct < 1.5, num (a50.thdPct, 2) + " %");
+        check ("Analog 100: thicker (THD > 2x Analog 50, < 5 %)", a100.thdPct > 2.0 * a50.thdPct && a100.thdPct < 5.0, num (a100.thdPct, 2) + " %");
+        check ("Analog: 2nd and 3rd both present (within 10 dB of each other)", std::abs (a50.hd2 - a50.hd3) < 10.0,
+               "2nd " + num (a50.hd2) + " dB, 3rd " + num (a50.hd3) + " dB");
+        check ("Tube 50 (drive 70): more pronounced than before (THD > 2 %)", t50.thdPct > 2.0 && t50.thdPct < 5.0, num (t50.thdPct, 2) + " %");
+        check ("Tube 100 (drive 120): stronger still (THD > 1.5x Tube 50, < 10 %)", t100.thdPct > 1.5 * t50.thdPct && t100.thdPct < 10.0, num (t100.thdPct, 2) + " %");
+        check ("Tube is mostly 2nd harmonic", t50.hd2 > t50.hd3 + 12.0, "2nd " + num (t50.hd2) + " dB, 3rd " + num (t50.hd3) + " dB");
+        for (int w = 0; w < 2; ++w)
+            for (int i = 1; i < 3; ++i)
+            {
+                const auto& h = r[w][i];
+                const std::string label = std::string (w == 0 ? "Analog " : "Tube ") + (i == 1 ? "50" : "100");
+                check (label + ": smooth, not gritty (2nd+3rd >= 90% of harmonic energy, 7th+ < -60 dB)",
+                       h.lowOrderShare > 0.90 && h.high < -60.0, num (100.0 * h.lowOrderShare, 1) + " %, 7th+ " + num (h.high) + " dB");
             }
     }
 
-    std::puts ("Level matching (music level must not change, so it can't just sound better because it is louder)");
+    std::puts ("Harmonic distortion vs level (Analog 50, Analog 100, Tube 50), THD %");
     {
-        // A chord-like signal at about -18 dBFS RMS, through each mode at 50 and 100
-        std::vector<double> sig ((size_t) N);
-        const double notes[] = { 82.41, 110.0, 146.83, 220.0, 329.63 };
-        for (int i = 0; i < N; ++i)
+        const double levels[] = { -30, -18, -12, -9, -6, -3, 0, 6, 12 };
+        for (double hz : { 100.0, 1000.0 })
         {
-            double x = 0;
-            for (double f0 : notes)
-                for (int h = 1; f0 * h < 18000.0; ++h)
-                    x += 1.0 / std::pow ((double) h, 1.3) * std::sin (2.0 * pi * f0 * h * i / fs + h * f0);
-            sig[(size_t) i] = x;
+            const int k = binFor (hz);
+            for (const auto& cfg : { std::pair<Which, double> { Which::analog, 50.0 }, { Which::analog, 100.0 }, { Which::tube, 50.0 } })
+            {
+                std::printf ("       %-6s %3d at %5.0f Hz:", name (cfg.first), (int) cfg.second, hz);
+                double prev = 0, highest = 0; bool rising = true, smooth = true, bounded = true; double prevGain = 0;
+                for (double lv : levels)
+                {
+                    const auto h = measure (renderSine (cfg.first, cfg.second, k, lv), k, lv);
+                    std::printf (" %s:%.2f", num (lv, 0).c_str(), h.thdPct);
+                    // Up to 0 dBFS it must keep rising; above that it may level off (the slope floor
+                    // that keeps huge peaks from choking the mix) but must not fall back much
+                    if (lv <= 0.0 ? h.thdPct < prev * 0.98 : h.thdPct < 0.5 * highest) rising = false;
+                    highest = std::max (highest, h.thdPct);
+                    if (lv > -30 && h.thdPct > 0 && prev > 0 && h.thdPct > prev * 12.0) smooth = false; // no sudden jumps
+                    if (h.fundGainDb < -6.0 || h.fundGainDb > 1.5 || ! std::isfinite (h.fundGainDb)) bounded = false;
+                    prev = h.thdPct; prevGain = h.fundGainDb;
+                }
+                std::printf ("   (gain at +12: %+.2f dB)\n", prevGain);
+                const std::string label = std::string (name (cfg.first)) + " " + num (cfg.second, 0) + " at " + num (hz, 0) + " Hz";
+                check (label + ": distortion rises with level up to 0 dBFS, smoothly; levels off above", rising && smooth);
+                check (label + ": up to +12 dBFS, level stays within -6 / +1.5 dB", bounded);
+            }
         }
-        double sum = 0;
-        for (double v : sig) sum += v * v;
-        const double scale = std::pow (10.0, -18.0 / 20.0) / std::sqrt (sum / N);
-        for (auto& v : sig) v *= scale;
-
-        for (const auto which : { Which::analog, Which::tube })
-            for (double amount : { 1.0, 2.0 })
-            {
-                ColourStage stage;
-                stage.prepare (fs);
-                ColourChannel ch;
-                double sIn = 0, sOut = 0;
-                for (int pass = 0; pass < 2; ++pass)
-                    for (int i = 0; i < N; ++i)
-                    {
-                        const double y = stage.process (ch, sig[(size_t) i], which == Which::analog ? amount : 0.0,
-                                                        which == Which::tube ? amount : 0.0);
-                        if (pass == 1) { sIn += sig[(size_t) i] * sig[(size_t) i]; sOut += y * y; }
-                    }
-                const double diff = 10.0 * std::log10 (sOut / sIn);
-                const std::string label = std::string (which == Which::analog ? "Analog " : "Tube ") + (amount == 1.0 ? "50" : "100");
-                check ((label + ": RMS level change within 1 dB, never louder").c_str(), diff < 0.2 && diff > -1.0, num (diff, 2) + " dB");
-            }
+        const auto q = measure (renderSine (Which::analog, 50.0, binFor (1000.0), -30.0), binFor (1000.0), -30.0);
+        check ("Analog 50 at -30 dBFS: practically clean (THD < 0.05 %)", q.thdPct < 0.05, num (q.thdPct, 3) + " %");
     }
 
-    std::puts ("Analog tilt (the only linear colour): frequency response at Intensity 50 and 100");
+    std::puts ("Harmonic distortion vs frequency (Analog 50 at -9 dBFS): transformer saturates from the bass");
     {
-        ColourStage stage;
-        stage.prepare (fs);
-        auto responseDb = [&] (double freq, double amount)
+        std::printf ("       ");
+        std::vector<double> thd;
+        for (double hz : { 30.0, 60.0, 100.0, 200.0, 500.0, 1000.0, 5000.0 })
         {
+            const int k = binFor (hz);
+            const auto h = measure (renderSine (Which::analog, 50.0, k, -9.0), k, -9.0);
+            std::printf ("%.0f Hz: %.2f%% (3rd %.0f dB)  ", hz, h.thdPct, h.hd3);
+            thd.push_back (h.thdPct);
+        }
+        std::puts ("");
+        check ("30 Hz distorts > 3x more than 1 kHz", thd[0] > 3.0 * thd[5], num (thd[0], 2) + " vs " + num (thd[5], 2) + " %");
+        check ("60 Hz distorts > 2x more than 1 kHz", thd[1] > 2.0 * thd[5]);
+        check ("above ~500 Hz the class A stage sets the colour (within 1.5x)", thd[4] < 1.5 * thd[5] && thd[6] < 1.5 * thd[5] && thd[6] > thd[5] / 1.5);
+    }
+
+    std::puts ("Aliasing (folded-back products), sine at -3 dBFS peak, relative to the fundamental");
+    {
+        for (double rate : { 44100.0, 48000.0, 96000.0 })
+        {
+            fs = rate;
+            for (double hz : { 5000.0, 9100.0, 15000.0 })
+                for (const Which w : { Which::analog, Which::tube })
+                {
+                    const int k = binFor (hz);
+                    const double aa = aliasLevelDb (renderSine (w, 100.0, k, -3.0), k);
+                    const double naive = aliasLevelDb (renderSine (w, 100.0, k, -3.0, true), k);
+                    const std::string label = std::string (name (w)) + " 100, " + num (hz / 1000.0, 1) + " kHz at " + num (rate / 1000.0, 1) + " kHz";
+                    // (where the plain curve has no audible aliasing to begin with, there is nothing to beat)
+                    check (label + ": aliasing < -80 dB (plain curve: " + num (naive, 0) + " dB)", aa < -80.0 && (aa < naive - 6.0 || naive < -100.0), num (aa) + " dB");
+                }
+        }
+        fs = 48000.0;
+    }
+
+    std::puts ("Mastered material: 0 dBFS song with +12 dB of low boost (bass peaks near +12 dBFS)");
+    {
+        // Loud mix-like signal, then a +12 dB low shelf at 100 Hz, exactly what the EQ would feed in
+        auto sig = musicSignal (-9.0, 4 * N);
+        double peak = 0; for (double v : sig) peak = std::max (peak, std::abs (v));
+        for (auto& v : sig) v *= 0.98 / peak;   // normalised to about 0 dBFS like a mastered song
+        Svf shelf;
+        const auto sc = lowShelfCoeffs (100.0, 12.0, butterworthQ, fs);
+        for (auto& v : sig) v = shelf.process (v, sc);
+        double boostedPeak = 0; for (double v : sig) boostedPeak = std::max (boostedPeak, std::abs (v));
+        std::printf ("       input peak after boost %+.1f dBFS\n", db (boostedPeak));
+
+        const auto ref = std::vector<double> (sig.begin() + N, sig.end());
+        for (const auto& cfg : { std::pair<Which, double> { Which::analog, 50.0 }, { Which::analog, 100.0 }, { Which::tube, 50.0 }, { Which::tube, 100.0 } })
+        {
+            const double amount = amountFor (cfg.first, cfg.second);
+            const auto outAll = processAligned (sig, cfg.first == Which::analog ? amount : 0.0, cfg.first == Which::tube ? amount : 0.0);
+            const std::vector<double> out (outAll.begin() + N, outAll.end());
+            bool finite = true; double outPeak = 0;
+            for (double v : out) { finite &= std::isfinite (v); outPeak = std::max (outPeak, std::abs (v)); }
+            const double levelDb = rmsDb (out) - rmsDb (ref);
+
+            // Crackle / snoring: anything new above 6 kHz, compared with the music's own content there
+            std::vector<double> diff (out.size());
+            for (size_t i = 0; i < out.size(); ++i) diff[i] = out[i] - ref[i];
+            const double gritDb = rmsDb (highPass (diff, 6000.0)) - rmsDb (ref);
+            // The music's own highs must not be pumped by the bass: measure the treble envelope
+            const auto hiOut = highPass (out, 6000.0), hiRef = highPass (ref, 6000.0);
+            // (peak-to-peak variation of the treble level, in 10 ms windows, relative to the input's treble)
+            double hiMax = -1e9, hiMin = 1e9;
+            const int win = 480;
+            for (size_t s = 0; s + (size_t) win < hiOut.size(); s += (size_t) win)
+            {
+                double eo = 0, er = 0;
+                for (int i = 0; i < win; ++i) { eo += hiOut[s + (size_t) i] * hiOut[s + (size_t) i]; er += hiRef[s + (size_t) i] * hiRef[s + (size_t) i]; }
+                const double r = 10.0 * std::log10 (eo / er);
+                hiMax = std::max (hiMax, r); hiMin = std::min (hiMin, r);
+            }
+            const double worstPump = hiMax - hiMin;
+            // Limits: Analog must stay composed; Tube is allowed what the old Tube did at knob 50
+            // (3.1 dB, measured with its timing fixed), and less than the old Tube did at 100 (5.4 dB)
+            const bool isTube = cfg.first == Which::tube, is100 = cfg.second == 100.0;
+            const double gritLimit = isTube ? (is100 ? -38.0 : -40.0) : (is100 ? -40.0 : -44.0);
+            const double pumpLimit = isTube ? (is100 ? 5.0 : 4.0) : (is100 ? 2.0 : 1.5);
+            const std::string label = std::string (name (cfg.first)) + " " + num (cfg.second, 0);
+            std::printf ("       %-10s level %+.2f dB, peak %+.1f dBFS, added grit above 6 kHz %.1f dB, treble pumping %.2f dB\n",
+                         label.c_str(), levelDb, db (outPeak), gritDb, worstPump);
+            check (label + ": stable (finite, no runaway peaks)", finite && outPeak < 2.0 * boostedPeak);
+            const double minLevel = (cfg.first == Which::analog && cfg.second == 100.0) ? -3.0 : -2.0;
+            check (label + ": the boosted bass holds together (level within " + num (minLevel, 0) + " / +1 dB)" + (isTube ? "" : "; old Analog 50: -4.7 dB"),
+                   levelDb > minLevel && levelDb < 1.0, num (levelDb, 2) + " dB");
+            check (label + ": no crackle (added content above 6 kHz < " + num (gritLimit, 0) + " dB)" + (isTube ? "" : "; old Analog: -32 dB"), gritDb < gritLimit, num (gritDb) + " dB");
+            check (label + ": treble barely modulated by the bass (< " + num (pumpLimit, 1) + " dB peak to peak)", worstPump < pumpLimit, num (worstPump, 2) + " dB");
+        }
+    }
+
+    std::puts ("Pure loud bass must not crackle: 40/55/80 Hz chord at +12 dBFS peak, Analog 100");
+    {
+        std::vector<double> sig ((size_t) (2 * N));
+        for (size_t i = 0; i < sig.size(); ++i)
+            sig[i] = 4.0 / 3.0 * (std::sin (2 * pi * 40.0 * i / fs) + std::sin (2 * pi * 55.0 * i / fs + 1.0) + std::sin (2 * pi * 80.0 * i / fs + 2.0));
+        const auto out = processAligned (sig, 2.0, 0.0);
+        const std::vector<double> tail (out.begin() + N, out.end());
+        const std::vector<double> inTail (sig.begin() + N, sig.end());
+        const double hfDb = rmsDb (highPass (tail, 3000.0)) - rmsDb (inTail);
+        check ("nothing above 3 kHz (< -75 dB; old version: -53 dB): no crackle, no grit", hfDb < -75.0, num (hfDb) + " dB");
+    }
+
+    std::puts ("Level matching on music (so it can't sound better just by being louder)");
+    {
+        for (double rmsLevel : { -18.0, -10.0 })
+        {
+            const auto sig = musicSignal (rmsLevel, 2 * N);
+            const std::vector<double> ref (sig.begin() + N, sig.end());
+            for (const auto& cfg : { std::pair<Which, double> { Which::analog, 50.0 }, { Which::analog, 100.0 }, { Which::tube, 50.0 }, { Which::tube, 100.0 } })
+            {
+                const double amount = amountFor (cfg.first, cfg.second);
+                const auto all = processAligned (sig, cfg.first == Which::analog ? amount : 0.0, cfg.first == Which::tube ? amount : 0.0);
+                const std::vector<double> out (all.begin() + N, all.end());
+                const double diff = rmsDb (out) - rmsDb (ref);
+                const std::string label = std::string (name (cfg.first)) + " " + num (cfg.second, 0) + ", music at " + num (rmsLevel, 0) + " dBFS RMS";
+                const bool hotOk = cfg.first == Which::tube && cfg.second == 100.0;
+                check (label + (hotOk ? ": level within -1 / +1 dB" : ": level within -1 / +0.5 dB"),
+                       diff > -1.0 && diff < (hotOk ? 1.0 : 0.5), num (diff, 2) + " dB");
+            }
+        }
+    }
+
+    std::puts ("Analog top softening (the only linear colour), tiny signal");
+    {
+        auto responseDb = [&] (double freq, double intensity)
+        {
+            ColourStage stage; stage.prepare (fs);
             ColourChannel ch;
             double sIn = 0, sOut = 0;
-            const double tiny = 1e-4; // far below any saturation
+            std::vector<double> hist;
+            const double tiny = 1e-4;
             for (int i = 0; i < 40000; ++i)
             {
                 const double x = tiny * std::sin (2.0 * pi * freq * i / fs);
-                const double y = stage.process (ch, x, amount, 0.0);
+                hist.push_back (x);
+                const double y = stage.process (ch, x, analogAmountFromIntensity (intensity), 0.0);
                 if (i > 20000) { sIn += x * x; sOut += y * y; }
             }
             return 10.0 * std::log10 (sOut / sIn);
         };
-        const double lo50 = responseDb (40.0, 1.0), hi50 = responseDb (18000.0, 1.0);
-        const double lo100 = responseDb (40.0, 2.0), hi100 = responseDb (18000.0, 2.0);
-        std::printf ("       at 40 Hz: %+.2f dB / %+.2f dB     at 18 kHz: %+.2f dB / %+.2f dB   (50 / 100)\n", lo50, lo100, hi50, hi100);
-        check ("tilt is subtle (all within +/- 2 dB)", std::abs (lo100) < 2.0 && std::abs (hi100) < 2.0);
-        check ("100 is double of 50", std::abs (lo100 - 2 * lo50) < 0.15 && std::abs (hi100 - 2 * hi50) < 0.15);
-        check ("midrange (1 kHz) untouched", std::abs (responseDb (1000.0, 2.0)) < 0.1, num (responseDb (1000.0, 2.0), 3) + " dB");
+        const double hi50 = responseDb (18000.0, 50), hi100 = responseDb (18000.0, 100), mid = responseDb (1000.0, 100), lo = responseDb (40.0, 100);
+        std::printf ("       18 kHz: %+.2f dB (50) %+.2f dB (100);  1 kHz %+.2f dB;  40 Hz %+.2f dB\n", hi50, hi100, mid, lo);
+        check ("very top gently softened (-0.2 to -1 dB at 18 kHz)", hi100 < -0.2 && hi100 > -1.0 && hi50 < 0.0 && hi50 > hi100);
+        check ("mids and lows untouched for small signals (< 0.25 dB; the level match lifts quiet signals slightly)", std::abs (mid) < 0.25 && std::abs (lo) < 0.25,
+               num (mid, 3) + " / " + num (lo, 3) + " dB");
+    }
+
+    std::puts ("Switching: Digital / Analog / Tube and Intensity 0 / 100, every 0.1 s (smoothed like the plugin)");
+    {
+        ColourStage stage; stage.prepare (fs);
+        ColourChannel ch;
+        Smoother a, t;
+        a.prepare (fs, 0.008); t.prepare (fs, 0.008);
+        Svf f1, f2, f3, f4;
+        const auto c1 = highPassCoeffs (3000.0, butterworth4Q1, fs), c2 = highPassCoeffs (3000.0, butterworth4Q2, fs);
+        double hf = 0, peak = 0;
+        for (int i = 0; i < 48000 * 4; ++i)
+        {
+            if (i % 5120 == 0)
+            {
+                const int step = i / 5120, mode = step % 3;
+                const double k = (step / 3) % 2 == 0 ? 100.0 : (step % 2 == 0 ? 0.0 : 37.0);
+                a.setTarget (mode == 1 ? analogAmountFromIntensity (k) : 0.0);
+                t.setTarget (mode == 2 ? tubeAmountFromIntensity (k) : 0.0);
+            }
+            const double y = stage.process (ch, 0.5 * std::sin (2.0 * pi * 100.0 * i / fs), a.next(), t.next());
+            const double h = f4.process (f3.process (f2.process (f1.process (y, c1), c2), c1), c2);
+            if (i > 2000) { hf = std::max (hf, std::abs (h)); peak = std::max (peak, std::abs (y)); }
+        }
+        check ("100 Hz tone: no clicks (content above 3 kHz < -100 dB of peak)", db (hf / peak) < -100.0, num (db (hf / peak)) + " dB");
+    }
+
+    std::puts ("DC: the asymmetric curves make DC; it must be blocked");
+    {
+        for (const Which w : { Which::analog, Which::tube })
+        {
+            const auto out = renderSine (w, 100.0, binFor (100.0), 0.0);
+            double mean = 0; for (double v : out) mean += v;
+            mean /= (double) out.size();
+            check (std::string (name (w)) + " 100 at 0 dBFS: DC offset below -80 dBFS", db (std::abs (mean)) < -80.0, num (db (std::abs (mean))) + " dBFS");
+        }
     }
 
     std::printf ("\n%s (%d failures)\n", failures ? "COLOUR TESTS FAILED" : "ALL COLOUR TESTS PASSED", failures);

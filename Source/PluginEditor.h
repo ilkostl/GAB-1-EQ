@@ -122,7 +122,7 @@ private:
     EqGraph graph;
     std::array<std::unique_ptr<NodeStrip>, gab1::numNodes> strips;
 
-    juce::TextButton range6Button, range18Button;
+    std::array<juce::TextButton, 4> rangeButtons; // +/-6, 12, 18, 24 dB
     BandButton eqOnButton { gab1::colours::curve };
     juce::Slider outputKnob, impactKnob;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> outputAttachment, impactAttachment;

@@ -6,26 +6,31 @@ GAB-2 EQ is GAB-1 EQ 1.4 plus a **Mode** selector and an **Intensity** knob. It 
 A clean, simple parametric EQ: low cut, five bell bands, high cut and an output level, with a curve display you can grab and drag.
 
 - **Low cut / high cut:** frequency, Q (0.71 = flat Butterworth, higher adds a resonant bump), and a 4-position slope knob: 6, 12, 18 or 24 dB/oct
-- **Bands 1–5 (bell):** frequency 20 Hz–20 kHz, gain ±15 dB, Q 0.1–18
+- **Bands 1–5 (bell):** frequency 20 Hz–20 kHz, gain ±18 dB, Q 0.1–18
 - **Shelves:** band 1 can switch to a low shelf and band 5 to a high shelf, using the small shape button beside the band name. A shelf lifts or lowers everything beyond its frequency, like a bass or treble control. The frequency is the shelf's midpoint. Q 0.71 gives a smooth shelf, and higher Q adds a small bump at the corner, like classic console EQs.
 - **Output:** ±15 dB
-- **IMPACT:** scales all five bands together, in proportion. At 0% (12 o'clock) you get your settings as made. +100% doubles every boost and cut, -100% is flat, and -200% is the exact mirror image (boosts become cuts and cuts become boosts). Your band settings never change, so returning to 0% always restores them.
+- **IMPACT:** scales all five bands together, in proportion. At 0% (12 o'clock) you get your settings as made. +100% doubles every boost and cut, -100% is flat, and -200% is the exact mirror image (boosts become cuts and cuts become boosts). Your band settings never change, so returning to 0% always restores them. A band's final gain (GAIN × IMPACT) never goes beyond ±24 dB.
 - **EQ on/off:** a header button for quick before/after comparison. It's the same switch as your DAW's bypass.
 - **On/off per band:** click a band's name panel. It shows the band's colour when on and turns grey when off.
-- **Display range:** ±18 dB or ±6 dB. The ±6 dB view zooms in, and dragging a node becomes three times finer for surgical moves. It's saved with your session.
+- **Display range:** ±6, ±12 (default), ±18 or ±24 dB. This only changes the graph, never the GAIN range: a curve beyond the range is simply cut off at the graph edge. The more you zoom in, the finer node dragging becomes (±6 dB is 4× finer than ±24 dB). It's saved with your session.
 - **Spectrum analyzer** behind the curve, showing the audio after the EQ
 - **Formats:** VST3 and AU on Mac (Apple Silicon and Intel), VST3 on Windows, plus a standalone app
-- Mono and stereo, any sample rate, zero latency
+- Mono and stereo, any sample rate. Latency: 24 samples (0.5 ms at 48 kHz) in every mode, reported to your DAW so it lines everything up automatically
 
 ## Mode and Intensity
 
 Placed after the EQ and before the output level.
 
-- **Digital:** the EQ exactly as in GAB-1 EQ 1.4 (verified bit for bit). Intensity is greyed out.
-- **Analog:** transformer and class A transistor colour in the spirit of a classic console channel: mostly 3rd harmonic with a little 2nd, saturating more in the bass, plus a very small tonal tilt (a touch of weight at the bottom, a touch of softness at the top).
-- **Tube:** 12AX7-style valve stage: mostly soft 2nd harmonic.
-- **Intensity (0 to 100, starts at 50):** 0 adds nothing, 50 is the standard amount, 100 is double. The effect depends on the signal level, so quiet material stays clean.
-- The colour is added on top of the signal (the music itself is never filtered or delayed), runs oversampled 4x so it makes no aliasing, adds no latency and keeps the loudness within about 0.5 dB, so it does not sound better just by being louder.
+- **Digital:** the EQ exactly as in GAB-1 EQ 1.4 (verified bit for bit, 24 samples later). Intensity is greyed out.
+- **Analog:** in the spirit of a Neve 1073-style channel (transformer-coupled, class A):
+  - a class A stage adds smooth 2nd and 3rd harmonics that rise with level;
+  - the transformer core saturates from the bass (below about 100 Hz it distorts 2–4× more than in the mids), but can never take away more than 2.5 dB of bass however hard it is hit;
+  - a gentle softening of the very top, and DC blocking.
+- **Tube:** 12AX7-style valve stage, mostly soft 2nd harmonic. The knob maps to drive as 1.6·k − 0.004·k² (0 → 0, 50 → 70, 100 → 120 on the old scale), so it is more pronounced than before.
+- **Intensity** works like input drive: 0 adds nothing, low is almost clean, high is thick and warm. Quiet material stays clean.
+- The music itself is only delayed, never filtered. The colour (harmonics and compression) is computed 4× oversampled, so it makes no audible aliasing, and arrives exactly in step with the music. Left and right are processed identically.
+- The output is level matched, so a mode never sounds "better" just by being louder.
+- Built to hold together on mastered material near 0 dBFS with +12 dB of low boost: no crackle, no "snoring".
 - A small picture of the selected gear sits above the Intensity knob.
 - This is a model of the typical behaviour of such circuits, not a measured copy of one particular unit.
 
@@ -41,9 +46,9 @@ Placed after the EQ and before the output level.
 | Click a band's name panel | Switch the band on/off (coloured = on, grey = off) |
 | Shape button (bands 1 & 5) | Switch between bell and shelf (smooth crossfade) |
 | EQ ON / EQ OFF | Compare the EQ'd and original sound (smooth, click-free switch) |
-| MODE box | Digital / Analog / Tube; Intensity sets how much (0 = nothing, 50 = standard, 100 = double) |
+| MODE box | Digital / Analog / Tube; Intensity is the drive (0 = nothing, 50 = standard) |
 | IMPACT knob | Scale every band's boost/cut together; double-click for 0% (as set) |
-| DISPLAY ±6 dB / ±18 dB | Zoom the graph; ±6 dB also makes node dragging finer |
+| DISPLAY ±6 / ±12 / ±18 / ±24 dB | Zoom the graph (view only); zoomed-in views make node dragging finer |
 | Click a knob's value | Type an exact value |
 
 Bands 1–5 start on at 0 dB, so they do nothing until you move them. Low cut and high cut start off; their nodes show as hollow circles until you switch them on.
@@ -51,7 +56,7 @@ Bands 1–5 start on at 0 dB, so they do nothing until you move them. Low cut an
 ## Sound quality
 
 - **No clicks or zipper noise.** Every setting glides smoothly, sample by sample, using a two-stage smoother with no sudden changes in level or direction. Switching bands on/off, changing slope, switching bell/shelf, moving IMPACT and switching the whole EQ on/off all glide or crossfade instead of jumping. In testing, with every control slammed end to end at once, leftover click energy stayed below −100 dB.
-- **Accurate all the way to the top.** Most digital EQs squeeze bells placed in the top octave ("cramping"). GAB-2's bells use a matched design that follows the ideal analog curve up to 20 kHz. At 48 kHz, a Q 1 bell at 15 kHz used to come out 0.66 octaves wide instead of 1.39. It now measures about 1.5, and the worst error against the ideal analog shape fell from 4.6 dB to under 1 dB. There's no oversampling and no added latency.
+- **Accurate all the way to the top.** Most digital EQs squeeze bells placed in the top octave ("cramping"). GAB-2's bells use a matched design that follows the ideal analog curve up to 20 kHz. At 48 kHz, a Q 1 bell at 15 kHz used to come out 0.66 octaves wide instead of 1.39. It now measures about 1.5, and the worst error against the ideal analog shape fell from 4.6 dB to under 1 dB. The EQ itself needs no oversampling.
 - **Q follows the textbook definition** (bandwidth at the half-gain points) to within 1%, at any gain. Boosts and cuts are mirror images.
 - **Noise and distortion:** everything the EQ adds measures about 150 dB below the signal, which is the precision limit of 32-bit audio itself.
 - **Filters built to be changed while playing.** The filters are trapezoidal state-variable filters (Cytomic/Simper design). Unlike classic biquad filters, they stay clean while their settings move.
