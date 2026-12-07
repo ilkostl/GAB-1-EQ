@@ -52,9 +52,8 @@ constexpr double intensityDefault = 50.0;
 // Analog: Intensity is input drive, in proportion: 0 = clean, 50 = standard (1), 100 = double (2)
 inline double analogAmountFromIntensity (double k) { return k / 50.0; }
 
-// Tube: knob k (0..100) -> drive on the original 0..100 Intensity scale:
-// drive = 1.6 k - 0.004 k^2, so 0 -> 0, 50 -> 70, 100 -> 120. Returned as an amount (drive / 50).
-inline double tubeDriveFromIntensity (double k) { return 1.6 * k - 0.004 * k * k; }
+// Tube: knob k (0..100) -> drive, same as earlier versions. Returned as an amount (drive / 50).
+inline double tubeDriveFromIntensity (double k) { return k; }   // as in earlier versions: 50 -> 50, 100 -> 100
 inline double tubeAmountFromIntensity (double k) { return tubeDriveFromIntensity (k) / 50.0; }
 
 namespace colour
@@ -233,13 +232,13 @@ struct TubeVoicing
 {
     double drive = 0.26;          // input drive per amount (old Intensity 50 = amount 1)
     double bias = 0.50;           // triode asymmetry: mostly 2nd harmonic
-    double floor = 0.35;          // slope floor for very loud peaks (small signals unchanged)
+    double floor = 0.0;           // no slope floor: the original Tube curve
 };
 
 constexpr double dcBlockHz = 5.0;
 constexpr double levelMatchRefPeak = 0.25;  // level match is exact for a -12 dBFS peak sine
 constexpr int levelTableSize = 257;
-constexpr double maxAnalogAmount = 2.0, maxTubeAmount = 2.4;
+constexpr double maxAnalogAmount = 2.0, maxTubeAmount = 2.0;
 
 // 1 / (fundamental gain) of a memoryless curve driven at D, for a sine of the reference peak
 template <typename Curve>

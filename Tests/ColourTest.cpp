@@ -220,9 +220,9 @@ int main()
 
     std::puts ("Knob mappings");
     {
-        check ("Tube drive: knob 0 -> 0, 50 -> 70, 100 -> 120",
-               std::abs (tubeDriveFromIntensity (0)) < 1e-12 && std::abs (tubeDriveFromIntensity (50) - 70) < 1e-9
-                   && std::abs (tubeDriveFromIntensity (100) - 120) < 1e-9,
+        check ("Tube drive: knob 0 -> 0, 50 -> 50, 100 -> 100 (original voicing)",
+               std::abs (tubeDriveFromIntensity (0)) < 1e-12 && std::abs (tubeDriveFromIntensity (50) - 50) < 1e-9
+                   && std::abs (tubeDriveFromIntensity (100) - 100) < 1e-9,
                num (tubeDriveFromIntensity (0)) + " / " + num (tubeDriveFromIntensity (50)) + " / " + num (tubeDriveFromIntensity (100)));
         bool monotonic = true;
         for (int k = 1; k <= 100; ++k) monotonic &= tubeDriveFromIntensity (k) > tubeDriveFromIntensity (k - 1);
@@ -302,8 +302,8 @@ int main()
         check ("Analog 100: thicker (THD > 2x Analog 50, < 5 %)", a100.thdPct > 2.0 * a50.thdPct && a100.thdPct < 5.0, num (a100.thdPct, 2) + " %");
         check ("Analog: 2nd and 3rd both present (within 10 dB of each other)", std::abs (a50.hd2 - a50.hd3) < 10.0,
                "2nd " + num (a50.hd2) + " dB, 3rd " + num (a50.hd3) + " dB");
-        check ("Tube 50 (drive 70): more pronounced than before (THD > 2 %)", t50.thdPct > 2.0 && t50.thdPct < 5.0, num (t50.thdPct, 2) + " %");
-        check ("Tube 100 (drive 120): stronger still (THD > 1.5x Tube 50, < 10 %)", t100.thdPct > 1.5 * t50.thdPct && t100.thdPct < 10.0, num (t100.thdPct, 2) + " %");
+        check ("Tube 50: warm (THD 1 - 5 %)", t50.thdPct > 1.0 && t50.thdPct < 5.0, num (t50.thdPct, 2) + " %");
+        check ("Tube 100: stronger (THD > 1.5x Tube 50, < 10 %)", t100.thdPct > 1.5 * t50.thdPct && t100.thdPct < 10.0, num (t100.thdPct, 2) + " %");
         check ("Tube is mostly 2nd harmonic", t50.hd2 > t50.hd3 + 12.0, "2nd " + num (t50.hd2) + " dB, 3rd " + num (t50.hd3) + " dB");
         for (int w = 0; w < 2; ++w)
             for (int i = 1; i < 3; ++i)
