@@ -134,8 +134,8 @@ void ShapeButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
         }
     }
 
-    // Bell in white, shelves in the band colour
-    g.setColour (shelf ? colour : colours::text);
+    // Bell and shelves alike in the band colour
+    g.setColour (colour);
     g.strokePath (p, juce::PathStrokeType (juce::jmax (1.6f, bounds.getHeight() * 0.075f),
                                            juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 }
@@ -304,7 +304,9 @@ void NodeStrip::resized()
 //==============================================================================
 namespace
 {
-    const juce::Colour modeAccent[numModes] = { juce::Colour (0xff4dabf7), juce::Colour (0xff9fc3ea), juce::Colour (0xffffa94d) };
+    // MODE colours (buttons and the INTENSITY ring): Digital green (the hue of its picture's glow),
+    // Analog blue, Tube orange, all 15 percent less saturated
+    const juce::Colour modeAccent[numModes] = { juce::Colour (0xff75cd9a), juce::Colour (0xff5aaaea), juce::Colour (0xfff2a95a) };
 
     using juce::ColourGradient;
     using juce::Colour;
@@ -314,177 +316,178 @@ namespace
     using juce::Point;
     using juce::Path;
 
-    // DSP chip: dark package with pins on both sides, a pin-1 dot and "DSP"
-    void drawChip (juce::Graphics& g, Rectangle<float> box)
-    {
-        const float size = box.getHeight() * 0.64f;
-        const auto body = Rectangle<float> (size, size).withCentre (box.getCentre());
-        const float pinLen = size * 0.17f, pinH = size * 0.055f;
-        const auto pinColour = Colour (0xff8f97a3);
+    // The three MODE pictures are drawn in a 560 x 430 design grid, centred on (0, 0), measured
+    // from the GAB-2 mockup ("MODE icons, zoomed x2.4"), then scaled to the picture's size.
 
-        g.setColour (pinColour);
-        for (int i = 0; i < 5; ++i)
+    Rectangle<float> centred (float x0, float y0, float x1, float y1) { return { x0, y0, x1 - x0, y1 - y0 }; }
+
+    // Soft glow, as measured in the mockup: brightness 1 - smoothstep(d), where d is the distance
+    // from the middle in a rounded-rectangle shape (superellipse, power 4) reaching 270 x 205
+    // design units. Colour runs from the background through a darker edge tone to the peak colour.
+    juce::Image makeGlow (int width, int height, float scale, Colour edge, Colour peak)
+    {
+        juce::Image img (juce::Image::ARGB, juce::jmax (1, width), juce::jmax (1, height), true);
+        juce::Image::BitmapData px (img, juce::Image::BitmapData::writeOnly);
+        const float cx = (float) width * 0.5f, cy = (float) height * 0.5f;
+        for (int y = 0; y < height; ++y)
+            for (int x = 0; x < width; ++x)
+            {
+                const float dx = std::abs (((float) x + 0.5f - cx) / scale) / 270.0f;
+                const float dy = std::abs (((float) y + 0.5f - cy) / scale) / 205.0f;
+                const float d = std::pow (dx * dx * dx * dx + dy * dy * dy * dy, 0.25f);
+                if (d >= 1.0f)
+                    continue;                                           // fully faded: transparent
+                const float brightness = 1.0f - d * d * (3.0f - 2.0f * d);
+                const auto c = brightness < 0.3f ? edge.withAlpha (brightness / 0.3f)
+                                                 : edge.interpolatedWith (peak, (brightness - 0.3f) / 0.7f);
+                px.setPixelColour (x, y, c);
+            }
+        return img;
+    }
+
+    void drawChip (juce::Graphics& g)
+    {
+        g.setColour (Colour (0xff9aa3ae));
+        for (const float y : { -74.5f, -36.5f, 1.5f, 39.5f, 77.5f })
         {
-            const float y = body.getY() + size * (0.16f + 0.17f * (float) i);
-            g.fillRect (body.getX() - pinLen, y - pinH * 0.5f, pinLen, pinH);
-            g.fillRect (body.getRight(), y - pinH * 0.5f, pinLen, pinH);
+            g.fillRect (centred (-139.0f, y - 5.0f, -104.0f, y + 5.0f));
+            g.fillRect (centred (104.0f, y - 5.0f, 141.0f, y + 5.0f));
         }
-
-        const float corner = size * 0.07f;
-        g.setColour (Colour (0xff111215));
-        g.fillRoundedRectangle (body, corner);
-        g.setColour (Colour (0xff626a76));
-        g.drawRoundedRectangle (body, corner, juce::jmax (1.2f, size * 0.035f));
-
-        g.setColour (Colour (0xff6d7581));
-        const float dot = size * 0.075f;
-        g.fillEllipse (body.getX() + size * 0.12f, body.getY() + size * 0.12f, dot, dot);
-
-        g.setColour (Colour (0xffb7bec8));
-        g.setFont (uiFont (size * 0.30f, true));
-        g.drawText ("DSP", body, juce::Justification::centred);
+        const auto body = centred (-104.0f, -115.0f, 104.0f, 115.0f);
+        g.setColour (Colour (0xff121418));
+        g.fillRoundedRectangle (body, 16.0f);
+        g.setColour (Colour (0xff5c636e));
+        g.drawRoundedRectangle (body, 16.0f, 4.5f);
+        g.setColour (Colour (0xff8a919b));
+        g.fillEllipse (centred (-78.5f, -88.5f, -62.5f, -72.5f));
+        g.setColour (Colour (0xffa9b1bb));
+        g.setFont (uiFont (52.0f, true));
+        g.drawText ("DSP", centred (-104.0f, -40.0f, 104.0f, 52.0f), juce::Justification::centred);
     }
 
-    // Front view of a transformer: silver frame, copper winding in its window, mounting holes,
-    // a dark base with four pins
-    void drawTransformerFront (juce::Graphics& g, Rectangle<float> r)
+    void drawConsoleKnob (juce::Graphics& g, float cx, Colour cap)
     {
-        const float w = r.getWidth(), h = r.getHeight(), cx = r.getCentreX();
-        const auto frame = r.withHeight (h * 0.78f);
-        const float corner = w * 0.05f;
-
-        // frame
-        ColourGradient metal (Colour (0xffe6e9ee), 0.0f, frame.getY(), Colour (0xff8e959f), 0.0f, frame.getBottom(), false);
-        g.setGradientFill (metal);
-        g.fillRoundedRectangle (frame, corner);
-        g.setColour (Colours::black.withAlpha (0.5f));
-        g.drawRoundedRectangle (frame, corner, 0.9f);
-
-        // window with the winding
-        const auto window = Rectangle<float> (w * 0.66f, frame.getHeight() * 0.64f).withCentre ({ cx, frame.getCentreY() + frame.getHeight() * 0.03f });
-        g.setColour (Colour (0xff0d0d10));
-        g.fillRoundedRectangle (window, corner * 0.6f);
-        const auto inside = window.reduced (window.getWidth() * 0.06f, window.getHeight() * 0.08f);
-        const float bobbinW = inside.getWidth() * 0.08f;
-        const auto coil = inside.reduced (bobbinW * 1.2f, 0.0f);
-        ColourGradient cu (Colour (0xffb5521f), coil.getX(), 0.0f, Colour (0xffb5521f), coil.getRight(), 0.0f, false);
-        cu.addColour (0.3, Colour (0xffe9904e));
-        cu.addColour (0.7, Colour (0xffd2763a));
-        g.setGradientFill (cu);
-        g.fillRoundedRectangle (coil, coil.getWidth() * 0.12f);
-        g.setColour (Colour (0xff6e2c10).withAlpha (0.55f));
-        for (float x = coil.getX() + 2.0f; x < coil.getRight() - 1.0f; x += juce::jmax (1.6f, coil.getWidth() / 14.0f))
-            g.drawVerticalLine ((int) x, coil.getY() + 1.0f, coil.getBottom() - 1.0f);
-        g.setColour (Colour (0xfff3dcc0).withAlpha (0.75f));   // light centre band
-        g.fillRect (Rectangle<float> (coil.getWidth() * 0.06f, coil.getHeight()).withCentre (coil.getCentre()));
-        g.setColour (Colour (0xffe8dcc6));                     // bobbin edges
-        g.fillRoundedRectangle (inside.withWidth (bobbinW), 1.0f);
-        g.fillRoundedRectangle (inside.withTrimmedLeft (inside.getWidth() - bobbinW), 1.0f);
-
-        // mounting holes
-        g.setColour (Colour (0xff17181c));
-        const float hole = w * 0.075f;
-        for (int side = -1; side <= 1; side += 2)
-            g.fillEllipse (Rectangle<float> (hole, hole).withCentre ({ cx + side * w * 0.42f, window.getBottom() - hole * 0.6f }));
-
-        // base and pins
-        const auto base = Rectangle<float> (w * 1.06f, h * 0.10f).withCentre ({ cx, frame.getBottom() + h * 0.04f });
-        g.setColour (Colour (0xff1b1c21));
-        g.fillRoundedRectangle (base, base.getHeight() * 0.3f);
-        g.setColour (Colour (0xff4a4d55));
-        g.drawRoundedRectangle (base, base.getHeight() * 0.3f, 0.8f);
-        g.setColour (Colour (0xffbfc4cc));
-        for (const float px : { -0.33f, -0.17f, 0.17f, 0.33f })
-            g.fillRect (Rectangle<float> (w * 0.035f, r.getBottom() - base.getBottom()).withPosition (cx + px * w - w * 0.0175f, base.getBottom()));
-    }
-
-    // 1073-style pointer knob at 12 o'clock: dotted black skirt, coloured cap, long pointer bar
-    void drawPointerKnob (juce::Graphics& g, Point<float> c, float radius, Colour colour)
-    {
-        g.setColour (Colours::black.withAlpha (0.5f));
-        g.fillEllipse (c.x - radius, c.y - radius + radius * 0.08f, radius * 2.0f, radius * 2.0f);
-        g.setColour (Colour (0xff1c1d21));
-        g.fillEllipse (c.x - radius, c.y - radius, radius * 2.0f, radius * 2.0f);
-        g.setColour (Colour (0xff3a3d44));
-        g.drawEllipse (c.x - radius, c.y - radius, radius * 2.0f, radius * 2.0f, 0.8f);
-
-        g.setColour (Colour (0xff7d838d));
+        const float cy = -3.0f;
+        g.setColour (Colour (0xff222327));
+        g.fillEllipse (centred (cx - 56.0f, cy - 56.0f, cx + 56.0f, cy + 56.0f));
+        g.setColour (Colours::black.withAlpha (0.6f));
+        g.drawEllipse (centred (cx - 56.0f, cy - 56.0f, cx + 56.0f, cy + 56.0f), 2.5f);
+        g.setColour (Colour (0xff8d939c));
         for (int i = 0; i < 16; ++i)
         {
             const float a = juce::MathConstants<float>::twoPi * (float) i / 16.0f;
-            const auto p = c.getPointOnCircumference (radius * 0.84f, a);
-            g.fillEllipse (p.x - radius * 0.05f, p.y - radius * 0.05f, radius * 0.1f, radius * 0.1f);
+            const float x = cx + std::sin (a) * 46.0f, y = cy - std::cos (a) * 46.0f;
+            g.fillEllipse (centred (x - 3.5f, y - 3.5f, x + 3.5f, y + 3.5f));
         }
+        ColourGradient c (cap.brighter (0.25f), cx - 15.0f, cy - 20.0f, cap.darker (0.35f), cx + 25.0f, cy + 30.0f, true);
+        g.setGradientFill (c);
+        g.fillEllipse (centred (cx - 36.0f, cy - 36.0f, cx + 36.0f, cy + 36.0f));
 
-        const float capR = radius * 0.64f;
-        ColourGradient cap (colour.brighter (0.45f), c.x - capR * 0.5f, c.y - capR * 0.6f, colour.darker (0.55f), c.x + capR * 0.6f, c.y + capR * 0.8f, true);
-        g.setGradientFill (cap);
-        g.fillEllipse (c.x - capR, c.y - capR, capR * 2.0f, capR * 2.0f);
-
-        // pointer bar, vertical (12 o'clock), longer than the cap
-        const auto bar = Rectangle<float> (radius * 0.36f, radius * 1.9f).withCentre (c);
-        ColourGradient barFill (colour.darker (0.15f), bar.getX(), 0.0f, colour.darker (0.6f), bar.getRight(), 0.0f, false);
-        g.setGradientFill (barFill);
-        g.fillRoundedRectangle (bar, bar.getWidth() * 0.5f);
-        g.setColour (Colours::black.withAlpha (0.45f));
-        g.drawRoundedRectangle (bar, bar.getWidth() * 0.5f, 0.7f);
-        g.setColour (Colours::white.withAlpha (0.9f));
-        g.fillRoundedRectangle (Rectangle<float> (bar.getWidth() * 0.32f, bar.getHeight() * 0.4f)
-                                    .withCentre ({ c.x, bar.getY() + bar.getHeight() * 0.26f }), bar.getWidth() * 0.16f);
+        // pointer bar at 12 o'clock, longer than the cap, with a white line on its upper half
+        const auto bar = centred (cx - 12.0f, cy - 62.0f, cx + 12.0f, cy + 62.0f);
+        ColourGradient b (cap.brighter (0.1f), bar.getX(), 0.0f, cap.darker (0.45f), bar.getRight(), 0.0f, false);
+        g.setGradientFill (b);
+        g.fillRoundedRectangle (bar, 12.0f);
+        g.setColour (Colour (0xff141416));
+        g.drawRoundedRectangle (bar, 12.0f, 3.0f);
+        g.setColour (Colour (0xffeeeeee));
+        g.fillRoundedRectangle (centred (cx - 3.0f, cy - 54.0f, cx + 3.0f, cy - 9.0f), 3.0f);
     }
 
-    // A glass valve with a glowing filament seen through the plate's window
-    void drawValve (juce::Graphics& g, Rectangle<float> r, float glow)
+    void drawTransformer (juce::Graphics& g)
     {
-        const float w = r.getWidth(), cx = r.getCentreX();
-        const auto base = Rectangle<float> (w * 1.06f, r.getHeight() * 0.11f).withCentre ({ cx, r.getBottom() - r.getHeight() * 0.13f });
-        const auto glass = r.withBottom (base.getY() + 1.0f);
+        // base (behind the frame) and its pins
+        g.setColour (Colour (0xffb8bec7));
+        for (const float x : { -90.0f, -46.0f, 44.0f, 88.0f })
+            g.fillRoundedRectangle (centred (x - 5.0f, 95.0f, x + 5.0f, 125.0f), 2.0f);
+        const auto base = centred (-127.0f, 58.0f, 127.0f, 100.0f);
+        g.setColour (Colour (0xff18191d));
+        g.fillRoundedRectangle (base, 10.0f);
+        g.setColour (Colour (0xff3b3e45));
+        g.drawRoundedRectangle (base, 10.0f, 2.5f);
 
-        Path env;
-        env.startNewSubPath (glass.getX(), glass.getBottom());
-        env.lineTo (glass.getX(), glass.getY() + w * 0.5f);
-        env.addArc (glass.getX(), glass.getY(), w, w, -juce::MathConstants<float>::halfPi, juce::MathConstants<float>::halfPi, false);
-        env.lineTo (glass.getRight(), glass.getBottom());
-        env.closeSubPath();
+        // silver frame
+        const auto frame = centred (-112.0f, -124.0f, 112.0f, 68.0f);
+        ColourGradient metal (Colour (0xffd9dde2), 0.0f, frame.getY(), Colour (0xff878e98), 0.0f, frame.getBottom(), false);
+        metal.addColour (0.08, Colour (0xffd1d5db));
+        g.setGradientFill (metal);
+        g.fillRoundedRectangle (frame, 12.0f);
+        g.setColour (Colour (0xff60656e));
+        g.drawRoundedRectangle (frame, 12.0f, 2.5f);
 
-        // amber glass, lit from the filament
-        ColourGradient gl (Colour (0xff3b1e10).withAlpha (0.85f), glass.getX(), 0.0f, Colour (0xff3b1e10).withAlpha (0.85f), glass.getRight(), 0.0f, false);
-        gl.addColour (0.5, Colour (0xff8a4a22).withAlpha (0.55f + 0.3f * glow));
+        // window, bobbin ends, copper winding with its light centre band
+        g.setColour (Colour (0xff121214));
+        g.fillRoundedRectangle (centred (-78.0f, -87.0f, 78.0f, 60.0f), 6.0f);
+        g.setColour (Colour (0xffe1d4bd));
+        g.fillRoundedRectangle (centred (-70.0f, -77.0f, -56.0f, 50.0f), 2.0f);
+        g.fillRoundedRectangle (centred (56.0f, -77.0f, 70.0f, 50.0f), 2.0f);
+        const auto coil = centred (-54.0f, -65.0f, 54.0f, 37.0f);
+        ColourGradient cu (Colour (0xffb05a28), coil.getX(), 0.0f, Colour (0xffa9552a), coil.getRight(), 0.0f, false);
+        cu.addColour (0.3, Colour (0xffe08a4c));
+        cu.addColour (0.7, Colour (0xffcf7a40));
+        g.setGradientFill (cu);
+        g.fillRoundedRectangle (coil, 14.0f);
+        g.setColour (Colour (0xff7a3a16).withAlpha (0.55f));
+        for (float x = -46.0f; x < 50.0f; x += 9.0f)
+            if (std::abs (x) > 8.0f)
+                g.drawLine (x, -63.0f, x + 2.0f, 35.0f, 1.4f);
+        g.setColour (Colour (0xffe6d4bd));
+        g.fillRect (centred (-5.0f, -65.0f, 6.0f, 37.0f));
+
+        // mounting holes
+        for (const float x : { -95.0f, 95.0f })
+        {
+            g.setColour (Colour (0xff16181c));
+            g.fillEllipse (centred (x - 10.0f, 27.0f, x + 10.0f, 47.0f));
+            g.setColour (Colour (0xff5a5f68));
+            g.drawEllipse (centred (x - 10.0f, 27.0f, x + 10.0f, 47.0f), 2.0f);
+        }
+    }
+
+    void drawValve (juce::Graphics& g, float cx, float glow)
+    {
+        // pins and base
+        g.setColour (Colour (0xffc3c8cf));
+        for (const float x : { -36.0f, -13.0f, 11.0f, 35.0f })
+            g.fillRect (centred (cx + x - 4.0f, 112.0f, cx + x + 4.0f, 140.0f));
+        const auto base = centred (cx - 61.0f, 84.0f, cx + 61.0f, 118.0f);
+        g.setColour (Colour (0xff111114));
+        g.fillRoundedRectangle (base, 8.0f);
+        g.setColour (Colours::black);
+        g.drawRoundedRectangle (base, 8.0f, 2.5f);
+        g.setColour (Colour (0xff4a4a50));
+        g.drawLine (cx - 55.0f, 88.0f, cx + 55.0f, 88.0f, 2.0f);
+
+        // glass envelope with a domed top
+        Path glass;
+        glass.startNewSubPath (cx - 57.0f, 86.0f);
+        glass.lineTo (cx - 57.0f, -83.0f);
+        glass.addArc (cx - 57.0f, -140.0f, 114.0f, 114.0f, -juce::MathConstants<float>::halfPi, juce::MathConstants<float>::halfPi, false);
+        glass.lineTo (cx + 57.0f, 86.0f);
+        glass.closeSubPath();
+        ColourGradient gl (Colour (0xff6a4535).withAlpha (0.55f), cx, -140.0f, Colour (0xff3a2a24).withAlpha (0.55f), cx, 86.0f, false);
         g.setGradientFill (gl);
-        g.fillPath (env);
-        g.setColour (Colour (0xffd9a07a).withAlpha (0.55f));
-        g.strokePath (env, juce::PathStrokeType (juce::jmax (0.9f, w * 0.03f)));
+        g.fillPath (glass);
+        g.setColour (Colour (0xffb59585).withAlpha (0.85f));
+        g.strokePath (glass, juce::PathStrokeType (3.0f));
+        g.setColour (Colour (0xffb79c90));
+        g.fillEllipse (centred (cx - 7.0f, -135.0f, cx + 7.0f, -121.0f));
 
-        // getter dot at the top
-        g.setColour (Colour (0xffb8bcc4).withAlpha (0.8f));
-        const float dot = w * 0.11f;
-        g.fillEllipse (Rectangle<float> (dot, dot).withCentre ({ cx, glass.getY() + w * 0.1f }));
+        // plate window: blue-grey, warmed by the filament
+        const auto plate = centred (cx - 34.0f, -71.0f, cx + 35.0f, 50.0f);
+        ColourGradient pl (Colour (0xff4f5d70), cx, plate.getY(), Colour (0xff3c4656), cx, plate.getBottom(), false);
+        g.setGradientFill (pl);
+        g.fillRoundedRectangle (plate, 8.0f);
+        ColourGradient warm (Colour (0xffffa850).withAlpha (0.6f + 0.35f * glow), cx, -10.0f,
+                             Colour (0xffd07030).withAlpha (0.0f), cx + 40.0f, -10.0f, true);
+        g.setGradientFill (warm);
+        g.fillRoundedRectangle (plate, 8.0f);
+        g.setColour (Colour (0xff2f3742));
+        g.drawRoundedRectangle (plate, 8.0f, 3.0f);
 
-        // plate with a window
-        const auto plate = Rectangle<float> (w * 0.6f, glass.getHeight() * 0.42f).withCentre ({ cx, glass.getY() + glass.getHeight() * 0.56f });
-        g.setColour (Colour (0xff283240));
-        g.fillRoundedRectangle (plate, w * 0.06f);
-        g.setColour (Colour (0xff6d7f96));
-        g.drawRoundedRectangle (plate, w * 0.06f, juce::jmax (0.9f, w * 0.03f));
-
-        // filament: bright core and a glow that grows with Intensity
-        const auto fil = Rectangle<float> (w * 0.07f, plate.getHeight() * 0.68f).withCentre (plate.getCentre());
-        ColourGradient halo (Colour (0xffff9a3c).withAlpha (0.35f + 0.5f * glow), cx, plate.getCentreY(),
-                             Colour (0xffff9a3c).withAlpha (0.0f), cx + plate.getWidth() * 0.55f, plate.getCentreY(), true);
-        g.setGradientFill (halo);
-        g.fillRoundedRectangle (plate.reduced (1.0f), w * 0.06f);
-        g.setColour (Colour (0xffffd889).withAlpha (0.7f + 0.3f * glow));
-        g.fillRoundedRectangle (fil, fil.getWidth() * 0.5f);
-
-        // black base with four pins
-        g.setColour (Colour (0xff0c0c0e));
-        g.fillRoundedRectangle (base, base.getHeight() * 0.25f);
-        g.setColour (Colour (0xff4c4c54));
-        g.drawHorizontalLine ((int) base.getY() + 1, base.getX() + 1.0f, base.getRight() - 1.0f);
-        g.setColour (Colour (0xffb7bcc4));
-        for (int i = 0; i < 4; ++i)
-            g.fillRect (Rectangle<float> (w * 0.07f, r.getBottom() - base.getBottom())
-                            .withPosition (base.getX() + base.getWidth() * (0.2f + 0.2f * (float) i) - w * 0.035f, base.getBottom()));
+        // filament
+        g.setColour (Colour (0xffffd494).withAlpha (0.75f + 0.25f * glow));
+        g.fillRoundedRectangle (centred (cx - 4.0f, -55.0f, cx + 4.0f, 34.0f), 4.0f);
     }
 }
 
@@ -502,44 +505,39 @@ void ModeIcon::setMode (int newMode, float newGlow)
 
 void ModeIcon::paint (juce::Graphics& g)
 {
-    const auto b = getLocalBounds().toFloat().reduced (1.0f);
+    const auto b = getLocalBounds().toFloat();
+    const float scale = juce::jmin (b.getWidth() / 560.0f, b.getHeight() / 430.0f);
 
-    // No box: a soft coloured glow behind the gear that fades into the background (as in the mockup)
-    const Colour tint = mode == modeDigital ? Colour (0xff1f4a32)               // dark green
-                      : mode == modeAnalog  ? Colour (0xff3e5268)               // blue-grey
-                                            : Colour (0xff6a2a12).interpolatedWith (Colour (0xff8a3a16), glow); // red-brown
+    // The glow, computed once per size / mode / brightness, at twice the resolution for sharp screens
+    const int key = mode * 1000 + juce::roundToInt (glow * 20.0f) + getWidth() * 100000 + getHeight() * 37;
+    if (key != glowKey)
     {
-        juce::Graphics::ScopedSaveState state (g);
-        g.addTransform (juce::AffineTransform::scale (1.0f, b.getHeight() / b.getWidth(), b.getCentreX(), b.getCentreY()));
-        ColourGradient bg (tint.withAlpha (0.95f), b.getCentreX(), b.getCentreY(),
-                           tint.withAlpha (0.0f), b.getCentreX() + b.getWidth() * 0.5f, b.getCentreY(), true);
-        bg.addColour (0.55, tint.withAlpha (0.6f));
-        g.setGradientFill (bg);
-        g.fillEllipse (juce::Rectangle<float> (b.getWidth(), b.getWidth()).withCentre (b.getCentre()));
+        glowKey = key;
+        const Colour edge = mode == modeDigital ? Colour (0xff1c2b24) : mode == modeAnalog ? Colour (0xff1e2530) : Colour (0xff3a1a14);
+        const Colour peak = mode == modeDigital ? Colour (0xff416f56)
+                          : mode == modeAnalog  ? Colour (0xff435b70)
+                                                : Colour (0xff6a2e1a).interpolatedWith (Colour (0xffac6336), 0.4f + 0.6f * glow);
+        glowImage = makeGlow (getWidth() * 2, getHeight() * 2, scale * 2.0f, edge, peak);
     }
+    g.drawImage (glowImage, b);
 
-    const auto inner = b.reduced (b.getWidth() * 0.06f, b.getHeight() * 0.12f);
+    juce::Graphics::ScopedSaveState state (g);
+    g.addTransform (juce::AffineTransform::scale (scale).translated (b.getCentreX(), b.getCentreY()));
 
     if (mode == modeDigital)
     {
-        drawChip (g, inner);
+        drawChip (g);
     }
     else if (mode == modeAnalog)
     {
-        // Transformer in the middle; each knob halfway between the box edge and the transformer,
-        // centred vertically
-        const float th = inner.getHeight() * 0.92f, tw = th * 0.95f;
-        const auto t = Rectangle<float> (tw, th).withCentre (inner.getCentre());
-        drawTransformerFront (g, t);
-        const float kr = juce::jmin (inner.getHeight() * 0.22f, (t.getX() - b.getX()) * 0.42f);
-        drawPointerKnob (g, { (b.getX() + t.getX()) * 0.5f, b.getCentreY() }, kr, Colour (0xffb3342b));
-        drawPointerKnob (g, { (t.getRight() + b.getRight()) * 0.5f, b.getCentreY() }, kr, Colour (0xff3c6fc0));
+        drawConsoleKnob (g, -187.0f, Colour (0xff8a3d35));
+        drawConsoleKnob (g, 187.0f, Colour (0xff4a78bd));
+        drawTransformer (g);
     }
     else
     {
-        const float vh = inner.getHeight() * 1.02f, vw = vh * 0.42f;
-        for (int i = -1; i <= 1; i += 2)
-            drawValve (g, Rectangle<float> (vw, vh).withCentre ({ inner.getCentreX() + (float) i * vw * 0.72f, inner.getCentreY() }), glow);
+        drawValve (g, -82.0f, glow);
+        drawValve (g, 82.0f, glow);
     }
 }
 
@@ -817,9 +815,11 @@ void Gab1Editor::resized()
             col.removeFromTop (3);
         }
 
-        auto iconSpace = col.withBottom (intensityCaption.getY()).reduced (0, 5);
-        const int iconW = juce::jmin (col.getWidth() - 10, juce::roundToInt (iconSpace.getHeight() / 0.78f));
-        const int iconH = juce::jmin (iconSpace.getHeight(), juce::roundToInt (iconW * 0.78f));
+        // (the glow fades to nothing at its edges, so the picture may use the column's full width
+        // and a few pixels beyond, as in the mockup)
+        auto iconSpace = col.withBottom (intensityCaption.getY()).reduced (0, 2);
+        const int iconW = juce::jmin (col.getWidth() + 8, juce::roundToInt (iconSpace.getHeight() / 0.768f));
+        const int iconH = juce::jmin (iconSpace.getHeight(), juce::roundToInt (iconW * 0.768f));
         modeIcon.setBounds (iconSpace.withSizeKeepingCentre (iconW, iconH));
     }
 }

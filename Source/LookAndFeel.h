@@ -102,11 +102,13 @@ public:
             const float a = startAngle + (float) i / (float) (n - 1) * (endAngle - startAngle);
             const bool on = (i == current);
 
-            g.setColour (on ? accent : colours::gridStrong.brighter (0.3f));
+            // All steps in the same grey: the pointer shows which one is selected
+            juce::ignoreUnused (on, accent);
+            g.setColour (colours::gridStrong.brighter (0.3f));
             g.drawLine (Line<float> (centre.getPointOnCircumference (radius - 1.0f, a),
-                                     centre.getPointOnCircumference (radius + 2.5f, a)), on ? 2.0f : 1.5f);
+                                     centre.getPointOnCircumference (radius + 2.5f, a)), 1.5f);
 
-            g.setColour (on ? accent : colours::textDim);
+            g.setColour (colours::textDim);
             g.drawText (labels[i], Rectangle<float> (22.0f, 12.0f).withCentre (centre.getPointOnCircumference (radius + 7.5f, a)),
                         Justification::centred);
         }

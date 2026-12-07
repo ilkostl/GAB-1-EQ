@@ -98,6 +98,8 @@ public:
 private:
     int mode = 0;
     float glow = 0.5f;
+    juce::Image glowImage;
+    int glowKey = -1;
 };
 
 //==============================================================================

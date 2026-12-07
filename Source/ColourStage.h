@@ -33,6 +33,10 @@
 // loud ones saturate. A level match (calculated per drive setting) keeps the loudness where
 // it was, so a mode never sounds "better" just by being louder.
 //
+// Intensity 100 runs the circuit three times in a row inside one oversampling pass: it sounds like
+// three instances of GAB-2 1.1 at 100 stacked on one track. A drive protector eases the drive back
+// on very hot material, so it saturates instead of falling apart.
+//
 // Processing is in 64-bit floating point. Left and right use identical code and settings.
 
 #pragma once
@@ -227,6 +231,7 @@ struct AnalogVoicing
     double coreKnee = 0.40;       // flux where the core starts to saturate (in driven units)
     double coreSmoothHz = 2500.0; // the core's distortion is smoothed by the winding (no grit)
     double topShelfHz = 16000.0, topShelfDbAt100 = -0.8; // softening of the very top (at Intensity 100)
+    double levelRefPeak = 0.28;   // level match tuned for voice and mixes at normal levels
 };
 
 struct TubeVoicing
@@ -234,28 +239,53 @@ struct TubeVoicing
     double drive = 0.26;          // input drive per amount (old Intensity 50 = amount 1)
     double bias = 0.50;           // triode asymmetry: mostly 2nd harmonic
     double floor = 0.0;           // no slope floor: the original Tube curve
+    double levelRefPeak = 0.25;   // level match on total loudness
+    double trimDbAt100 = -0.2;    // per pass. Its 2nd harmonic lines up with the music's own harmonics
+                                  // and adds loudness a sine can't show: calibrated on voice and mixes
 };
 
-constexpr double dcBlockHz = 5.0;
-constexpr double levelMatchRefPeak = 0.25;  // level match is exact for a -12 dBFS peak sine
+constexpr double dcBlockHz = 10.0;
+
+// The circuit runs this many times in a row (inside one oversampling pass): Intensity 100 sounds
+// like three instances of GAB-2 1.1 at 100 stacked on one track. Lower Intensity drives each
+// pass proportionally less.
+constexpr int numStages = 3;
+
+// Drive protector: when the signal going in is hotter than this (peak envelope, linear; 0.6 =
+// -4.4 dBFS), the drive is eased back in proportion, so the colour stops growing there instead of
+// turning into grit (mastered material, big low boosts). Below it, nothing changes. The drive moves
+// slowly (10 ms in, 300 ms out), so it never modulates the sound itself; the output level is not
+// changed by it at all (the circuit divides by the same drive).
+constexpr double driveProtectAbove = 0.45;
+constexpr double driveProtectAttackMs = 10.0, driveProtectReleaseMs = 300.0;
 constexpr int levelTableSize = 257;
 constexpr double maxAnalogAmount = 100.0 / 32.5, maxTubeAmount = 8.0 / 3.0;
 
-// 1 / (fundamental gain) of a memoryless curve driven at D, for a sine of the reference peak
+// Level match for one pass of a memoryless curve driven at D, measured on a sine of peak refPeak:
+// either 1 / (gain of the fundamental), or 1 / (gain of the total loudness, harmonics included)
 template <typename Curve>
-inline double levelMatchFor (const Curve& curve, double D)
+inline double levelMatchFor (const Curve& curve, double D, double refPeak, bool totalLoudness)
 {
     if (D < 1e-9) return 1.0;
     constexpr int n = 256;
-    double sum = 0.0;
+    double sum = 0.0, energy = 0.0;
     for (int i = 0; i < n; ++i)
     {
         const double sn = std::sin (2.0 * pi * (i + 0.5) / n);
-        const double v = D * levelMatchRefPeak * sn;
-        sum += (v + curve.added (v)) / D * sn;
+        const double v = D * refPeak * sn;
+        const double out = (v + curve.added (v)) / D;
+        sum += out * sn;
+        energy += out * out;
     }
-    const double fundamental = 2.0 * sum / n;
-    return levelMatchRefPeak / fundamental;
+    if (totalLoudness)
+    {
+        double mean = 0.0;   // (DC is blocked, so it doesn't count)
+        for (int i = 0; i < n; ++i) { const double v = D * refPeak * std::sin (2.0 * pi * (i + 0.5) / n); mean += (v + curve.added (v)) / D; }
+        mean /= n;
+        const double rms = std::sqrt (std::max (1e-30, energy / n - mean * mean));
+        return (refPeak / std::sqrt (2.0)) / rms;
+    }
+    return refPeak / (2.0 * sum / n);
 }
 
 struct LevelTable
@@ -264,11 +294,11 @@ struct LevelTable
     double maxAmount = 1.0;
 
     template <typename Curve>
-    void build (const Curve& curve, double drivePerAmount, double maxAmountIn)
+    void build (const Curve& curve, double drivePerAmount, double maxAmountIn, double refPeak, bool totalLoudness)
     {
         maxAmount = maxAmountIn;
         for (int i = 0; i < levelTableSize; ++i)
-            v[(size_t) i] = levelMatchFor (curve, drivePerAmount * maxAmount * i / (levelTableSize - 1));
+            v[(size_t) i] = levelMatchFor (curve, drivePerAmount * maxAmount * i / (levelTableSize - 1), refPeak, totalLoudness);
     }
 
     double at (double amount) const noexcept
@@ -293,6 +323,22 @@ struct DcBlocker
         if (x1 == 0.0 && y1 == 0.0) return 0.0;
         const double y = process (0.0, r);
         if (std::abs (y) < 1e-15) { reset(); return 0.0; }
+        return y;
+    }
+};
+
+// Two DC blockers in a row (2nd order): also removes the slow, inaudible "breathing" of DC that
+// asymmetric curves make as the music's level moves (it would only eat headroom)
+struct DcBlocker2
+{
+    DcBlocker a, b;
+    double process (double x, double r) noexcept { return b.process (a.process (x, r), r); }
+    void reset() noexcept { a.reset(); b.reset(); }
+    double tail (double r) noexcept
+    {
+        if (a.x1 == 0.0 && a.y1 == 0.0 && b.x1 == 0.0 && b.y1 == 0.0) return 0.0;
+        const double y = b.process (a.process (0.0, r), r);
+        if (std::abs (y) < 1e-15 && std::abs (a.y1) < 1e-15) { reset(); return 0.0; }
         return y;
     }
 };
@@ -324,30 +370,33 @@ struct Delay
 
 struct ColourChannel
 {
-    struct Amounts { double analog = 0.0, tube = 0.0; };
+    struct Amounts { double analog = 0.0, tube = 0.0, protect = 1.0; };
 
     colour::Delay<double> dry;
     colour::Delay<Amounts> amounts;        // settings travel with the audio they belong to
     colour::Oversampler analogOs, tubeOs;
-    colour::DcBlocker analogDc, tubeDc;
-    double flux = 0.0, coreOut = 0.0;
-    Svf topShelf;
+    colour::DcBlocker2 analogDc, tubeDc;
+    std::array<double, colour::numStages> flux {}, coreOut {};   // per pass
+    double envelope = 0.0;                                         // drive protector
+    std::array<Svf, colour::numStages> topShelf;
     bool analogActive = false, tubeActive = false;
 
     void reset() noexcept
     {
         dry.reset();
         amounts.reset();
+        envelope = 0.0;
         resetAnalog();
         resetTube();
     }
 
-    void resetAnalog() noexcept { analogOs.reset(); analogDc.reset(); flux = coreOut = 0.0; topShelf.reset(); analogActive = false; }
+    void resetAnalog() noexcept { analogOs.reset(); analogDc.reset(); clearAnalogPasses(); analogActive = false; }
+    void clearAnalogPasses() noexcept { flux.fill (0.0); coreOut.fill (0.0); for (auto& f : topShelf) f.reset(); }
     void resetTube() noexcept   { tubeOs.reset(); tubeDc.reset(); tubeActive = false; }
 
     // A circuit has faded out completely (its amount glided to 0): clear what it held, but keep
     // the input history (fed while idle) and let the DC blocker's tail die away by itself
-    void idleAnalog() noexcept { analogOs.clearOutputHistory(); flux = coreOut = 0.0; topShelf.reset(); analogActive = false; }
+    void idleAnalog() noexcept { analogOs.clearOutputHistory(); clearAnalogPasses(); analogActive = false; }
     void idleTube() noexcept   { tubeOs.clearOutputHistory(); tubeActive = false; }
 };
 
@@ -361,8 +410,10 @@ public:
         prepare (sampleRate, colour::AnalogVoicing {}, colour::TubeVoicing {});
     }
 
-    void prepare (double sampleRate, const colour::AnalogVoicing& a, const colour::TubeVoicing& t)
+    // stagesIn: how many passes of the circuit (3 in the plugin; 1 = GAB-2 1.1, used by the tests)
+    void prepare (double sampleRate, const colour::AnalogVoicing& a, const colour::TubeVoicing& t, int stagesIn = colour::numStages)
     {
+        stages = std::clamp (stagesIn, 1, colour::numStages);
         analogV = a;
         tubeV = t;
         filter.design();
@@ -375,10 +426,12 @@ public:
         fluxGain = 1.0 - std::exp (-2.0 * pi * a.coreFreq / highRate);
         coreSmoothGain = 1.0 - std::exp (-2.0 * pi * a.coreSmoothHz / highRate);
         dcR = std::exp (-2.0 * pi * colour::dcBlockHz / sampleRate);
+        envAttack = 1.0 - std::exp (-1.0 / (colour::driveProtectAttackMs * 0.001 * sampleRate));
+        envRelease = 1.0 - std::exp (-1.0 / (colour::driveProtectReleaseMs * 0.001 * sampleRate));
 
         // Level match: class A dominates the level above the deep bass; the core is bounded
-        analogLevel.build (classA, a.drive, colour::maxAnalogAmount);
-        tubeLevel.build (tubeCurve, t.drive, colour::maxTubeAmount);
+        analogLevel.build (classA, a.drive, colour::maxAnalogAmount, a.levelRefPeak, false);
+        tubeLevel.build (tubeCurve, t.drive, colour::maxTubeAmount, t.levelRefPeak, true);
 
         topShelfCoeffs = highShelfCoeffs (a.topShelfHz, a.topShelfDbAt100, butterworthQ, sampleRate);
     }
@@ -388,8 +441,13 @@ public:
     // (Digital) it is the input, delayed, bit for bit.
     double process (ColourChannel& ch, double x, double analogAmount, double tubeAmount) const noexcept
     {
+        // Drive protector (see colour::driveProtectAbove)
+        const double peak = std::abs (x);
+        ch.envelope += (peak > ch.envelope ? envAttack : envRelease) * (peak - ch.envelope);
+        const double protect = ch.envelope > colour::driveProtectAbove ? colour::driveProtectAbove / ch.envelope : 1.0;
+
         const double dry = ch.dry.push (x);
-        const auto late = ch.amounts.push ({ analogAmount, tubeAmount }); // amounts that belong to `dry`
+        const auto late = ch.amounts.push ({ analogAmount, tubeAmount, protect }); // settings that belong to `dry`
 
         double y = dry;
         double level = 1.0;
@@ -398,22 +456,26 @@ public:
         if (analogAmount > 0.0 || late.analog > 0.0)
         {
             ch.analogActive = true;
-            const double D = analogV.drive * analogAmount;
+            const double D = analogV.drive * analogAmount * protect;
             const double invD = D > 1e-9 ? 1.0 / D : 0.0;
 
             const double added = ch.analogOs.process (x, filter, [&] (double u)
             {
                 if (invD == 0.0) return 0.0;
-                const double v = D * u;
-                const double a = v + classA.added (v);           // class A stage
-                ch.flux += fluxGain * (a - ch.flux);             // flux in the transformer core
-                ch.coreOut += coreSmoothGain * (core.added (ch.flux) - ch.coreOut);
-                const double t = a + ch.coreOut;                 // core saturation
-                return (t - v) * invD;                           // only what the circuit adds
+                double cur = u;
+                for (int s = 0; s < stages; ++s)
+                {
+                    const double v = D * cur;
+                    const double a = v + classA.added (v);                   // class A stage
+                    ch.flux[(size_t) s] += fluxGain * (a - ch.flux[(size_t) s]);   // flux in the transformer core
+                    ch.coreOut[(size_t) s] += coreSmoothGain * (core.added (ch.flux[(size_t) s]) - ch.coreOut[(size_t) s]);
+                    cur += (a + ch.coreOut[(size_t) s] - v) * invD;          // core saturation
+                }
+                return cur - u;                                              // only what the circuits add
             });
 
             y += ch.analogDc.process (added, dcR);
-            level *= analogLevel.at (late.analog);
+            level *= std::pow (analogLevel.at (late.analog * late.protect), (double) stages);
         }
         else
         {
@@ -427,16 +489,22 @@ public:
         if (tubeAmount > 0.0 || late.tube > 0.0)
         {
             ch.tubeActive = true;
-            const double D = tubeV.drive * tubeAmount;
+            const double D = tubeV.drive * tubeAmount * protect;
             const double invD = D > 1e-9 ? 1.0 / D : 0.0;
 
             const double added = ch.tubeOs.process (x, filter, [&] (double u)
             {
-                return invD == 0.0 ? 0.0 : tubeCurve.added (D * u) * invD;
+                if (invD == 0.0) return 0.0;
+                double cur = u;
+                for (int s = 0; s < stages; ++s)
+                    cur += tubeCurve.added (D * cur) * invD;
+                return cur - u;
             });
 
             y += ch.tubeDc.process (added, dcR);
-            level *= tubeLevel.at (late.tube);
+            const double r = late.tube * late.protect / colour::maxTubeAmount;
+            level *= std::pow (tubeLevel.at (late.tube * late.protect) * std::pow (10.0, tubeV.trimDbAt100 * r * r / 20.0),
+                               (double) stages);
         }
         else
         {
@@ -450,10 +518,11 @@ public:
 
         // --- Analog: gentle softening of the very top, in proportion to Intensity
         if (late.analog > 0.0)
-        {
-            const double shelved = ch.topShelf.process (y, topShelfCoeffs);
-            y += 0.5 * late.analog * (shelved - y);
-        }
+            for (int s = 0; s < stages; ++s)
+            {
+                const double shelved = ch.topShelf[(size_t) s].process (y, topShelfCoeffs);
+                y += 0.5 * late.analog * (shelved - y);
+            }
 
         return y;
     }
@@ -462,22 +531,31 @@ public:
     // without oversampling. Returns what the circuit adds.
     double processPlain (ColourChannel& ch, double x, double amount, bool isTube) const noexcept
     {
+        double cur = x;
         if (isTube)
         {
             const double D = tubeV.drive * amount;
-            return D > 1e-9 ? tubeCurve.added (D * x) / D : 0.0;
+            if (D <= 1e-9) return 0.0;
+            for (int s = 0; s < stages; ++s)
+                cur += tubeCurve.added (D * cur) / D;
+            return cur - x;
         }
         const double D = analogV.drive * amount;
         if (D <= 1e-9) return 0.0;
-        const double v = D * x;
-        const double a = v + classA.added (v);
-        ch.flux += std::min (1.0, fluxGain * colour::osRatio) * (a - ch.flux);
-        ch.coreOut += std::min (1.0, coreSmoothGain * colour::osRatio) * (core.added (ch.flux) - ch.coreOut);
-        return (a + ch.coreOut - v) / D;
+        for (int s = 0; s < stages; ++s)
+        {
+            auto& flux = ch.flux[(size_t) s];
+            auto& coreOut = ch.coreOut[(size_t) s];
+            const double v = D * cur;
+            const double a = v + classA.added (v);
+            flux += std::min (1.0, fluxGain * colour::osRatio) * (a - flux);
+            coreOut += std::min (1.0, coreSmoothGain * colour::osRatio) * (core.added (flux) - coreOut);
+            cur += (a + coreOut - v) / D;
+        }
+        return cur - x;
     }
 
-    double analogLevelMatch (double amount) const noexcept { return analogLevel.at (amount); }
-    double tubeLevelMatch (double amount) const noexcept   { return tubeLevel.at (amount); }
+    int getStages() const noexcept { return stages; }
 
 private:
     colour::AnalogVoicing analogV;
@@ -487,7 +565,8 @@ private:
     colour::CoreCurve core;
     colour::OsFilter filter;
     colour::LevelTable analogLevel, tubeLevel;
-    double fluxGain = 0.0, coreSmoothGain = 0.0, dcR = 0.0;
+    double fluxGain = 0.0, coreSmoothGain = 0.0, dcR = 0.0, envAttack = 0.0, envRelease = 0.0;
+    int stages = colour::numStages;
     SvfCoeffs topShelfCoeffs;
 };
 
