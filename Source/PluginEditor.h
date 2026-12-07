@@ -54,6 +54,9 @@ public:
     void setSelected (bool shouldBeSelected);
     void refresh();
 
+    // Knob size (grows at half the window's rate) and value text height, set by the editor
+    void setKnobSizes (int knobDiameter, int valueTextHeight);
+
     std::function<void (int)> onSelect;
 
 private:
@@ -67,6 +70,7 @@ private:
     bool selected = false;
     bool enabled = true;
     bool qActive = true;
+    int knobD = 50, valueH = 16;
 
     BandButton power;
     std::unique_ptr<ShapeButton> shapeButton;                       // bands 1 and 5
@@ -83,8 +87,8 @@ private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (NodeStrip)
 };
 
-// Small landscape picture of the selected mode's gear: digital display, analog transformer
-// module or a pair of glass tubes. Drawn in code (no image files). Purely visual.
+// Picture of the selected mode's gear, drawn as vector paths in a rounded, softly lit box:
+// a DSP chip (Digital), a transformer between two console knobs (Analog), two glowing valves (Tube)
 class ModeIcon : public juce::Component
 {
 public:
@@ -126,7 +130,7 @@ private:
     BandButton eqOnButton { gab1::colours::curve };
     juce::Slider outputKnob, impactKnob;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> outputAttachment, impactAttachment;
-    juce::Rectangle<int> headerArea, outputPanel, rangeLabelArea, impactCaption, outputCaption;
+    juce::Rectangle<int> headerArea, outputPanel, rangeLabelArea, impactCaption, outputCaption, impactValue, outputValue;
 
     // Colour section: Mode drop-down, picture of the gear, Intensity knob
     std::array<juce::TextButton, 3> modeButtons;   // Digital | Analog | Tube (plain buttons: no pop-up menu)
@@ -134,7 +138,7 @@ private:
     juce::Slider intensityKnob;
     std::unique_ptr<juce::ParameterAttachment> modeAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> intensityAttachment;
-    juce::Rectangle<int> colourPanel, modeCaption, intensityCaption;
+    juce::Rectangle<int> colourPanel, modeCaption, intensityCaption, intensityValue;
     int shownMode = -1;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Gab1Editor)

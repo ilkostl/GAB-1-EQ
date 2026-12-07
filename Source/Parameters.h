@@ -43,10 +43,13 @@ inline juce::String nodeShortName (int node)
 
 inline juce::Colour nodeColour (int node)
 {
+    // Bands 1-5: the GAB-1 colours with 15% less saturation (HSL).
+    // Low Cut: dark brown, 15% less saturated. High Cut: purple, 25% less saturated, 10% darker.
+    // The graph's node dots use the same colours.
     static const juce::uint32 colours[numNodes] = {
-        0xff9aa5b1, // low cut
-        0xffff6b6b, 0xffffa94d, 0xffffd43b, 0xff69db7c, 0xff4dabf7,
-        0xffb197fc  // high cut
+        0xff855f42, // low cut
+        0xfff47676, 0xfff2a95a, 0xfff0cc4a, 0xff72d282, 0xff5aaaea,
+        0xff9c82e9  // high cut
     };
     return juce::Colour (colours[juce::jlimit (0, numNodes - 1, node)]);
 }

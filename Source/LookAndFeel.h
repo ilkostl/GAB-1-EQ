@@ -63,7 +63,9 @@ public:
         setColour (Label::textColourId, colours::text);
     }
 
-    juce::Font getLabelFont (juce::Label&) override                   { return uiFont (12.0f); }
+    // Knob value text: grows a little with the window (a quarter of the window's growth)
+    float valueFontScale = 1.0f;
+    juce::Font getLabelFont (juce::Label&) override                   { return uiFont (12.0f * valueFontScale); }
     juce::Font getComboBoxFont (juce::ComboBox&) override             { return uiFont (12.0f); }
     juce::Font getPopupMenuFont() override                            { return uiFont (13.0f); }
     juce::Font getTextButtonFont (juce::TextButton&, int) override    { return uiFont (12.0f, true); }

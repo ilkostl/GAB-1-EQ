@@ -27,7 +27,7 @@ Placed after the EQ and before the output level.
   - the transformer core saturates from the bass (below about 100 Hz it distorts 2–4× more than in the mids), but can never take away more than 2.5 dB of bass however hard it is hit;
   - a gentle softening of the very top, and DC blocking.
 - **Tube:** 12AX7-style valve stage, mostly soft 2nd harmonic (same voicing and drive as before).
-- **Intensity** works like input drive: 0 adds nothing, low is almost clean, high is thick and warm. Quiet material stays clean.
+- **Intensity** works like input drive: 0 adds nothing, low is almost clean, high is thick and warm. Quiet material stays clean. Analog at 65 and Tube at 75 equal the maximum of GAB-2 1.0; above that there is extra drive.
 - The music itself is only delayed, never filtered. The colour (harmonics and compression) is computed 4× oversampled, so it makes no audible aliasing, and arrives exactly in step with the music. Left and right are processed identically.
 - The output is level matched, so a mode never sounds "better" just by being louder.
 - Built to hold together on mastered material near 0 dBFS with +12 dB of low boost: no crackle, no "snoring".

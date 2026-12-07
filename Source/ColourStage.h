@@ -49,11 +49,12 @@ constexpr int numModes = 3;
 // Intensity knob, 0..100, default 50
 constexpr double intensityDefault = 50.0;
 
-// Analog: Intensity is input drive, in proportion: 0 = clean, 50 = standard (1), 100 = double (2)
-inline double analogAmountFromIntensity (double k) { return k / 50.0; }
+// Analog: Intensity is input drive, in proportion. 65 = what 100 was before GAB-2 1.1 (amount 2);
+// 100 drives about 54% harder still (amount 3.08).
+inline double analogAmountFromIntensity (double k) { return k / 32.5; }
 
-// Tube: knob k (0..100) -> drive, same as earlier versions. Returned as an amount (drive / 50).
-inline double tubeDriveFromIntensity (double k) { return k; }   // as in earlier versions: 50 -> 50, 100 -> 100
+// Tube: the original curve and drive scale; 75 = what 100 was before (drive 100), 100 = drive 133.
+inline double tubeDriveFromIntensity (double k) { return k * 4.0 / 3.0; }
 inline double tubeAmountFromIntensity (double k) { return tubeDriveFromIntensity (k) / 50.0; }
 
 namespace colour
@@ -238,7 +239,7 @@ struct TubeVoicing
 constexpr double dcBlockHz = 5.0;
 constexpr double levelMatchRefPeak = 0.25;  // level match is exact for a -12 dBFS peak sine
 constexpr int levelTableSize = 257;
-constexpr double maxAnalogAmount = 2.0, maxTubeAmount = 2.0;
+constexpr double maxAnalogAmount = 100.0 / 32.5, maxTubeAmount = 8.0 / 3.0;
 
 // 1 / (fundamental gain) of a memoryless curve driven at D, for a sine of the reference peak
 template <typename Curve>

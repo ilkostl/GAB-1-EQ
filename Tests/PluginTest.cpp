@@ -579,7 +579,7 @@ int main (int argc, char** argv)
         setParam (p, "out_gain", -1.5f);
 
         std::unique_ptr<juce::AudioProcessorEditor> editor (p.createEditor());
-        editor->setSize (1180, 700);
+        editor->setSize (1060, 780);
         auto* gabEditor = dynamic_cast<Gab1Editor*> (editor.get());
 
         // Feed a guitar-chord-like test signal (E, A, D with harmonics, plus a little noise)
