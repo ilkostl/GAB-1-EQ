@@ -8,7 +8,7 @@ A clean, simple parametric EQ: low cut, five bell bands, high cut and an output 
 - **Low cut / high cut:** frequency, Q (0.71 = flat Butterworth, higher adds a resonant bump), and a 4-position slope knob: 6, 12, 18 or 24 dB/oct
 - **Bands 1–5 (bell):** frequency 20 Hz–20 kHz, gain ±18 dB, Q 0.1–18
 - **Shelves:** band 1 can switch to a low shelf and band 5 to a high shelf, using the small shape button beside the band name. A shelf lifts or lowers everything beyond its frequency, like a bass or treble control. The frequency is the shelf's midpoint. Q 0.71 gives a smooth shelf, and higher Q adds a small bump at the corner, like classic console EQs.
-- **Output:** ±15 dB
+- **Input / Output:** ±24 dB
 - **IMPACT:** scales all five bands together, in proportion. At 0% (12 o'clock) you get your settings as made. +100% doubles every boost and cut, -100% is flat, and -200% is the exact mirror image (boosts become cuts and cuts become boosts). Your band settings never change, so returning to 0% always restores them. A band's final gain (GAIN × IMPACT) never goes beyond ±24 dB.
 - **EQ on/off:** a header button for quick before/after comparison. It's the same switch as your DAW's bypass, both ways (VST3; in Studio One / Studio Pro the AU version can't move the DAW's button, so use the VST3 there).
 - **On/off per band:** click a band's name panel. It shows the band's colour when on and turns grey when off.

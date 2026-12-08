@@ -858,6 +858,14 @@ int main (int argc, char** argv)
         cutsOff = ! p.getNodeSettings (lowCutNode).enabled && ! p.getNodeSettings (highCutNode).enabled;
         check ("a new GAB-2 opens flat: all five band gains at 0 dB", flat);
         check ("a new GAB-2 opens with Low Cut and High Cut off", cutsOff);
+        check ("a new GAB-2 opens with Band 1 as a low shelf and Band 5 as a high shelf", p.getNodeSettings (1).shelf && p.getNodeSettings (5).shelf);
+        {
+            auto* in = p.apvts.getParameter (inputGainId);
+            auto* outP = p.apvts.getParameter (outputGainId);
+            check ("INPUT and OUTPUT go from -24 to +24 dB",
+                   in->convertFrom0to1 (0.0f) == -24.0f && in->convertFrom0to1 (1.0f) == 24.0f
+                   && outP->convertFrom0to1 (0.0f) == -24.0f && outP->convertFrom0to1 (1.0f) == 24.0f);
+        }
 
         // INPUT: +6 dB in = +6 dB out (Digital); the bypassed signal is untouched by it
         p.setPlayConfigDetails (2, 2, 48000.0, 512);
@@ -1089,6 +1097,28 @@ int main (int argc, char** argv)
             check ("a new window opens at the smallest size + 15% (886 x 628)",
                    fresh->getWidth() == 886 && fresh->getHeight() == 628 && Gab1Editor::defaultSize() == juce::Point<int> (886, 628),
                    juce::String (fresh->getWidth()) + " x " + juce::String (fresh->getHeight()));
+        }
+
+        // Header: title moved up with the byline below; RESET as tall as the other header buttons,
+        // lined up with them, centred between "...Design" and "Drag: ..."
+        for (auto size : { juce::Point<int> (1100, 780), juce::Point<int> (886, 628), juce::Point<int> (770, 546) })
+        {
+            ed->setSize (size.x, size.y);
+            const float fs = juce::jmin (1.0f, size.x / 1100.0f);
+            const auto reset = gab->getResetButton().getBounds(), range = gab->getRangeButtonBounds();
+            const auto title = gab->getTitleArea(), byline = gab->getBylineArea(), hint = gab->getHintArea();
+            const int headerMid = juce::roundToInt (12.0f * fs) + juce::roundToInt (34.0f * fs) / 2;
+            const int gapLeft = reset.getX() - juce::jmax (title.getRight(), byline.getRight());
+            const int gapRight = hint.getX() - reset.getRight();
+            const bool ok = reset.getY() == range.getY() && reset.getHeight() == range.getHeight()
+                         && reset.getWidth() > juce::roundToInt (58.0f * fs)
+                         && title.getCentreY() <= headerMid - juce::roundToInt (7.0f * fs)
+                         && byline.getY() >= title.getBottom() - juce::roundToInt (3.0f * fs) && byline.getBottom() <= juce::roundToInt (12.0f * fs) + juce::roundToInt (34.0f * fs)
+                         && std::abs (gapLeft - gapRight) <= 1 && gapLeft > 0;
+            check (("header: title up, byline below, RESET lined up and centred between \"Design\" and \"Drag\" ("
+                    + juce::String (size.x) + " x " + juce::String (size.y) + ")").toRawUTF8(), ok,
+                   "gaps " + juce::String (gapLeft) + " / " + juce::String (gapRight) + ", title mid " + juce::String (title.getCentreY())
+                   + " (header mid " + juce::String (headerMid) + ")");
         }
 
         // Right-hand column lines up with the band strips

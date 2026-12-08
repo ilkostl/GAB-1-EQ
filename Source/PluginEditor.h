@@ -279,6 +279,19 @@ private:
     juce::Rectangle<int> headerArea, outputPanel, rangeLabelArea, impactCaption, outputCaption, inputCaption, impactValue, outputValue;
     LevelMeter meter;
     juce::TextButton resetButton { "RESET" };
+    juce::Rectangle<int> titleArea, bylineArea, hintArea;
+    inline static const juce::String bylineText { "by Elteko Sound Design" };
+    inline static const juce::String hintText { "Drag: freq & gain    Wheel: Q    Double-click: on/off    Shift: fine" };
+    static juce::Font titleFont (float fs)  { return gab1::uiFont (22.0f * fs, true); }
+    static juce::Font bylineFont (float fs) { return gab1::uiFont (10.5f * fs); }
+    static juce::Font hintFont (float fs)   { return gab1::uiFont (11.0f * fs); }
+    // (for the tests)
+public:
+    juce::Rectangle<int> getTitleArea() const { return titleArea; }
+    juce::Rectangle<int> getBylineArea() const { return bylineArea; }
+    juce::Rectangle<int> getHintArea() const { return hintArea; }
+    juce::Rectangle<int> getRangeButtonBounds() const { return rangeButtons[0].getBounds(); }
+private:
     ConfirmOverlay confirm;
 
     // Picking Analog or Tube: Intensity's ring sweeps up to 100 and back, as a hint (sound unchanged)

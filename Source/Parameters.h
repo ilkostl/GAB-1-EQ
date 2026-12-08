@@ -11,7 +11,7 @@ namespace gab1
 {
 
 constexpr float maxBandGainDb = 18.0f;
-constexpr float maxOutputGainDb = 15.0f;
+constexpr float maxOutputGainDb = 24.0f;   // INPUT and OUTPUT: +/-24 dB
 constexpr float minFreq = 20.0f, maxFreq = 20000.0f;
 
 // "lc_freq", "b3_gain", "hc_slope", ...

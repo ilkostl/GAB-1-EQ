@@ -18,6 +18,13 @@ std::vector<float> renderReferenceScenario (Processor& p)
 
     const double fs = 48000.0;
     const int blockSize = 480, numBlocks = 400;
+
+    // Start from GAB-1 EQ 1.4's defaults: Bands 1 and 5 as bells (GAB-2 now opens with them as
+    // shelves). Without this the reference would begin with a bell-to-shelf glide that GAB-2
+    // skips, which is a difference in where the session starts, not in the sound of Digital.
+    set ("b1_type", 0.0f);
+    set ("b5_type", 0.0f);
+
     p.setPlayConfigDetails (2, 2, fs, blockSize);
     p.prepareToPlay (fs, blockSize);
 

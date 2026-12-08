@@ -100,7 +100,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout Gab1Processor::createParamet
 
             if (canBeShelf (node))
                 layout.add (std::make_unique<AudioParameterChoice> (ParameterID { paramId (node, "type"), 1 }, name + " Shape",
-                                                                     StringArray { "Bell", node == lowShelfNode ? "Low Shelf" : "High Shelf" }, 0));
+                                                                     StringArray { "Bell", node == lowShelfNode ? "Low Shelf" : "High Shelf" },
+                                                                     1));   // Bands 1 and 5 start as shelves
         }
     }
 

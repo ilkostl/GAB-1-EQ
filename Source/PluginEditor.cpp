@@ -1093,18 +1093,16 @@ void Gab1Editor::paint (juce::Graphics& g)
 
     // Header
     const float fs = uiScale;
-    auto header = headerArea.reduced (juce::roundToInt (14.0f * fs), 0);
+    // Title, moved up a little, with "by Elteko Sound Design" below it
     g.setColour (colours::text);
-    g.setFont (uiFont (22.0f * fs, true));
-    g.drawText ("GAB-2 EQ", header.removeFromLeft (juce::roundToInt (118.0f * fs)), juce::Justification::centredLeft);
+    g.setFont (titleFont (fs));
+    g.drawText ("GAB-2 EQ", titleArea, juce::Justification::centredLeft);
     g.setColour (colours::textDim);
-    g.setFont (uiFont (11.0f * fs));
-    g.drawText ("ELTEKO SOUND DESIGN", header.removeFromLeft (juce::roundToInt (150.0f * fs)), juce::Justification::centredLeft);
+    g.setFont (bylineFont (fs));
+    g.drawText (bylineText, bylineArea, juce::Justification::centredLeft);
 
-    const auto hintArea = header.withRight (resetButton.getX() - juce::roundToInt (10.0f * fs));
-    g.setFont (uiFont (11.0f * fs));
-    g.drawText ("Drag: freq & gain    Wheel: Q    Double-click: on/off    Shift: fine",
-                hintArea, juce::Justification::centred);
+    g.setFont (hintFont (fs));
+    g.drawText (hintText, hintArea, juce::Justification::centredLeft);
 
     g.setFont (uiFont (10.5f * fs, true));
     g.drawText ("DISPLAY", rangeLabelArea, juce::Justification::centredRight);
@@ -1147,8 +1145,28 @@ void Gab1Editor::resized()
     header.removeFromRight (px (18.0f));
     eqOnButton.setBounds (header.removeFromRight (px (92.0f)));
     eqOnButton.textScale = fs;
-    header.removeFromRight (px (8.0f));
-    resetButton.setBounds (header.removeFromRight (px (58.0f)).reduced (0, px (2.0f)));
+
+    // Left: the title with the byline under it
+    {
+        auto left = headerArea.withTrimmedLeft (px (14.0f));
+        titleArea = juce::Rectangle<int> (left.getX(), left.getY() - px (6.0f), px (118.0f), px (26.0f));
+        const int bylineW = juce::roundToInt (juce::GlyphArrangement::getStringWidth (bylineFont (fs), bylineText)) + 2;
+        bylineArea = juce::Rectangle<int> (left.getX(), titleArea.getBottom() - px (2.0f), bylineW, px (13.0f));
+    }
+
+    // RESET: as tall as the other header buttons and lined up with them, centred between the
+    // end of the title block ("...Design") and the start of the hints ("Drag: ..."), which share
+    // the space up to EQ ON in equal gaps
+    {
+        const int resetW = px (66.0f);
+        const int from = juce::jmax (titleArea.getRight(), bylineArea.getRight());
+        const int to = eqOnButton.getX() - px (10.0f);
+        const int hintW = juce::roundToInt (juce::GlyphArrangement::getStringWidth (hintFont (fs), hintText)) + 2;
+        const int gapEach = juce::jmax (px (8.0f), (to - from - resetW - hintW) / 3);
+        resetButton.setBounds (from + gapEach, eqOnButton.getY(), resetW, eqOnButton.getHeight());
+        hintArea = juce::Rectangle<int> (resetButton.getRight() + gapEach, headerArea.getY(), 0, headerArea.getHeight())
+                       .withRight (juce::jmax (resetButton.getRight() + gapEach, to));
+    }
     confirm.textScale = fs;
     confirm.setBounds (getLocalBounds());
 
