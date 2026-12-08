@@ -27,6 +27,7 @@ inline const juce::String impactId = "impact";
 inline const juce::String bypassId = "bypass";
 inline const juce::String modeId = "mode";
 inline const juce::String intensityId = "intensity";
+inline const juce::String inputGainId = "input";
 inline const juce::String classicId = "classic";   // 73 / PT ticks: 0 none, 1 Neve 1073, 2 Pultec EQP-1A
 
 inline juce::String nodeName (int node)

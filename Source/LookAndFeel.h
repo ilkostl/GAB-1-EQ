@@ -130,6 +130,61 @@ public:
                                  centre.getPointOnCircumference (bodyR * 0.9f, angle)), 2.2f);
     }
 
+    // A vintage knob, after the ones on the Analog picture but with a calmer edge: a skirt with a
+    // ring of small dots and a gently fluted rim, a raised cap, and a white pointer line.
+    static void drawVintageKnob (juce::Graphics& g, juce::Point<float> centre, float r, float angle)
+    {
+        using namespace juce;
+
+        // Shadow
+        g.setColour (Colours::black.withAlpha (0.35f));
+        g.fillEllipse (Rectangle<float> (r * 2.0f, r * 2.0f).withCentre (centre.translated (0.0f, r * 0.06f)));
+
+        // Skirt with a shallow, many-sided flute (straight facets rather than round scallops)
+        Path skirt;
+        constexpr int flutes = 28;
+        for (int i = 0; i <= flutes * 2; ++i)
+        {
+            const float a = MathConstants<float>::twoPi * (float) i / (float) (flutes * 2);
+            const float rr = (i % 2 == 0) ? r : r * 0.965f;
+            const auto p = centre.getPointOnCircumference (rr, a);
+            if (i == 0) skirt.startNewSubPath (p); else skirt.lineTo (p);
+        }
+        skirt.closeSubPath();
+        g.setGradientFill (ColourGradient (colours::panelLight.brighter (0.12f), centre.x, centre.y - r,
+                                           colours::panel.darker (0.55f), centre.x, centre.y + r, false));
+        g.fillPath (skirt);
+        g.setColour (Colours::black.withAlpha (0.55f));
+        g.strokePath (skirt, PathStrokeType (1.0f));
+
+        // Ring of small dots on the skirt
+        const float dotR = jmax (0.7f, r * 0.028f);
+        g.setColour (colours::textDim.withAlpha (0.55f));
+        for (int i = 0; i < 24; ++i)
+        {
+            const auto p = centre.getPointOnCircumference (r * 0.86f, MathConstants<float>::twoPi * (float) i / 24.0f);
+            g.fillEllipse (p.x - dotR, p.y - dotR, dotR * 2.0f, dotR * 2.0f);
+        }
+
+        // Raised cap with a soft chamfer
+        const float capR = r * 0.70f;
+        const auto cap = Rectangle<float> (capR * 2.0f, capR * 2.0f).withCentre (centre);
+        g.setGradientFill (ColourGradient (colours::panel.darker (0.6f), centre.x, centre.y - capR,
+                                           colours::panelLight.brighter (0.2f), centre.x, centre.y + capR, false));
+        g.fillEllipse (cap.expanded (r * 0.05f));
+        g.setGradientFill (ColourGradient (colours::panelLight.brighter (0.32f), centre.x - capR * 0.3f, centre.y - capR,
+                                           colours::panel.darker (0.25f), centre.x + capR * 0.3f, centre.y + capR, false));
+        g.fillEllipse (cap);
+        g.setColour (Colours::black.withAlpha (0.5f));
+        g.drawEllipse (cap, 1.0f);
+
+        // Pointer: a white line from the cap's middle out over the skirt, like the picture's knobs
+        g.setColour (colours::text);
+        g.drawLine (Line<float> (centre.getPointOnCircumference (capR * 0.15f, angle),
+                                 centre.getPointOnCircumference (r * 0.93f, angle)),
+                    jmax (2.0f, r * 0.085f));
+    }
+
     void drawRotarySlider (juce::Graphics& g, int x, int y, int width, int height, float sliderPos,
                            float startAngle, float endAngle, juce::Slider& slider) override
     {
@@ -166,6 +221,16 @@ public:
         const float origin = props.contains ("arcOrigin") ? (float) (double) props["arcOrigin"] : (bipolar ? 0.5f : 0.0f);
         const float from = startAngle + origin * (endAngle - startAngle);
 
+        // Hint: the ring alone sweeping ahead of the knob (Intensity, when Analog / Tube is picked)
+        const float hint = props.contains ("hintPos") ? (float) (double) props["hintPos"] : 0.0f;
+        if (hint > sliderPos + 0.002f && slider.isEnabled())
+        {
+            Path h;
+            h.addCentredArc (centre.x, centre.y, arcR, arcR, 0.0f, angle, startAngle + hint * (endAngle - startAngle), true);
+            g.setColour (accent.withAlpha (0.75f));
+            g.strokePath (h, stroke);
+        }
+
         if (std::abs (angle - from) > 0.01f)
         {
             Path value;
@@ -175,6 +240,12 @@ public:
         }
 
         const float bodyR = arcR - lineW * 1.7f;
+
+        if ((bool) props["vintage"])
+        {
+            drawVintageKnob (g, centre, bodyR, angle);
+            return;
+        }
         const auto body = Rectangle<float> (bodyR * 2.0f, bodyR * 2.0f).withCentre (centre);
         g.setGradientFill (ColourGradient (colours::panelLight.brighter (0.25f), centre.x, centre.y - bodyR,
                                            colours::panel.darker (0.3f), centre.x, centre.y + bodyR, false));

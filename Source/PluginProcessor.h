@@ -89,6 +89,17 @@ public:
     // settings back.
     int getClassicModel() const { return juce::jlimit (0, gab1::numClassicModels - 1, juce::roundToInt (classicRaw->load())); }
     void setClassicModel (int model);
+
+    // RESET: every setting back to its default (73 / PT off, their memories and yours cleared)
+    void resetToDefaults();
+
+    // Level meter: the highest peak per channel since the last call (and resets it).
+    // input = after the INPUT knob (what goes into the EQ), else the final output.
+    float takeMeterPeak (bool input, int channel)
+    {
+        auto& m = input ? meterIn : meterOut;
+        return channel < maxChannels ? m[(size_t) channel].exchange (0.0f, std::memory_order_relaxed) : 0.0f;
+    }
     bool isNodeUsed (int node) const { return getClassicModel() == gab1::classicNone || gab1::classic::rule (getClassicModel(), node).used; }
     // What a knob or a node drag may set under the current model (snapped / clamped); unchanged without one
     float snapParamValue (int node, const juce::String& name, float value) const;
@@ -169,6 +180,7 @@ private:
 
     std::array<RawParams, gab1::numNodes> raw;
     std::atomic<float>* outGainRaw = nullptr;
+    std::atomic<float>* inGainRaw = nullptr;
     std::atomic<float>* impactRaw = nullptr;
     std::atomic<float>* bypassRaw = nullptr;
     std::atomic<float>* modeRaw = nullptr;
@@ -178,7 +190,8 @@ private:
 
     std::array<NodeState, gab1::numNodes> nodes;
     std::array<std::array<ChannelState, gab1::numNodes>, maxChannels> channels;
-    gab1::Smoother outGain;
+    gab1::Smoother outGain, inGain;
+    std::array<std::atomic<float>, maxChannels> meterIn {}, meterOut {};   // peaks since the meter last looked
     gab1::Smoother wetMix;   // EQ on/off crossfade
     bool hostBypass = false;
 
@@ -197,6 +210,9 @@ private:
     std::array<gab1::ToneCurve::Channel, maxChannels> analogToneChannels, tubeToneChannels;
 
     void setParamValue (const juce::String& id, float value);
+    juce::ValueTree captureBands() const;
+    void restoreBands (const juce::ValueTree&);
+    void storeChild (const juce::Identifier&, juce::ValueTree);
     gab1::NodeSettings getRawNodeSettings (int node) const;
 
     std::atomic<double> currentSampleRate { 44100.0 };

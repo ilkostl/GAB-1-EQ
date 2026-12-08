@@ -51,7 +51,7 @@ enum ColourMode { modeDigital = 0, modeAnalog = 1, modeTube = 2 };
 constexpr int numModes = 3;
 
 // Intensity knob, 0..100, default 50
-constexpr double intensityDefault = 50.0;
+constexpr double intensityDefault = 0.0;   // starts at 0: you choose how much colour
 
 // Analog: Intensity is input drive, in proportion. 65 = what 100 was before GAB-2 1.1 (amount 2);
 // 100 drives about 54% harder still (amount 3.08).

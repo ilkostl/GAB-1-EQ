@@ -14,7 +14,9 @@ A clean, simple parametric EQ: low cut, five bell bands, high cut and an output 
 - **On/off per band:** click a band's name panel. It shows the band's colour when on and turns grey when off.
 - **Display range:** ±6, ±12 (default), ±18 or ±24 dB. This only changes the graph, never the GAIN range: a curve beyond the range is simply cut off at the graph edge. The more you zoom in, the finer node dragging becomes (±6 dB is 4× finer than ±24 dB). It's saved with your session.
 - **Spectrum analyzer** behind the curve, showing the audio after the EQ
-- **Window:** resizable from 70% to 180% of 1060 × 780. Below 100% everything shrinks with the window; above it the knobs grow at half the rate.
+- **Window:** resizable from 70% to 180% of 1100 × 780; a new window opens at 886 × 628 (the smallest size, 15% wider). Below 100% everything shrinks with the window; above it the knobs grow at half the rate.
+- **Starts flat:** a new GAB-2 opens with all band gains at 0 dB, Low Cut and High Cut off, Digital mode and Intensity at 0. **RESET** (in the header, asks first) brings everything back to that.
+- **INPUT / IMPACT / OUTPUT** on the right, with a left / right level meter beside them; **IN** / **OUT** below it choose whether it shows the level going into the EQ (after INPUT) or leaving GAB-2.
 - **Formats:** VST3 and AU on Mac (Apple Silicon and Intel), VST3 on Windows, plus a standalone app
 - Mono and stereo, any sample rate. Latency: 24 samples (0.5 ms at 48 kHz) in every mode, reported to your DAW so it lines everything up automatically
 
@@ -39,7 +41,7 @@ Placed after the EQ and before the output level.
 
 ## 73 and PT ticks
 
-Two small tick boxes in the MODE column: **73** beside Analog and **PT** beside Tube. Ticking one makes the EQ work like the EQ section of a classic unit (and selects the matching mode). Your own band settings are kept: untick and they all come back exactly. The tick is saved with the session.
+Two small tick boxes in the MODE column: **73** beside Analog and **PT** beside Tube. Ticking one makes the EQ work like the EQ section of a classic unit (and selects the matching mode). Your own band settings are kept: untick and they all come back exactly. Each tick also remembers its own last settings, so ticking it again brings those back. All of it is saved with the session.
 
 - **73 (Neve 1073):** Low Cut = high-pass at 50 / 80 / 160 / 300 Hz, 18 dB/oct. Band 1 = low shelf at 35 / 60 / 110 / 220 Hz, ±16 dB. Band 3 = mid bell at 0.36 / 0.7 / 1.6 / 3.2 / 4.8 / 7.2 kHz, ±18 dB, fixed broad Q (a little narrower at the higher positions). Band 5 = high shelf fixed at 12 kHz, ±16 dB. Band 2, Band 4 and High Cut are off.
 - **PT (Pultec EQP-1A):** Band 1 = low boost shelf at 20 / 30 / 60 / 100 Hz, 0 to +13.5 dB. Band 2 = the low "attenuate": a dip of 0 to -17.5 dB that sits about 3× above Band 1's frequency (boost and attenuate together give the famous "Pultec trick"). Band 4 = high boost bell at 3 / 4 / 5 / 8 / 10 / 12 / 16 kHz, 0 to +18 dB, its Q works as the Bandwidth (0.5 broad to 2.5 sharp). Band 5 = high attenuate shelf at 5 / 10 / 20 kHz, 0 to -16 dB. Low Cut, Band 3 and High Cut are off.
@@ -59,7 +61,7 @@ Two small tick boxes in the MODE column: **73** beside Analog and **PT** beside 
 | Click a band's name panel | Switch the band on/off (coloured = on, grey = off) |
 | Shape button (bands 1 & 5) | Switch between bell and shelf (smooth crossfade) |
 | EQ ON / EQ OFF | Compare the EQ'd and original sound (smooth, click-free switch) |
-| MODE box | Digital / Analog / Tube; Intensity is the drive (0 = nothing, 50 = standard) |
+| MODE box | Digital / Analog / Tube; Intensity is the drive (starts at 0 = nothing; 50 = standard). Picking Analog or Tube sweeps its ring up and back as a reminder |
 | IMPACT knob | Scale every band's boost/cut together; double-click for 0% (as set) |
 | DISPLAY ±6 / ±12 / ±18 / ±24 dB | Zoom the graph (view only); zoomed-in views make node dragging finer |
 | Click a knob's value | Type an exact value |

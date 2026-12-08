@@ -479,8 +479,8 @@ int main (int argc, char** argv)
         };
 
         resetToDefaults (p);
-        check ("default Mode is Digital, Intensity 50", p.getMode() == modeDigital
-               && std::abs (p.apvts.getRawParameterValue (intensityId)->load() - 50.0f) < 1e-6f);
+        check ("default Mode is Digital, Intensity 0", p.getMode() == modeDigital
+               && std::abs (p.apvts.getRawParameterValue (intensityId)->load() - 0.0f) < 1e-6f);
         {
             bool same = true;
             for (int mode : { modeDigital, modeAnalog, modeTube })
@@ -850,6 +850,89 @@ int main (int argc, char** argv)
         }
     }
 
+    std::puts ("Defaults, INPUT, RESET, 73 / PT memory");
+    {
+        resetToDefaults (p);
+        bool flat = true, cutsOff = true;
+        for (int n = 1; n <= numBells; ++n) flat &= p.getNodeSettings (n).gainDb == 0.0;
+        cutsOff = ! p.getNodeSettings (lowCutNode).enabled && ! p.getNodeSettings (highCutNode).enabled;
+        check ("a new GAB-2 opens flat: all five band gains at 0 dB", flat);
+        check ("a new GAB-2 opens with Low Cut and High Cut off", cutsOff);
+
+        // INPUT: +6 dB in = +6 dB out (Digital); the bypassed signal is untouched by it
+        p.setPlayConfigDetails (2, 2, 48000.0, 512);
+        p.prepareToPlay (48000.0, 512);
+        setParam (p, "input", 6.0f);
+        auto out = run (p, 1000.0, 48000, 512);
+        const double up = rmsDb (out, 24000) - sineDb;
+        check ("INPUT +6 dB raises the level by 6 dB", std::abs (up - 6.0) < 0.02, juce::String (up, 3) + " dB");
+        setParam (p, "bypass", 1.0f);
+        out = run (p, 1000.0, 48000, 512);
+        const double byp = rmsDb (out, 24000) - sineDb;
+        check ("EQ OFF: the signal passes untouched (INPUT doesn't apply)", std::abs (byp) < 0.01, juce::String (byp, 3) + " dB");
+        setParam (p, "bypass", 0.0f);
+        setParam (p, "input", -12.0f);
+        // (a 100 Hz tone, like the other click tests: anything above 3 kHz is a click)
+        out = run (p, 100.0, 48000, 512, [&] (int pos) { if (pos == 24064) setParam (p, "input", 6.0f); });
+        check ("turning INPUT (-12 -> +6 dB) is click-free", clickLevelDb (out) < -80.0, juce::String (clickLevelDb (out), 1) + " dB");
+
+        // Meter peaks: what goes in (after INPUT) and what comes out
+        setParam (p, "input", 0.0f); setParam (p, "out_gain", -6.0f);
+        run (p, 1000.0, 9600, 512);                       // (let OUTPUT settle first)
+        p.takeMeterPeak (true, 0); p.takeMeterPeak (false, 0);
+        run (p, 1000.0, 9600, 512);
+        const double inPk = juce::Decibels::gainToDecibels (p.takeMeterPeak (true, 0));
+        const double outPk = juce::Decibels::gainToDecibels (p.takeMeterPeak (false, 0));
+        check ("meter: IN shows the level into the EQ, OUT the level leaving (-6 dB OUTPUT)",
+               std::abs (inPk - (sineDb + 3.01)) < 0.1 && std::abs (outPk - (sineDb + 3.01 - 6.0)) < 0.1,
+               "in " + juce::String (inPk, 2) + " dB, out " + juce::String (outPk, 2) + " dB peak");
+
+        // 73 / PT remember their own settings
+        resetToDefaults (p);
+        setParam (p, "b3_gain", 2.0f);
+        p.setClassicModel (classic73);
+        setParam (p, "b3_gain", 9.0f); setParam (p, "b3_freq", 700.0f); setParam (p, "b1_freq", 220.0f);
+        p.setClassicModel (classicNone);
+        const bool mineBack = p.getNodeSettings (3).gainDb == 2.0;
+        p.setClassicModel (classicPultec);
+        setParam (p, "b4_gain", 7.0f); setParam (p, "b4_freq", 12000.0f);
+        p.setClassicModel (classic73);
+        const auto b3 = p.getNodeSettings (3);
+        check ("73 remembers its own last settings (mid +9 dB at 700 Hz, low shelf 220 Hz)",
+               mineBack && b3.gainDb == 9.0 && b3.freq == 700.0 && p.getNodeSettings (1).freq == 220.0);
+        p.setClassicModel (classicPultec);
+        check ("PT remembers its own last settings (high boost +7 dB at 12 kHz)",
+               p.getNodeSettings (4).gainDb == 7.0 && p.getNodeSettings (4).freq == 12000.0);
+        {
+            juce::MemoryBlock state;
+            p.getStateInformation (state);
+            resetToDefaults (p);
+            p.setStateInformation (state.getData(), (int) state.getSize());
+            p.setClassicModel (classic73);
+            const bool keeps73 = p.getNodeSettings (3).gainDb == 9.0;
+            p.setClassicModel (classicNone);
+            check ("... also after saving and reopening the session; unticking still gives yours back",
+                   keeps73 && p.getNodeSettings (3).gainDb == 2.0 && p.getNodeSettings (4).gainDb == 0.0);
+        }
+
+        // RESET: everything back to how a new GAB-2 starts, the memories too
+        setParam (p, "mode", (float) modeTube); setParam (p, "intensity", 80.0f); setParam (p, "input", 4.0f);
+        setParam (p, "impact", 50.0f); setParam (p, "out_gain", -3.0f); setParam (p, "lc_on", 1.0f);
+        p.setClassicModel (classicPultec);
+        p.setDisplayRangeDb (24);
+        p.resetToDefaults();
+        bool allDefault = true;
+        for (auto* prm : p.getParameters())
+            if (auto* r = dynamic_cast<juce::RangedAudioParameter*> (prm))
+                allDefault &= std::abs (r->getValue() - r->getDefaultValue()) < 1e-6f;
+        p.setClassicModel (classic73);
+        const bool fresh73 = p.getNodeSettings (3).gainDb == 0.0;   // no memory left: set up from the (flat) defaults
+        p.setClassicModel (classicNone);
+        check ("RESET puts every setting back to its default and forgets the 73 / PT memories",
+               allDefault && fresh73 && p.getDisplayRangeDb() == Gab1Processor::defaultDisplayRangeDb);
+        resetToDefaults (p);
+    }
+
     std::puts ("Display range (view only)");
     {
         check ("default display range is +/-12 dB", p.getDisplayRangeDb() == 12, juce::String (p.getDisplayRangeDb()));
@@ -917,7 +1000,7 @@ int main (int argc, char** argv)
     {
         resetToDefaults (p);
         std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor());
-        ed->setSize (1060, 780);
+        ed->setSize (1100, 780);
         auto* gab = dynamic_cast<Gab1Editor*> (ed.get());
 
         // Shift-drag and Shift + wheel: about 10x finer, on every knob (tested on OUTPUT)
@@ -1000,20 +1083,97 @@ int main (int argc, char** argv)
             check ("clicking PT again unticks it", p.getClassicModel() == classicNone && ! tPT.getToggleState());
         }
 
-        // Smallest window: 70% of 1060 x 780, nothing overlapping or cut off
+        // Default window size: the smallest, 15% wider (same shape)
+        {
+            std::unique_ptr<juce::AudioProcessorEditor> fresh (p.createEditor());
+            check ("a new window opens at the smallest size + 15% (886 x 628)",
+                   fresh->getWidth() == 886 && fresh->getHeight() == 628 && Gab1Editor::defaultSize() == juce::Point<int> (886, 628),
+                   juce::String (fresh->getWidth()) + " x " + juce::String (fresh->getHeight()));
+        }
+
+        // Right-hand column lines up with the band strips
+        for (auto size : { juce::Point<int> (1100, 780), juce::Point<int> (886, 628), juce::Point<int> (770, 546), juce::Point<int> (1650, 1170) })
+        {
+            ed->setSize (size.x, size.y);
+            auto& strip = gab->getStrip (1);
+            const int qBottom = strip.getY() + strip.getLastValueBottom();
+            const int headerMid = strip.getY() + strip.getHeaderBounds().getCentreY();
+            const int impactCaptionMid = gab->getImpactKnob().getY() - juce::roundToInt (14.0f * juce::jmin (1.0f, size.x / 1100.0f)) / 2;
+            const bool ok = std::abs (gab->getOutputKnob().getBottom() - qBottom) <= 1
+                         && std::abs (gab->getIntensityKnob().getBottom() - qBottom) <= 1
+                         && std::abs (impactCaptionMid - headerMid) <= 2
+                         && gab->getInputKnob().getY() > gab->getImpactKnob().getBottom()
+                         && gab->getInputKnob().getBottom() < gab->getOutputKnob().getY()
+                         && gab->getMeter().getX() > gab->getOutputKnob().getRight() - 4;
+            check (("IMPACT on the BAND headers' line, OUTPUT and INTENSITY values on the Q values' line, INPUT between, meter beside ("
+                    + juce::String (size.x) + " x " + juce::String (size.y) + ")").toRawUTF8(), ok,
+                   "output bottom " + juce::String (gab->getOutputKnob().getBottom()) + " / Q " + juce::String (qBottom)
+                   + ", impact caption " + juce::String (impactCaptionMid) + " / header " + juce::String (headerMid));
+        }
+        ed->setSize (1100, 780);
+
+        // Meter IN / OUT buttons
+        {
+            auto& m = gab->getMeter();
+            m.getButton (true).onClick();
+            const bool in = m.showsInput() && m.getButton (true).getToggleState() && ! m.getButton (false).getToggleState()
+                         && p.apvts.state.getProperty ("meterSource").toString() == "in";
+            m.getButton (false).onClick();
+            check ("meter: IN / OUT buttons choose what it shows (and the choice is saved)", in && ! m.showsInput()
+                   && p.apvts.state.getProperty ("meterSource").toString() == "out");
+            p.setPlayConfigDetails (2, 2, 48000.0, 512);
+            p.prepareToPlay (48000.0, 512);
+            setParam (p, "out_gain", -6.0f);
+            run (p, 1000.0, 9600, 512);                   // (let OUTPUT settle, and the meter fall)
+            for (int i = 0; i < 120; ++i) m.poll();
+            run (p, 1000.0, 9600, 512);
+            m.poll();
+            check ("meter: both pillars show the output level (with OUTPUT at -6 dB)",
+                   std::abs (m.getLevelDb (0) - (sineDb + 3.01 - 6.0)) < 0.2 && std::abs (m.getLevelDb (1) - m.getLevelDb (0)) < 0.01,
+                   juce::String (m.getLevelDb (0), 2) + " / " + juce::String (m.getLevelDb (1), 2) + " dB");
+            setParam (p, "out_gain", 0.0f);
+        }
+
+        // Picking Analog: Intensity stays at 0 (and so does the sound); only its ring sweeps as a hint
+        {
+            setParam (p, "mode", (float) modeDigital);
+            gab->syncNow();
+            gab->getModeButton (modeAnalog).onClick();
+            const float intensity = p.apvts.getRawParameterValue (intensityId)->load();
+            juce::Thread::sleep (300);
+            gab->getIntensityKnob().getProperties().remove ("hintPos");
+            check ("picking Analog: Intensity stays at 0, the hint sweep starts", p.getMode() == modeAnalog && intensity == 0.0f);
+            setParam (p, "mode", (float) modeDigital);
+            gab->syncNow();
+        }
+
+        // RESET asks first
+        {
+            setParam (p, "b2_gain", 5.0f);
+            gab->getResetButton().onClick();
+            const bool asks = gab->getConfirm().isVisible() && p.getNodeSettings (2).gainDb == 5.0;
+            gab->getConfirm().cancelButton.onClick();
+            const bool cancelled = ! gab->getConfirm().isVisible() && p.getNodeSettings (2).gainDb == 5.0;
+            gab->getResetButton().onClick();
+            gab->getConfirm().resetButton.onClick();
+            check ("RESET asks first; Cancel changes nothing; Reset resets", asks && cancelled && ! gab->getConfirm().isVisible()
+                   && p.getNodeSettings (2).gainDb == 0.0);
+        }
+
+        // Smallest window: 70% of 1100 x 780 (the base size is 40 px wider now, for the level meter), nothing overlapping or cut off
         for (int model : { classicNone, classic73, classicPultec })
         {
             p.setClassicModel (model);
             gab->syncNow();
-            ed->setSize (742, 546);
+            ed->setSize (770, 546);
             juce::StringArray report;
             const int problems = layoutProblems (*ed, report);
-            check ((juce::String ("smallest window (742 x 546") + (model == classicNone ? "" : model == classic73 ? ", 73" : ", PT")
+            check ((juce::String ("smallest window (770 x 546") + (model == classicNone ? "" : model == classic73 ? ", 73" : ", PT")
                     + "): nothing overlaps or sticks out").toRawUTF8(), problems == 0, report.joinIntoString ("; ").substring (0, 300));
         }
         if (auto* c = ed->getConstrainer())
-            check ("the window can be made as small as 70% (742 x 546), same shape", c->getMinimumWidth() == 742 && c->getMinimumHeight() == 546
-                   && std::abs (c->getFixedAspectRatio() - 1060.0 / 780.0) < 1e-9, juce::String (c->getMinimumWidth()) + " x " + juce::String (c->getMinimumHeight()));
+            check ("the window can be made as small as 70% (770 x 546), same shape", c->getMinimumWidth() == 770 && c->getMinimumHeight() == 546
+                   && std::abs (c->getFixedAspectRatio() - 1100.0 / 780.0) < 1e-9, juce::String (c->getMinimumWidth()) + " x " + juce::String (c->getMinimumHeight()));
         p.setClassicModel (classicNone);
         resetToDefaults (p);
     }
@@ -1031,7 +1191,7 @@ int main (int argc, char** argv)
         setParam (p, "out_gain", -1.5f);
 
         std::unique_ptr<juce::AudioProcessorEditor> editor (p.createEditor());
-        editor->setSize (1060, 780);
+        editor->setSize (1100, 780);
         auto* gabEditor = dynamic_cast<Gab1Editor*> (editor.get());
 
         // Feed a guitar-chord-like test signal (E, A, D with harmonics, plus a little noise)
@@ -1102,14 +1262,21 @@ int main (int argc, char** argv)
         setParam (p, "b5_gain", -3.0f); setParam (p, "b5_freq", 20000.0f);
         gabEditor->syncNow();
         snapshot ("gab2-pt.png");
-        editor->setSize (742, 546);
+        editor->setSize (770, 546);
         snapshot ("gab2-pt-smallest.png");
         p.setClassicModel (classicNone);
         gabEditor->syncNow();
         setParam (p, "mode", 1.0f);
         snapshot ("gab2-smallest.png");
-        editor->setSize (1908, 1404);
+        editor->setSize (1980, 1404);
         snapshot ("gab2-largest.png");
+        editor->setSize (886, 628);
+        snapshot ("gab2-default-size.png");
+        setParam (p, "mode", 2.0f);
+        snapshot ("gab2-default-size-tube.png");
+        gabEditor->getResetButton().onClick();
+        snapshot ("gab2-reset-confirm.png");
+        gabEditor->getConfirm().cancelButton.onClick();
         editor.reset();
     }
 

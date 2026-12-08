@@ -119,6 +119,10 @@ public:
     // textScale: captions and labels (shrink with the window below the base size)
     void setKnobSizes (int knobDiameter, int valueTextHeight, float textScale);
 
+    // For lining up the right-hand column: the header panel, and the bottom of the last value text
+    juce::Rectangle<int> getHeaderBounds() const { return headerBounds; }
+    int getLastValueBottom() const { return q.getBottom(); }
+
     // 73 / PT: which controls the classic EQ has (the others are locked or the strip greyed out)
     void setClassicModel (int model);
 
@@ -138,6 +142,7 @@ private:
     bool enabled = true;
     bool qActive = true;
     int knobD = 50, valueH = 16;
+    juce::Rectangle<int> headerBounds;
     float textS = 1.0f;
     int classicModel = 0;
     gab1::classic::BandRule rule;   // of the current classic model (rule.used false = none / unused)
@@ -175,6 +180,55 @@ private:
 };
 
 //==============================================================================
+// Two light pillars (left / right) with IN / OUT buttons below: the level going into the EQ
+// (after INPUT) or leaving the plugin
+class LevelMeter : public juce::Component, private juce::Timer
+{
+public:
+    explicit LevelMeter (Gab1Processor&);
+    ~LevelMeter() override { stopTimer(); }
+
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void setTextScale (float s) { textScale = s; resized(); }
+
+    static constexpr float minDb = -48.0f, maxDb = 6.0f;
+    bool showsInput() const { return inButton.getToggleState(); }
+    void setSource (bool input);
+    juce::Button& getButton (bool input) { return input ? (juce::Button&) inButton : (juce::Button&) outButton; }
+    void poll() { timerCallback(); }   // (tests)
+    float getLevelDb (int ch) const { return levelDb[(size_t) ch]; }
+
+private:
+    void timerCallback() override;
+
+    Gab1Processor& proc;
+    juce::TextButton inButton { "IN" }, outButton { "OUT" };
+    juce::Rectangle<int> pillars;
+    std::array<float, 2> levelDb { minDb, minDb }, holdDb { minDb, minDb };
+    std::array<int, 2> holdTicks { 0, 0 };
+    float textScale = 1.0f;
+};
+
+// "Reset everything to defaults?" asked inside the window (Reset / Cancel)
+class ConfirmOverlay : public juce::Component
+{
+public:
+    ConfirmOverlay();
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    bool keyPressed (const juce::KeyPress&) override;
+    void mouseDown (const juce::MouseEvent&) override { cancel(); }
+
+    std::function<void()> onConfirm;
+    juce::TextButton resetButton { "Reset" }, cancelButton { "Cancel" };
+    float textScale = 1.0f;
+
+private:
+    void cancel() { setVisible (false); }
+    juce::Rectangle<int> panel;
+};
+
 class Gab1Editor : public juce::AudioProcessorEditor, private juce::Timer
 {
 public:
@@ -192,6 +246,16 @@ public:
     juce::Button& getEqOnButton() { return eqOnButton; }
     juce::Button& getClassicTick (int model) { return model == gab1::classic73 ? (juce::Button&) tick73 : (juce::Button&) tickPT; }
     GabKnob& getOutputKnob() { return outputKnob; }
+    juce::Button& getResetButton() { return resetButton; }
+    ConfirmOverlay& getConfirm() { return confirm; }
+    LevelMeter& getMeter() { return meter; }
+    GabKnob& getIntensityKnob() { return intensityKnob; }
+    GabKnob& getImpactKnob() { return impactKnob; }
+    GabKnob& getInputKnob() { return inputKnob; }
+    NodeStrip& getStrip (int node) { return *strips[(size_t) node]; }
+    juce::Button& getModeButton (int mode) { return modeButtons[(size_t) mode]; }
+    // The size a new GAB-2 window opens at: the smallest size, 15% wider (same shape)
+    static juce::Point<int> defaultSize();
     void syncNow() { timerCallback(); }
 
 private:
@@ -200,6 +264,7 @@ private:
     void updateRangeButtons();
     void updateEqOnButton();
     void updateClassicTicks();
+    void startIntensityHint();
 
     Gab1Processor& proc;
     gab1::Gab1LookAndFeel lookAndFeel;
@@ -209,9 +274,17 @@ private:
 
     std::array<juce::TextButton, 4> rangeButtons; // +/-6, 12, 18, 24 dB
     BandButton eqOnButton { gab1::colours::curve };
-    GabKnob outputKnob, impactKnob;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> outputAttachment, impactAttachment;
-    juce::Rectangle<int> headerArea, outputPanel, rangeLabelArea, impactCaption, outputCaption, impactValue, outputValue;
+    GabKnob outputKnob, impactKnob, inputKnob;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> outputAttachment, impactAttachment, inputAttachment;
+    juce::Rectangle<int> headerArea, outputPanel, rangeLabelArea, impactCaption, outputCaption, inputCaption, impactValue, outputValue;
+    LevelMeter meter;
+    juce::TextButton resetButton { "RESET" };
+    ConfirmOverlay confirm;
+
+    // Picking Analog or Tube: Intensity's ring sweeps up to 100 and back, as a hint (sound unchanged)
+    struct Animator : juce::Timer { std::function<void()> tick; void timerCallback() override { if (tick) tick(); } };
+    Animator hintAnimator;
+    double hintStartMs = 0.0;
 
     // Colour section: Mode drop-down, picture of the gear, Intensity knob
     std::array<juce::TextButton, 3> modeButtons;   // Digital | Analog | Tube (plain buttons: no pop-up menu)

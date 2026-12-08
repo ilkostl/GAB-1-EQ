@@ -6,7 +6,7 @@ using namespace gab1;
 
 namespace
 {
-    constexpr int baseWidth = 1060, baseHeight = 780;
+    constexpr int baseWidth = 1100, baseHeight = 780;   // (40 px wider than before: room for the level meter)
 
     // Above the base size knobs grow at half the rate of the window and value text at a quarter.
     // Below it, both shrink at the full rate (down to 70%), so the smallest window still fits.
@@ -183,6 +183,161 @@ void TickBox::paintButton (juce::Graphics& g, bool highlighted, bool)
     g.setColour (on ? colours::text : colours::textDim.brighter (highlighted ? 0.3f : 0.0f));
     g.setFont (labelFont (b.getHeight()));
     g.drawText (getButtonText(), b.withTrimmedLeft (box + juce::jmax (2.0f, box * 0.25f)), juce::Justification::centredLeft, false);
+}
+
+//==============================================================================
+LevelMeter::LevelMeter (Gab1Processor& p) : proc (p)
+{
+    for (auto* b : { &inButton, &outButton })
+    {
+        b->setClickingTogglesState (false);
+        b->setColour (juce::TextButton::buttonOnColourId, colours::text);
+        b->setColour (juce::TextButton::textColourOnId, colours::background);
+        addAndMakeVisible (*b);
+    }
+    inButton.setTooltip ("Meter: the level going into the EQ (after INPUT)");
+    outButton.setTooltip ("Meter: the level leaving GAB-2");
+    inButton.onClick = [this] { setSource (true); };
+    outButton.onClick = [this] { setSource (false); };
+    setSource (proc.apvts.state.getProperty ("meterSource", "out").toString() == "in");
+    startTimerHz (30);
+}
+
+void LevelMeter::setSource (bool input)
+{
+    inButton.setToggleState (input, juce::dontSendNotification);
+    outButton.setToggleState (! input, juce::dontSendNotification);
+    proc.apvts.state.setProperty ("meterSource", input ? "in" : "out", nullptr);
+    for (int ch = 0; ch < 2; ++ch)
+    {
+        proc.takeMeterPeak (input, ch);   // start fresh
+        levelDb[(size_t) ch] = holdDb[(size_t) ch] = minDb;
+    }
+    repaint();
+}
+
+void LevelMeter::timerCallback()
+{
+    // Fast up, falling about 20 dB a second; the peak line holds for a second
+    const bool input = showsInput();
+    const int numCh = juce::jmax (1, proc.getTotalNumOutputChannels());
+    for (int ch = 0; ch < 2; ++ch)
+    {
+        const float peak = proc.takeMeterPeak (input, juce::jmin (ch, numCh - 1));
+        const float db = juce::jlimit (minDb, maxDb + 6.0f, juce::Decibels::gainToDecibels (peak, minDb));
+        auto& l = levelDb[(size_t) ch];
+        l = db > l ? db : juce::jmax (db, l - 20.0f / 30.0f);
+        if (db >= holdDb[(size_t) ch]) { holdDb[(size_t) ch] = db; holdTicks[(size_t) ch] = 30; }
+        else if (--holdTicks[(size_t) ch] <= 0) holdDb[(size_t) ch] = juce::jmax (minDb, holdDb[(size_t) ch] - 1.0f);
+    }
+    repaint (pillars);
+}
+
+void LevelMeter::resized()
+{
+    auto b = getLocalBounds();
+    const int buttonH = juce::roundToInt (16.0f * textScale);
+    outButton.setBounds (b.removeFromBottom (buttonH));
+    b.removeFromBottom (juce::roundToInt (3.0f * textScale));
+    inButton.setBounds (b.removeFromBottom (buttonH));
+    b.removeFromBottom (juce::roundToInt (8.0f * textScale));
+    pillars = b;
+}
+
+void LevelMeter::paint (juce::Graphics& g)
+{
+    // Two slim pillars of small "lights": green, then amber from -12 dB, red from -3 dB
+    const auto area = pillars.toFloat();
+    const float gap = juce::jmax (3.0f, area.getWidth() * 0.14f);
+    const float pillarW = juce::jmin (9.0f * textScale + 1.0f, (area.getWidth() - gap) * 0.5f);
+    const float x0 = area.getCentreX() - gap * 0.5f - pillarW;
+    const int segments = juce::jmax (12, juce::roundToInt (area.getHeight() / (5.0f * juce::jmax (0.7f, textScale))));
+    const float segH = area.getHeight() / (float) segments;
+    auto toY = [&] (float db) { return area.getBottom() - area.getHeight() * (db - minDb) / (maxDb - minDb); };
+
+    for (int ch = 0; ch < 2; ++ch)
+    {
+        const float x = x0 + ch * (pillarW + gap);
+        g.setColour (colours::panel.darker (0.35f));
+        g.fillRoundedRectangle (x - 1.0f, area.getY() - 1.0f, pillarW + 2.0f, area.getHeight() + 2.0f, 2.0f);
+        for (int i = 0; i < segments; ++i)
+        {
+            const float segTopDb = minDb + (maxDb - minDb) * (float) (i + 1) / (float) segments;
+            const float segMidDb = minDb + (maxDb - minDb) * ((float) i + 0.5f) / (float) segments;
+            const auto colour = segMidDb >= -3.0f ? juce::Colour (0xffff5a4e) : segMidDb >= -12.0f ? juce::Colour (0xfff2c14e) : juce::Colour (0xff5ad17a);
+            const bool lit = levelDb[(size_t) ch] >= segTopDb - (maxDb - minDb) / (float) segments * 0.5f;
+            const auto r = juce::Rectangle<float> (x, area.getBottom() - (float) (i + 1) * segH, pillarW, segH).reduced (0.0f, juce::jmin (0.8f, segH * 0.18f));
+            g.setColour (lit ? colour : colour.withAlpha (0.10f));
+            g.fillRect (r);
+        }
+        if (holdDb[(size_t) ch] > minDb + 1.0f)
+        {
+            const float hy = juce::jmax (area.getY(), toY (holdDb[(size_t) ch]));
+            g.setColour (colours::text.withAlpha (0.8f));
+            g.fillRect (x, hy - 0.75f, pillarW, 1.5f);
+        }
+    }
+
+    // 0 dB mark
+    g.setColour (colours::textDim);
+    const float y0 = toY (0.0f);
+    g.drawLine (x0 - 3.0f, y0, x0 - 1.0f, y0, 1.0f);
+    g.drawLine (x0 + 2.0f * pillarW + gap + 1.0f, y0, x0 + 2.0f * pillarW + gap + 3.0f, y0, 1.0f);
+}
+
+//==============================================================================
+ConfirmOverlay::ConfirmOverlay()
+{
+    setWantsKeyboardFocus (true);
+    resetButton.setColour (juce::TextButton::buttonColourId, juce::Colour (0xffc8504a));
+    resetButton.setColour (juce::TextButton::textColourOffId, colours::text);
+    resetButton.onClick = [this] { setVisible (false); if (onConfirm) onConfirm(); };
+    cancelButton.onClick = [this] { cancel(); };
+    addAndMakeVisible (resetButton);
+    addAndMakeVisible (cancelButton);
+}
+
+bool ConfirmOverlay::keyPressed (const juce::KeyPress& k)
+{
+    if (k == juce::KeyPress::escapeKey) { cancel(); return true; }
+    if (k == juce::KeyPress::returnKey) { resetButton.triggerClick(); return true; }
+    return false;
+}
+
+void ConfirmOverlay::resized()
+{
+    const float s = textScale;
+    panel = getLocalBounds().withSizeKeepingCentre (juce::roundToInt (380.0f * s), juce::roundToInt (150.0f * s));
+    auto row = panel.reduced (juce::roundToInt (18.0f * s)).removeFromBottom (juce::roundToInt (28.0f * s));
+    const int w = juce::roundToInt (100.0f * s);
+    resetButton.setBounds (row.removeFromRight (w));
+    row.removeFromRight (juce::roundToInt (10.0f * s));
+    cancelButton.setBounds (row.removeFromRight (w));
+}
+
+void ConfirmOverlay::paint (juce::Graphics& g)
+{
+    const float s = textScale;
+    g.fillAll (juce::Colours::black.withAlpha (0.55f));
+    g.setColour (colours::panelLight);
+    g.fillRoundedRectangle (panel.toFloat(), 8.0f);
+    g.setColour (colours::gridStrong);
+    g.drawRoundedRectangle (panel.toFloat(), 8.0f, 1.0f);
+    auto text = panel.reduced (juce::roundToInt (18.0f * s));
+    g.setColour (colours::text);
+    g.setFont (uiFont (15.0f * s, true));
+    g.drawText ("Reset everything to defaults?", text.removeFromTop (juce::roundToInt (24.0f * s)), juce::Justification::centredLeft);
+    g.setColour (colours::textDim);
+    g.setFont (uiFont (11.5f * s));
+    g.drawFittedText ("All bands, Mode, Intensity, 73 / PT, INPUT, IMPACT and OUTPUT go back to how a new GAB-2 EQ starts. This can't be undone.",
+                      text.removeFromTop (juce::roundToInt (52.0f * s)), juce::Justification::topLeft, 3);
+}
+
+//==============================================================================
+juce::Point<int> Gab1Editor::defaultSize()
+{
+    const int w = juce::roundToInt (baseWidth * minWindowScale * 1.15f);
+    return { w, juce::roundToInt ((float) w * baseHeight / baseWidth) };
 }
 
 //==============================================================================
@@ -395,6 +550,7 @@ void NodeStrip::resized()
 
     auto area = getLocalBounds().reduced (juce::roundToInt (6.0f * textS));
     auto header = area.removeFromTop (juce::jmax (juce::roundToInt (22.0f * textS), juce::roundToInt (getHeight() * 0.075f)));
+    headerBounds = header;
     if (shapeButton != nullptr)
     {
         shapeButton->setBounds (header.removeFromRight (juce::roundToInt (header.getHeight() * 1.2f)));
@@ -694,7 +850,7 @@ void ModeIcon::paint (juce::Graphics& g)
 
 //==============================================================================
 Gab1Editor::Gab1Editor (Gab1Processor& p)
-    : AudioProcessorEditor (&p), proc (p), graph (p)
+    : AudioProcessorEditor (&p), proc (p), graph (p), meter (p)
 {
     setLookAndFeel (&lookAndFeel);
 
@@ -750,6 +906,32 @@ Gab1Editor::Gab1Editor (Gab1Processor& p)
     outputAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (proc.apvts, outputGainId, outputKnob);
     setDoubleClickToDefault (outputKnob, proc.apvts.getParameter (outputGainId));
 
+    // INPUT: level into the EQ (and the colour circuits)
+    styleKnob (inputKnob, colours::curve, true);
+    addAndMakeVisible (inputKnob);
+    inputAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (proc.apvts, inputGainId, inputKnob);
+    setDoubleClickToDefault (inputKnob, proc.apvts.getParameter (inputGainId));
+
+    addAndMakeVisible (meter);
+
+    // RESET (asks first)
+    resetButton.setTooltip ("Reset everything to defaults (asks first)");
+    resetButton.onClick = [this]
+    {
+        confirm.setVisible (true);
+        confirm.toFront (true);
+        confirm.grabKeyboardFocus();
+    };
+    addAndMakeVisible (resetButton);
+    confirm.onConfirm = [this]
+    {
+        proc.resetToDefaults();
+        meter.setSource (false);
+        setDisplayRange (proc.getDisplayRangeDb());
+        timerCallback();
+    };
+    addChildComponent (confirm);
+
     // Colour: Mode drop-down, picture of the selected gear, Intensity knob
     modeAttachment = std::make_unique<juce::ParameterAttachment> (*proc.apvts.getParameter (modeId),
                                                                   [this] (float) { updateColourControls(); });
@@ -762,7 +944,13 @@ Gab1Editor::Gab1Editor (Gab1Processor& p)
             b.setClickingTogglesState (false);
             b.setColour (juce::TextButton::buttonOnColourId, modeAccent[i]);
             b.setTooltip (i == 0 ? "The EQ exactly as it is" : i == 1 ? "Transformer / transistor colour" : "Valve warmth");
-            b.onClick = [this, i] { modeAttachment->setValueAsCompleteGesture ((float) i); };
+            b.onClick = [this, i]
+            {
+                const bool changed = proc.getMode() != i;
+                modeAttachment->setValueAsCompleteGesture ((float) i);
+                if (changed && i != modeDigital)
+                    startIntensityHint();
+            };
             addAndMakeVisible (b);
         }
     }
@@ -778,6 +966,7 @@ Gab1Editor::Gab1Editor (Gab1Processor& p)
     addAndMakeVisible (modeIcon);
 
     styleKnob (intensityKnob, colours::curve, false);
+    intensityKnob.getProperties().set ("vintage", true);   // its own, more vintage-looking knob
     addAndMakeVisible (intensityKnob);
     intensityAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (proc.apvts, intensityId, intensityKnob);
     setDoubleClickToDefault (intensityKnob, proc.apvts.getParameter (intensityId));
@@ -788,10 +977,10 @@ Gab1Editor::Gab1Editor (Gab1Processor& p)
 
     setResizable (true, true);
     setResizeLimits (juce::roundToInt (baseWidth * minWindowScale), juce::roundToInt (baseHeight * minWindowScale),
-                     1908, 1404);   // 70% .. 180% of 1060 x 780
+                     juce::roundToInt (baseWidth * 1.8f), juce::roundToInt (baseHeight * 1.8f));   // 70% .. 180% of 1100 x 780
     if (auto* c = getConstrainer())
         c->setFixedAspectRatio ((double) baseWidth / baseHeight);
-    setSize (baseWidth, baseHeight);
+    setSize (defaultSize().x, defaultSize().y);
 
     startTimerHz (15);
 }
@@ -799,6 +988,7 @@ Gab1Editor::Gab1Editor (Gab1Processor& p)
 Gab1Editor::~Gab1Editor()
 {
     stopTimer();
+    hintAnimator.stopTimer();
     setLookAndFeel (nullptr);
 }
 
@@ -860,6 +1050,25 @@ void Gab1Editor::updateClassicTicks()
     }
 }
 
+// The ring (not the knob, not the sound) sweeps up to 100 and back in about a second
+void Gab1Editor::startIntensityHint()
+{
+    hintStartMs = juce::Time::getMillisecondCounterHiRes();
+    hintAnimator.tick = [this]
+    {
+        const double t = (juce::Time::getMillisecondCounterHiRes() - hintStartMs) / 1000.0;
+        constexpr double up = 0.40, hold = 0.15, down = 0.55;
+        double pos = 0.0;
+        if (t < up)                  { const double u = t / up; pos = 1.0 - (1.0 - u) * (1.0 - u); }          // ease out
+        else if (t < up + hold)      pos = 1.0;
+        else if (t < up + hold + down) { const double u = (t - up - hold) / down; pos = 1.0 - u * u * (3.0 - 2.0 * u); }
+        else                         { hintAnimator.stopTimer(); pos = 0.0; }
+        intensityKnob.getProperties().set ("hintPos", pos);
+        intensityKnob.repaint();
+    };
+    hintAnimator.startTimerHz (60);
+}
+
 void Gab1Editor::updateRangeButtons()
 {
     const int range = proc.getDisplayRangeDb();
@@ -892,7 +1101,7 @@ void Gab1Editor::paint (juce::Graphics& g)
     g.setFont (uiFont (11.0f * fs));
     g.drawText ("ELTEKO SOUND DESIGN", header.removeFromLeft (juce::roundToInt (150.0f * fs)), juce::Justification::centredLeft);
 
-    const auto hintArea = header.withRight (eqOnButton.getX() - juce::roundToInt (10.0f * fs));
+    const auto hintArea = header.withRight (resetButton.getX() - juce::roundToInt (10.0f * fs));
     g.setFont (uiFont (11.0f * fs));
     g.drawText ("Drag: freq & gain    Wheel: Q    Double-click: on/off    Shift: fine",
                 hintArea, juce::Justification::centred);
@@ -908,6 +1117,7 @@ void Gab1Editor::paint (juce::Graphics& g)
     g.drawText ("INTENSITY", intensityCaption, juce::Justification::centred);
     g.setColour (colours::textDim);
     g.drawText ("IMPACT", impactCaption, juce::Justification::centred);
+    g.drawText ("INPUT", inputCaption, juce::Justification::centred);
     g.drawText ("OUTPUT", outputCaption, juce::Justification::centred);
 }
 
@@ -937,6 +1147,10 @@ void Gab1Editor::resized()
     header.removeFromRight (px (18.0f));
     eqOnButton.setBounds (header.removeFromRight (px (92.0f)));
     eqOnButton.textScale = fs;
+    header.removeFromRight (px (8.0f));
+    resetButton.setBounds (header.removeFromRight (px (58.0f)).reduced (0, px (2.0f)));
+    confirm.textScale = fs;
+    confirm.setBounds (getLocalBounds());
 
     auto controls = area.removeFromBottom (juce::roundToInt (area.getHeight() * 0.44f));
     area.removeFromBottom (px (10.0f));
@@ -949,11 +1163,16 @@ void Gab1Editor::resized()
     const int valueH = juce::roundToInt (16.0f * lookAndFeel.valueFontScale);
     const int captionH = px (14.0f);
 
-    // MODE column on the far left, IMPACT / OUTPUT on the far right, the 7 band strips centred between
-    const int sideW = juce::roundToInt (controls.getWidth() * 0.112f);
+    // MODE column on the far left; IMPACT / INPUT / OUTPUT and the level meter on the far right;
+    // the 7 band strips centred between
+    const int sideW = juce::roundToInt (controls.getWidth() * 0.104f);
     const int sideGap = juce::roundToInt (10.0f * windowScale);
+    const int meterW = juce::roundToInt (34.0f * fs);
     colourPanel = controls.removeFromLeft (sideW);
     controls.removeFromLeft (sideGap);
+    controls.removeFromRight (px (14.0f));   // (keeps the meter clear of the resize corner)
+    auto meterArea = controls.removeFromRight (meterW);
+    controls.removeFromRight (juce::roundToInt (4.0f * windowScale));
     outputPanel = controls.removeFromRight (sideW);
     controls.removeFromRight (sideGap);
 
@@ -968,27 +1187,44 @@ void Gab1Editor::resized()
         stripArea.removeFromLeft (gap);
     }
 
-    // Caption, knob and value as one tight block (caption close to the ring, value close below)
-    const int sideKnob = juce::jmin (juce::roundToInt (70.0f * knobScale), sideW - 8);
-    const int blockH = captionH + sideKnob + 4 + valueH;
-    auto placeBlock = [&] (juce::Rectangle<int> half, juce::Rectangle<int>& caption, juce::Slider& knob)
+    // Lines to match in the strips: the BAND header (middle) and the bottom of the Q value
+    auto& ref = *strips[1];
+    const int headerMidY = ref.getY() + ref.getHeaderBounds().getCentreY();
+    const int qValueBottom = ref.getY() + ref.getLastValueBottom();
+
+    auto placeKnob = [&] (int captionTop, int knobD, juce::Rectangle<int>& caption, juce::Slider& knob, juce::Rectangle<int> column)
     {
-        auto block = half.withSizeKeepingCentre (half.getWidth(), blockH);
-        caption = block.removeFromTop (captionH);
-        knob.setTextBoxStyle (juce::Slider::TextBoxBelow, false, half.getWidth(), valueH);
-        knob.setBounds (block);
+        caption = juce::Rectangle<int> (column.getX(), captionTop, column.getWidth(), captionH);
+        knob.setTextBoxStyle (juce::Slider::TextBoxBelow, false, column.getWidth(), valueH);
+        knob.setBounds (column.getX(), captionTop + captionH, column.getWidth(), knobD + 4 + valueH);
     };
 
-    // IMPACT in the upper half, OUTPUT in the lower half
-    auto upper = outputPanel.withHeight (outputPanel.getHeight() / 2);
-    auto lower = outputPanel.withTrimmedTop (outputPanel.getHeight() / 2);
-    placeBlock (upper, impactCaption, impactKnob);
-    placeBlock (lower, outputCaption, outputKnob);
+    // IMPACT: its caption on the BAND headers' line. OUTPUT: its value on the Q values' line.
+    // INPUT in the middle. The three knobs are a little smaller than before, to fit.
+    const int impactTop = headerMidY - captionH / 2;
+    const int span = qValueBottom - impactTop;
+    const int sideKnob = juce::jmax (20, juce::jmin (juce::roundToInt (56.0f * knobScale), sideW - 8,
+                                                     (span - 3 * (captionH + 4 + valueH) - 2 * px (6.0f)) / 3));
+    const int blockH = captionH + sideKnob + 4 + valueH;
+    placeKnob (impactTop, sideKnob, impactCaption, impactKnob, outputPanel);
+    placeKnob (qValueBottom - blockH, sideKnob, outputCaption, outputKnob, outputPanel);
+    placeKnob (impactTop + (span - blockH) / 2, sideKnob, inputCaption, inputKnob, outputPanel);
+
+    // The meter: from the IMPACT caption down to the OUTPUT value, IN / OUT at the bottom
+    meter.setTextScale (fs);
+    meter.setBounds (meterArea.getX(), impactTop + captionH / 2, meterArea.getWidth(), qValueBottom - impactTop - captionH / 2);
+
+    // INTENSITY keeps its bigger knob; its value lines up with OUTPUT's (and the Q values)
+    const int bigKnob = juce::jmin (juce::roundToInt (70.0f * knobScale), sideW - 8);
+    const int bigBlockH = captionH + bigKnob + 4 + valueH;
+    auto placeBlock = [&] (juce::Rectangle<int> half, juce::Rectangle<int>& caption, juce::Slider& knob)
+    {
+        placeKnob (qValueBottom - bigBlockH, bigKnob, caption, knob, half);
+    };
 
     // MODE: caption, three slim buttons, the picture; INTENSITY lines up exactly with OUTPUT
     {
-        const auto lowerLeft = colourPanel.withTrimmedTop (colourPanel.getHeight() / 2);
-        placeBlock (lowerLeft, intensityCaption, intensityKnob);
+        placeBlock (colourPanel, intensityCaption, intensityKnob);
 
         auto col = colourPanel;
         col.removeFromTop (juce::roundToInt (4.0f * windowScale));
