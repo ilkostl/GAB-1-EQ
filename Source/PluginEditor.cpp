@@ -8,9 +8,25 @@ namespace
 {
     constexpr int baseWidth = 1060, baseHeight = 780;
 
-    // Knobs grow or shrink at half the rate of the window; value text at a quarter
-    float knobScaleFor (float windowScale)  { return 1.0f + 0.5f * (windowScale - 1.0f); }
-    float textScaleFor (float windowScale)  { return 1.0f + 0.25f * (windowScale - 1.0f); }
+    // Above the base size knobs grow at half the rate of the window and value text at a quarter.
+    // Below it, both shrink at the full rate (down to 70%), so the smallest window still fits.
+    constexpr float minWindowScale = 0.7f;
+    float knobScaleFor (float windowScale)  { return windowScale < 1.0f ? windowScale : 1.0f + 0.5f * (windowScale - 1.0f); }
+    float textScaleFor (float windowScale)  { return windowScale < 1.0f ? windowScale : 1.0f + 0.25f * (windowScale - 1.0f); }
+    float fixedScaleFor (float windowScale) { return juce::jmin (1.0f, windowScale); }
+
+    // "35", "110", ".36", "1.6", "12" ...: numbers as on the classic EQ's front panel
+    juce::String stepLabel (double hz, bool inKHz)
+    {
+        if (! inKHz)
+            return juce::String (juce::roundToInt (hz));
+        auto t = juce::String (hz / 1000.0, 2);
+        while (t.containsChar ('.') && (t.endsWithChar ('0') || t.endsWithChar ('.')))
+            t = t.dropLastCharacters (1);
+        if (t.startsWith ("0."))
+            t = t.substring (1);
+        return t;
+    }
 
     const juce::Colour offPanel { 0xff2c3038 };
 
@@ -68,8 +84,8 @@ void BandButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
 
     // Name, centred
     // (narrow panels, next to a shape button: the name squeezes slightly instead of being cut off)
-    g.setFont (uiFont (12.0f, true));
-    const bool narrow = bounds.getWidth() < 90.0f;
+    g.setFont (uiFont (12.0f * textScale, true));
+    const bool narrow = bounds.getWidth() < 90.0f * textScale;
     const float rightPad = narrow ? 2.0f : h * 0.85f;
     g.drawFittedText (getButtonText(), bounds.withTrimmedLeft (h * (narrow ? 0.78f : 0.85f)).withTrimmedRight (rightPad).toNearestInt(),
                       juce::Justification::centred, 1, 0.75f);
@@ -141,6 +157,35 @@ void ShapeButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
 }
 
 //==============================================================================
+void TickBox::paintButton (juce::Graphics& g, bool highlighted, bool)
+{
+    const auto b = getLocalBounds().toFloat();
+    const bool on = getToggleState();
+    const float box = juce::jmin (b.getHeight() * 0.55f, b.getWidth() * 0.45f);
+    const auto square = juce::Rectangle<float> (box, box).withCentre ({ b.getX() + box * 0.5f + 0.5f, b.getCentreY() });
+
+    g.setColour (on ? accent : colours::panelLight.brighter (highlighted ? 0.25f : 0.0f));
+    g.fillRoundedRectangle (square, 2.5f);
+    g.setColour (on ? accent.darker (0.4f) : colours::gridStrong.brighter (highlighted ? 0.4f : 0.15f));
+    g.drawRoundedRectangle (square, 2.5f, 1.0f);
+
+    if (on)
+    {
+        juce::Path tick;
+        const auto r = square.reduced (box * 0.22f);
+        tick.startNewSubPath (r.getX(), r.getCentreY());
+        tick.lineTo (r.getX() + r.getWidth() * 0.38f, r.getBottom());
+        tick.lineTo (r.getRight(), r.getY());
+        g.setColour (juce::Colours::black.withAlpha (0.85f));
+        g.strokePath (tick, juce::PathStrokeType (juce::jmax (1.3f, box * 0.14f), juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    }
+
+    g.setColour (on ? colours::text : colours::textDim.brighter (highlighted ? 0.3f : 0.0f));
+    g.setFont (labelFont (b.getHeight()));
+    g.drawText (getButtonText(), b.withTrimmedLeft (box + juce::jmax (2.0f, box * 0.25f)), juce::Justification::centredLeft, false);
+}
+
+//==============================================================================
 NodeStrip::NodeStrip (Gab1Processor& p, int n) : proc (p), node (n), power (nodeColour (n))
 {
     power.setButtonText (isCutNode (node) ? nodeName (node).toUpperCase() : "BAND " + juce::String (node));
@@ -173,6 +218,20 @@ NodeStrip::NodeStrip (Gab1Processor& p, int n) : proc (p), node (n), power (node
         setupKnob (gain, "gain", true, gainAttachment);
     }
 
+    // 73 / PT: knob values stay on the classic EQ's positions and ranges
+    for (auto* k : { &freq, &gain, &q, &slope })
+    {
+        const juce::String name = k == &freq ? "freq" : k == &gain ? "gain" : k == &q ? "q" : "slope";
+        k->snapper = [this, name] (double v) { return (double) proc.snapParamValue (node, name, (float) v); };
+    }
+
+    // 73 / PT: the frequency as a stepped knob, like SLOPE (hidden until a tick needs it)
+    styleKnob (freqSteps, nodeColour (node), false);
+    freqSteps.setTextBoxStyle (juce::Slider::NoTextBox, true, 0, 0);
+    freqSteps.setRotaryParameters (juce::MathConstants<float>::pi * 1.25f, juce::MathConstants<float>::pi * 2.75f, true);
+    freqSteps.onValueChange = [this] { setFreqFromStep(); };
+    addChildComponent (freqSteps);
+
     // Clicking anywhere in the strip (including on its knobs) selects the band
     addMouseListener (this, true);
     refresh();
@@ -183,7 +242,7 @@ NodeStrip::~NodeStrip()
     removeMouseListener (this);
 }
 
-void NodeStrip::setupKnob (juce::Slider& s, const juce::String& name, bool bipolar,
+void NodeStrip::setupKnob (GabKnob& s, const juce::String& name, bool bipolar,
                            std::unique_ptr<APVTS::SliderAttachment>& attachment)
 {
     styleKnob (s, nodeColour (node), bipolar);
@@ -213,22 +272,102 @@ void NodeStrip::refresh()
     const bool on = s.enabled;
     const bool qUsed = ! (isCutNode (node) && s.slopeIndex == 0); // a 6 dB/oct slope has no Q
 
+    // The stepped frequency knob follows the parameter (automation, the graph, session recall)
+    if (freqSteps.isVisible() && ! rule.freqs.empty())
+    {
+        const int idx = gab1::classic::nearestIndex (rule.freqs, s.freq);
+        if (juce::roundToInt (freqSteps.getValue()) != idx && ! freqSteps.isMouseButtonDown())
+            freqSteps.setValue (idx, juce::dontSendNotification);
+    }
+
     if (on == enabled && qUsed == qActive)
         return;
 
     enabled = on;
     qActive = qUsed;
-    const float alpha = on ? 1.0f : 0.4f;
-    for (auto* c : { (juce::Component*) &freq, (juce::Component*) &gain, (juce::Component*) &slope })
-        c->setAlpha (alpha);
-    q.setAlpha (qUsed ? alpha : 0.25f);
+    applyStates();
+}
+
+// Dims switched-off knobs, and with a 73 / PT tick locks what the classic EQ doesn't let you change
+void NodeStrip::applyStates()
+{
+    const bool usedHere = classicModel == classicNone || rule.used;
+    const bool hasModel = classicModel != classicNone && rule.used;
+    const bool freqLocked = hasModel && (rule.followsBand1 || rule.freqs.size() == 1);
+    const bool qLocked = hasModel && rule.fixedQ != 0.0;
+    const bool slopeLocked = hasModel && rule.slopeIndex >= 0;
+
+    const float alpha = enabled ? 1.0f : 0.4f;
+    auto set = [&] (juce::Component& c, bool locked, float a)
+    {
+        c.setEnabled (! locked);
+        c.setAlpha (locked ? juce::jmin (a, 0.45f) : a);
+    };
+    set (freq, freqLocked, alpha);
+    set (freqSteps, false, alpha);
+    set (gain, false, alpha);
+    set (slope, slopeLocked, alpha);
+    set (q, qLocked, qActive ? alpha : 0.25f);
+    if (shapeButton != nullptr)
+        set (*shapeButton, hasModel, 1.0f);
+
+    // A band the classic EQ doesn't have: the whole strip is greyed out and can't be changed
+    setEnabled (usedHere);
+    setAlpha (usedHere ? 1.0f : 0.35f);
     repaint();
 }
 
-void NodeStrip::setKnobSizes (int knobDiameter, int valueTextHeight)
+void NodeStrip::setClassicModel (int model)
+{
+    if (model == classicModel)
+        return;
+
+    classicModel = model;
+    rule = gab1::classic::rule (model, node);
+    const bool stepped = model != classicNone && rule.used && rule.freqs.size() > 1;
+
+    if (stepped)
+    {
+        // Numbers in Hz or kHz, like the front panel; the caption says which
+        const bool inKHz = rule.freqs.front() >= 300.0 && rule.freqs.back() >= 1000.0;
+        juce::StringArray labels;
+        for (double f : rule.freqs)
+            labels.add (stepLabel (f, inKHz));
+        freqSteps.getProperties().set ("stepLabels", labels.joinIntoString (","));
+        freqStepsCaption = inKHz ? "FREQ  kHz" : "FREQ  Hz";
+        const auto callback = std::move (freqSteps.onValueChange);
+        freqSteps.onValueChange = nullptr;   // (setting it up must not change the parameter)
+        freqSteps.setRange (0.0, (double) rule.freqs.size() - 1.0, 1.0);
+        freqSteps.setValue (gab1::classic::nearestIndex (rule.freqs, proc.getNodeSettings (node).freq), juce::dontSendNotification);
+        freqSteps.onValueChange = callback;
+    }
+
+    freq.setVisible (! stepped);
+    freqSteps.setVisible (stepped);
+    enabled = proc.getNodeSettings (node).enabled;
+    applyStates();
+    resized();
+}
+
+void NodeStrip::setFreqFromStep()
+{
+    if (rule.freqs.empty())
+        return;
+    const int idx = juce::jlimit (0, (int) rule.freqs.size() - 1, juce::roundToInt (freqSteps.getValue()));
+    if (auto* p = proc.apvts.getParameter (paramId (node, "freq")))
+    {
+        p->beginChangeGesture();
+        p->setValueNotifyingHost (p->convertTo0to1 ((float) rule.freqs[(size_t) idx]));
+        p->endChangeGesture();
+    }
+}
+
+void NodeStrip::setKnobSizes (int knobDiameter, int valueTextHeight, float textScale)
 {
     knobD = knobDiameter;
     valueH = valueTextHeight;
+    textS = textScale;
+    power.textScale = textScale;
     resized();
 }
 
@@ -244,7 +383,7 @@ void NodeStrip::paint (juce::Graphics& g)
         g.drawRoundedRectangle (bounds, 7.0f, 1.5f);
     }
 
-    g.setFont (uiFont (10.5f, true));
+    g.setFont (uiFont (10.5f * textS, true));
     g.setColour (enabled ? colours::textDim : colours::textDim.withAlpha (0.5f));
     for (const auto& [area, text] : captions)
         g.drawText (text, area, juce::Justification::centred);
@@ -254,8 +393,8 @@ void NodeStrip::resized()
 {
     captions.clear();
 
-    auto area = getLocalBounds().reduced (6);
-    auto header = area.removeFromTop (juce::jmax (22, juce::roundToInt (getHeight() * 0.075f)));
+    auto area = getLocalBounds().reduced (juce::roundToInt (6.0f * textS));
+    auto header = area.removeFromTop (juce::jmax (juce::roundToInt (22.0f * textS), juce::roundToInt (getHeight() * 0.075f)));
     if (shapeButton != nullptr)
     {
         shapeButton->setBounds (header.removeFromRight (juce::roundToInt (header.getHeight() * 1.2f)));
@@ -265,19 +404,23 @@ void NodeStrip::resized()
     area.removeFromTop (4);
 
     const int rowHeight = area.getHeight() / 3;
-    const int captionHeight = 14;
+    const int captionHeight = juce::roundToInt (14.0f * textS);
 
     // Each row: caption, knob, value - as one block, centred in its third of the strip.
     // The knob keeps its own size (set by the editor) instead of filling the row.
     auto layoutRow = [&] (juce::Slider& c, const juce::String& caption, bool stepped)
     {
         auto row = area.removeFromTop (rowHeight);
-        const int d = juce::jmin (knobD, row.getHeight() - captionHeight - valueH - 6, row.getWidth() - (stepped ? 40 : 8));
-        const int knobH = d + 4 + valueH;   // same block for the stepped knob, so all rings line up
+        // (73 / PT frequency knobs have numbers right at the top too: they sit a little lower and
+        // smaller, so those numbers stay clear of the caption)
+        const int labelRoom = (&c == &freqSteps) ? juce::roundToInt (13.0f * textS) : 0;
+        const int d = juce::jmin (knobD, row.getHeight() - captionHeight - valueH - 6, row.getWidth() - juce::roundToInt ((stepped ? 40.0f : 8.0f) * textS)) - labelRoom;
+        const int knobH = d + labelRoom + 4 + valueH;   // same block for the stepped knob, so all rings line up
         auto block = row.withSizeKeepingCentre (row.getWidth(), captionHeight + knobH);
         captions.push_back ({ block.removeFromTop (captionHeight), caption });
         if (stepped)
-            c.setBounds (block.withSizeKeepingCentre (row.getWidth(), d + 18).withY (block.getY() - 6));
+            c.setBounds (block.withSizeKeepingCentre (row.getWidth(), d + juce::roundToInt (18.0f * textS))
+                              .withY (block.getY() - juce::roundToInt (6.0f * textS) + labelRoom));
         else
         {
             c.setTextBoxStyle (juce::Slider::TextBoxBelow, false, row.getWidth(), valueH);
@@ -286,15 +429,23 @@ void NodeStrip::resized()
     };
 
     // Bands 1-5: GAIN, FREQ, Q. Low / High Cut: FREQ, SLOPE, Q.
+    // (73 / PT: the stepped frequency knob takes the FREQ knob's place)
+    const bool steppedFreq = freqSteps.isVisible();
+    auto layoutFreq = [&]
+    {
+        if (steppedFreq) layoutRow (freqSteps, freqStepsCaption, true);
+        else             layoutRow (freq, "FREQ", false);
+    };
+
     if (isCutNode (node))
     {
-        layoutRow (freq, "FREQ", false);
+        layoutFreq();
         layoutRow (slope, "SLOPE  dB/oct", true);
     }
     else
     {
         layoutRow (gain, "GAIN", false);
-        layoutRow (freq, "FREQ", false);
+        layoutFreq();
     }
 
     layoutRow (q, "Q", false);
@@ -616,6 +767,14 @@ Gab1Editor::Gab1Editor (Gab1Processor& p)
         }
     }
 
+    // 73 / PT ticks beside Analog / Tube: the EQ behaves like a Neve 1073 / Pultec EQP-1A
+    tick73.setTooltip ("73: the EQ works like a Neve 1073's EQ section (untick to get your own settings back)");
+    tickPT.setTooltip ("PT: the EQ works like a Pultec EQP-1A (untick to get your own settings back)");
+    tick73.onClick = [this] { proc.setClassicModel (proc.getClassicModel() == classic73 ? classicNone : classic73); updateClassicTicks(); };
+    tickPT.onClick = [this] { proc.setClassicModel (proc.getClassicModel() == classicPultec ? classicNone : classicPultec); updateClassicTicks(); };
+    addAndMakeVisible (tick73);
+    addAndMakeVisible (tickPT);
+
     addAndMakeVisible (modeIcon);
 
     styleKnob (intensityKnob, colours::curve, false);
@@ -623,11 +782,13 @@ Gab1Editor::Gab1Editor (Gab1Processor& p)
     intensityAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (proc.apvts, intensityId, intensityKnob);
     setDoubleClickToDefault (intensityKnob, proc.apvts.getParameter (intensityId));
     updateColourControls();
+    updateClassicTicks();
 
     selectNode (3);
 
     setResizable (true, true);
-    setResizeLimits (954, 702, 1908, 1404);   // 90% .. 180% of 1060 x 780
+    setResizeLimits (juce::roundToInt (baseWidth * minWindowScale), juce::roundToInt (baseHeight * minWindowScale),
+                     1908, 1404);   // 70% .. 180% of 1060 x 780
     if (auto* c = getConstrainer())
         c->setFixedAspectRatio ((double) baseWidth / baseHeight);
     setSize (baseWidth, baseHeight);
@@ -683,6 +844,22 @@ void Gab1Editor::updateColourControls()
     }
 }
 
+// Ticks and band strips follow the 73 / PT setting (also when the DAW restores a session)
+void Gab1Editor::updateClassicTicks()
+{
+    const int model = proc.getClassicModel();
+    tick73.setToggleState (model == classic73, juce::dontSendNotification);
+    tickPT.setToggleState (model == classicPultec, juce::dontSendNotification);
+    if (model != shownClassic)
+    {
+        shownClassic = model;
+        for (auto& st : strips)
+            st->setClassicModel (model);
+        graph.refresh();
+        graph.repaint();
+    }
+}
+
 void Gab1Editor::updateRangeButtons()
 {
     const int range = proc.getDisplayRangeDb();
@@ -698,6 +875,7 @@ void Gab1Editor::timerCallback()
     updateRangeButtons(); // follows session recall too
     updateEqOnButton();   // follows the DAW's bypass too
     updateColourControls();
+    updateClassicTicks();
 }
 
 void Gab1Editor::paint (juce::Graphics& g)
@@ -705,25 +883,26 @@ void Gab1Editor::paint (juce::Graphics& g)
     g.fillAll (colours::background);
 
     // Header
-    auto header = headerArea.reduced (14, 0);
+    const float fs = uiScale;
+    auto header = headerArea.reduced (juce::roundToInt (14.0f * fs), 0);
     g.setColour (colours::text);
-    g.setFont (uiFont (22.0f, true));
-    g.drawText ("GAB-2 EQ", header.removeFromLeft (118), juce::Justification::centredLeft);
+    g.setFont (uiFont (22.0f * fs, true));
+    g.drawText ("GAB-2 EQ", header.removeFromLeft (juce::roundToInt (118.0f * fs)), juce::Justification::centredLeft);
     g.setColour (colours::textDim);
-    g.setFont (uiFont (11.0f));
-    g.drawText ("ELTEKO SOUND DESIGN", header.removeFromLeft (150), juce::Justification::centredLeft);
+    g.setFont (uiFont (11.0f * fs));
+    g.drawText ("ELTEKO SOUND DESIGN", header.removeFromLeft (juce::roundToInt (150.0f * fs)), juce::Justification::centredLeft);
 
-    const auto hintArea = header.withRight (eqOnButton.getX() - 10);
-    g.setFont (uiFont (11.0f));
+    const auto hintArea = header.withRight (eqOnButton.getX() - juce::roundToInt (10.0f * fs));
+    g.setFont (uiFont (11.0f * fs));
     g.drawText ("Drag: freq & gain    Wheel: Q    Double-click: on/off    Shift: fine",
                 hintArea, juce::Justification::centred);
 
-    g.setFont (uiFont (10.5f, true));
+    g.setFont (uiFont (10.5f * fs, true));
     g.drawText ("DISPLAY", rangeLabelArea, juce::Justification::centredRight);
 
     // MODE column (left) and IMPACT / OUTPUT (right): no boxes, straight on the background
     g.setColour (colours::textDim);
-    g.setFont (uiFont (10.5f, true));
+    g.setFont (uiFont (10.5f * fs, true));
     g.drawText ("MODE", modeCaption, juce::Justification::centred);
     g.setColour (proc.getMode() == modeDigital ? colours::textDim.withAlpha (0.45f) : colours::textDim);
     g.drawText ("INTENSITY", intensityCaption, juce::Justification::centred);
@@ -734,33 +913,41 @@ void Gab1Editor::paint (juce::Graphics& g)
 
 void Gab1Editor::resized()
 {
-    auto area = getLocalBounds().reduced (12);
+    // Fixed-size parts (header, captions, buttons) keep their size above the base window size and
+    // shrink with the window below it
+    const float windowScale = (float) getWidth() / (float) baseWidth;
+    const float fs = uiScale = fixedScaleFor (windowScale);
+    lookAndFeel.smallScale = fs;
+    auto px = [fs] (float v) { return juce::roundToInt (v * fs); };
 
-    headerArea = area.removeFromTop (34);
-    area.removeFromTop (6);
+    auto area = getLocalBounds().reduced (px (12.0f));
+
+    headerArea = area.removeFromTop (px (34.0f));
+    area.removeFromTop (px (6.0f));
 
     // Range buttons at the right of the header
-    auto header = headerArea.reduced (2, 5);
+    auto header = headerArea.reduced (px (2.0f), px (5.0f));
     // (54 px each: about 13% narrower than the old 62 px, so four fit)
     for (int i = (int) rangeButtons.size() - 1; i >= 0; --i)
     {
-        rangeButtons[(size_t) i].setBounds (header.removeFromRight (54));
-        header.removeFromRight (i > 0 ? 4 : 8);
+        rangeButtons[(size_t) i].setBounds (header.removeFromRight (px (54.0f)));
+        header.removeFromRight (px (i > 0 ? 4.0f : 8.0f));
     }
-    rangeLabelArea = header.removeFromRight (56);
-    header.removeFromRight (18);
-    eqOnButton.setBounds (header.removeFromRight (92));
+    rangeLabelArea = header.removeFromRight (px (56.0f));
+    header.removeFromRight (px (18.0f));
+    eqOnButton.setBounds (header.removeFromRight (px (92.0f)));
+    eqOnButton.textScale = fs;
 
     auto controls = area.removeFromBottom (juce::roundToInt (area.getHeight() * 0.44f));
-    area.removeFromBottom (10);
+    area.removeFromBottom (px (10.0f));
     graph.setBounds (area);
 
-    // Sizes that follow the window: knobs at half the window's rate, value text at a quarter
-    const float windowScale = (float) getWidth() / (float) baseWidth;
+    // Sizes that follow the window: above the base size knobs at half the window's rate and value
+    // text at a quarter; below it both at the full rate
     const float knobScale = knobScaleFor (windowScale);
     lookAndFeel.valueFontScale = textScaleFor (windowScale);
     const int valueH = juce::roundToInt (16.0f * lookAndFeel.valueFontScale);
-    const int captionH = 14;
+    const int captionH = px (14.0f);
 
     // MODE column on the far left, IMPACT / OUTPUT on the far right, the 7 band strips centred between
     const int sideW = juce::roundToInt (controls.getWidth() * 0.112f);
@@ -777,7 +964,7 @@ void Gab1Editor::resized()
     for (auto& s : strips)
     {
         s->setBounds (stripArea.removeFromLeft (stripW));
-        s->setKnobSizes (stripKnob, valueH);
+        s->setKnobSizes (stripKnob, valueH, fs);
         stripArea.removeFromLeft (gap);
     }
 
@@ -809,9 +996,24 @@ void Gab1Editor::resized()
         col.removeFromTop (3);
         const int buttonW = juce::jmin (col.getWidth() - 12, juce::roundToInt (76.0f * knobScale));
         const int buttonH = juce::roundToInt (19.0f * knobScale);
-        for (auto& b : modeButtons)
+        // The three buttons stay together and the same width; the small 73 / PT ticks sit in the
+        // space to their right (the buttons move left just enough to make room)
+        // (box + small gap + the label's own width: as compact as it can be)
+        const float box = buttonH * 0.55f;
+        const int tickW = juce::roundToInt (box + juce::jmax (2.0f, box * 0.25f) + 1.0f
+                                            + juce::GlyphArrangement::getStringWidth (TickBox::labelFont ((float) buttonH), "PT"));
+        const int tickGap = juce::jmax (2, juce::roundToInt (3.0f * knobScale));
+        // The ticks may use the gap between the MODE column and the band strips, not the strips
+        const int freeRight = (col.getWidth() - buttonW) / 2 + sideGap - juce::jmax (2, sideGap / 3);
+        const int shiftLeft = juce::jmax (0, tickW + tickGap - freeRight);
+        for (size_t i = 0; i < modeButtons.size(); ++i)
         {
-            b.setBounds (col.removeFromTop (buttonH).withSizeKeepingCentre (buttonW, buttonH));
+            auto row = col.removeFromTop (buttonH);
+            const auto bounds = row.withSizeKeepingCentre (buttonW, buttonH).translated (-shiftLeft, 0);
+            modeButtons[i].setBounds (bounds);
+            if (i > 0)
+                (i == 1 ? (juce::Component&) tick73 : (juce::Component&) tickPT)
+                    .setBounds (bounds.getRight() + tickGap, row.getY(), tickW, buttonH);
             col.removeFromTop (3);
         }
 

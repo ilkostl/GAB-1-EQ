@@ -10,10 +10,11 @@ A clean, simple parametric EQ: low cut, five bell bands, high cut and an output 
 - **Shelves:** band 1 can switch to a low shelf and band 5 to a high shelf, using the small shape button beside the band name. A shelf lifts or lowers everything beyond its frequency, like a bass or treble control. The frequency is the shelf's midpoint. Q 0.71 gives a smooth shelf, and higher Q adds a small bump at the corner, like classic console EQs.
 - **Output:** ±15 dB
 - **IMPACT:** scales all five bands together, in proportion. At 0% (12 o'clock) you get your settings as made. +100% doubles every boost and cut, -100% is flat, and -200% is the exact mirror image (boosts become cuts and cuts become boosts). Your band settings never change, so returning to 0% always restores them. A band's final gain (GAIN × IMPACT) never goes beyond ±24 dB.
-- **EQ on/off:** a header button for quick before/after comparison. It's the same switch as your DAW's bypass.
+- **EQ on/off:** a header button for quick before/after comparison. It's the same switch as your DAW's bypass, both ways (VST3; in Studio One / Studio Pro the AU version can't move the DAW's button, so use the VST3 there).
 - **On/off per band:** click a band's name panel. It shows the band's colour when on and turns grey when off.
 - **Display range:** ±6, ±12 (default), ±18 or ±24 dB. This only changes the graph, never the GAIN range: a curve beyond the range is simply cut off at the graph edge. The more you zoom in, the finer node dragging becomes (±6 dB is 4× finer than ±24 dB). It's saved with your session.
 - **Spectrum analyzer** behind the curve, showing the audio after the EQ
+- **Window:** resizable from 70% to 180% of 1060 × 780. Below 100% everything shrinks with the window; above it the knobs grow at half the rate.
 - **Formats:** VST3 and AU on Mac (Apple Silicon and Intel), VST3 on Windows, plus a standalone app
 - Mono and stereo, any sample rate. Latency: 24 samples (0.5 ms at 48 kHz) in every mode, reported to your DAW so it lines everything up automatically
 
@@ -28,12 +29,22 @@ Placed after the EQ and before the output level.
   - a gentle softening of the very top, and DC blocking.
 - **Tube:** 12AX7-style valve stage, mostly soft 2nd harmonic (same voicing and drive as before).
 - **Intensity** works like input drive: 0 adds nothing, low is subtle, high is thick and warm. At 100 the circuit runs three times in a row, so one instance sounds like three instances of GAB-2 1.1 at 100 stacked on a track (verified in the tests on a voice-like signal). 50 is about one and a half.
+- **Hidden tone curve:** each mode also has a gentle, fixed tone curve that is never shown in the graph and never touches your five bands. Tube: bells at 134 Hz (+2.6 dB, Q 1.10) and 466 Hz (+2.6 dB, Q 0.92) and a high shelf at 2.04 kHz (+2.6 dB, Q 1.32). Analog: a low shelf at 80 Hz (+2 dB, Q 0.70), bells at 220 Hz (+1.5 dB, Q 0.80) and 3.2 kHz (+1.5 dB, Q 1.00) and a high shelf at 12 kHz (+2 dB, Q 0.70). Those are the values at Intensity 50; at 100 every gain is doubled, at 0 the curve is gone, and it glides smoothly in between. A level trim goes with it, calibrated so the loudness of voice and mixes stays within 0.5 dB (K-weighted, as in LUFS) at every Intensity: about -2.1 dB at 50 on Tube and -1.0 dB on Analog.
 - **Drive protector:** on very hot material (above about -7 dBFS) the drive is eased back slowly, so mastered songs and big low boosts saturate instead of crackling. Normal voice and mix levels are not affected.
 - The music itself is only delayed, never filtered. The colour (harmonics and compression) is computed 4× oversampled, so it makes no audible aliasing, and arrives exactly in step with the music. Left and right are processed identically.
 - The output is level matched, so a mode never sounds "better" just by being louder.
 - Built to hold together on mastered material near 0 dBFS with +12 dB of low boost: no crackle, no "snoring".
 - A small picture of the selected gear sits above the Intensity knob.
 - This is a model of the typical behaviour of such circuits, not a measured copy of one particular unit.
+
+## 73 and PT ticks
+
+Two small tick boxes in the MODE column: **73** beside Analog and **PT** beside Tube. Ticking one makes the EQ work like the EQ section of a classic unit (and selects the matching mode). Your own band settings are kept: untick and they all come back exactly. The tick is saved with the session.
+
+- **73 (Neve 1073):** Low Cut = high-pass at 50 / 80 / 160 / 300 Hz, 18 dB/oct. Band 1 = low shelf at 35 / 60 / 110 / 220 Hz, ±16 dB. Band 3 = mid bell at 0.36 / 0.7 / 1.6 / 3.2 / 4.8 / 7.2 kHz, ±18 dB, fixed broad Q (a little narrower at the higher positions). Band 5 = high shelf fixed at 12 kHz, ±16 dB. Band 2, Band 4 and High Cut are off.
+- **PT (Pultec EQP-1A):** Band 1 = low boost shelf at 20 / 30 / 60 / 100 Hz, 0 to +13.5 dB. Band 2 = the low "attenuate": a dip of 0 to -17.5 dB that sits about 3× above Band 1's frequency (boost and attenuate together give the famous "Pultec trick"). Band 4 = high boost bell at 3 / 4 / 5 / 8 / 10 / 12 / 16 kHz, 0 to +18 dB, its Q works as the Bandwidth (0.5 broad to 2.5 sharp). Band 5 = high attenuate shelf at 5 / 10 / 20 kHz, 0 to -16 dB. Low Cut, Band 3 and High Cut are off.
+- Frequency knobs become stepped knobs with the unit's positions around them (like SLOPE), and nodes dragged in the graph snap to the same positions. Controls the classic unit doesn't have are locked, and bands it doesn't have are greyed out and hidden from the graph.
+- These follow the published specifications of the two units; they are models of the controls, not measured copies of one particular unit.
 
 ## Using it
 
@@ -43,6 +54,7 @@ Placed after the EQ and before the output level.
 | Mouse wheel over a node | Q (band width) |
 | Double-click a node | Switch the band on/off |
 | Hold Shift while dragging | Fine adjustment |
+| Hold Shift while turning a knob (drag or mouse wheel) | About 10× finer |
 | Double-click a knob | Back to its default |
 | Click a band's name panel | Switch the band on/off (coloured = on, grey = off) |
 | Shape button (bands 1 & 5) | Switch between bell and shelf (smooth crossfade) |
@@ -89,7 +101,8 @@ The folder `.github/workflows` tells GitHub's free Mac and Windows machines to b
 
 ```
 Source/EqMath.h          the filters and smoothing (plain C++)
-Source/ColourStage.h     the Analog / Tube colour stage (plain C++)
+Source/ColourStage.h     the Analog / Tube colour stage and hidden tone curves (plain C++)
+Source/ClassicEq.h       the 73 / PT tick rules (plain C++)
 Source/PluginProcessor.* audio processing and parameters
 Source/EqGraph.*         the curve display, analyzer and mouse handling
 Source/PluginEditor.*    window layout, band strips and knobs

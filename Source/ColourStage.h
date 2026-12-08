@@ -570,4 +570,146 @@ private:
     SvfCoeffs topShelfCoeffs;
 };
 
+//==============================================================================
+// Hidden tone curves for Analog and Tube. Never shown in the graph and never touching the five
+// bands: a fixed set of gentle filters after the colour stage, scaled by Intensity (50 = exactly
+// the curve below, 100 = every gain doubled, 0 = gone), with a level trim that keeps the loudness
+// where it was.
+//
+// The trim is calibrated, not guessed: for each Intensity it comes from the curve's loudness gain,
+// measured with K-weighting (the ITU-R BS.1770 / LUFS loudness filter) on typical long-term
+// spectra of a voice, a bright mix and a dark mix. Tests render real voice-like and mix-like signals through
+// it and check that the loudness stays within 0.5 dB.
+
+namespace tone
+{
+    enum Shape { bell = 0, lowShelf = 1, highShelf = 2 };
+    struct Band { int shape; double freq, gainDbAt50, q; };
+
+    constexpr int maxBands = 4;
+    constexpr Band tubeBands[maxBands]   = { { bell, 134.0, 2.6, 1.10 }, { bell, 466.0, 2.6, 0.92 }, { highShelf, 2040.0, 2.6, 1.32 }, { bell, 1000.0, 0.0, 1.0 } };
+    constexpr int numTubeBands = 3;
+    constexpr Band analogBands[maxBands] = { { lowShelf, 80.0, 2.0, 0.70 }, { bell, 220.0, 1.5, 0.80 }, { bell, 3200.0, 1.5, 1.00 }, { highShelf, 12000.0, 2.0, 0.70 } };
+    constexpr int numAnalogBands = 4;
+
+    // amount: 0 = off, 1 = Intensity 50, 2 = Intensity 100
+    inline SvfCoeffs bandCoeffs (const Band& b, double amount, double sampleRate)
+    {
+        const double g = b.gainDbAt50 * amount;
+        return b.shape == lowShelf  ? lowShelfCoeffs (b.freq, g, b.q, sampleRate)
+             : b.shape == highShelf ? highShelfCoeffs (b.freq, g, b.q, sampleRate)
+                                    : bellCoeffs (b.freq, g, b.q, sampleRate);
+    }
+
+    // Long-term spectra (power per Hz) used for the calibration
+    inline double hp4 (double f, double fc) { const double r = std::pow (f / fc, 4.0); return r / (1.0 + r); }
+    inline double lp4 (double f, double fc) { const double r = std::pow (f / fc, 4.0); return 1.0 / (1.0 + r); }
+    // Full mixes: between a bright one (pink, -3 dB/oct) and a dark one (-4.5 dB/oct above 100 Hz),
+    // rolled off below 35 Hz
+    inline double brightMixSpectrum (double f) { return hp4 (f, 35.0) * lp4 (f, 18000.0) / f; }
+    inline double darkMixSpectrum (double f)   { return hp4 (f, 35.0) * lp4 (f, 16000.0) * std::pow (std::max (f, 100.0) / 1000.0, -1.5) / std::max (f, 100.0) * 100.0; }
+    // Voice: from about 110 Hz, flat to 500 Hz, then about -8 dB/oct (long-term speech/singing spectrum)
+    inline double voiceSpectrum (double f) { return hp4 (f, 110.0) * lp4 (f, 10000.0) * std::pow (std::max (f, 500.0) / 500.0, -8.0 / 3.0); }
+
+    // K-weighting (BS.1770): +4 dB high shelf around 1.7 kHz and a high-pass at 38 Hz. |H|^2.
+    inline double kWeight2 (double f, double sampleRate)
+    {
+        const double db = svfMagnitudeDb (highShelfCoeffs (1681.97, 3.99984, 0.7071752, sampleRate), f, sampleRate)
+                        + svfMagnitudeDb (highPassCoeffs (38.13, 0.5003, sampleRate), f, sampleRate);
+        return std::pow (10.0, db / 10.0);
+    }
+
+    // Loudness change (dB, K-weighted) of the curve at `amount` on a signal with spectrum S
+    template <typename Spectrum>
+    inline double loudnessGainDb (const Band* bands, int numBands, double amount, double sampleRate, Spectrum S)
+    {
+        if (amount == 0.0) return 0.0;
+        SvfCoeffs c[maxBands];
+        for (int i = 0; i < numBands; ++i) c[i] = bandCoeffs (bands[i], amount, sampleRate);
+        double num = 0.0, den = 0.0;
+        const double top = std::min (20000.0, 0.49 * sampleRate);
+        for (double lf = std::log (20.0); lf < std::log (top); lf += 0.01)
+        {
+            const double f = std::exp (lf);
+            const double w = S (f) * kWeight2 (f, sampleRate) * f;   // (d f = f d log f)
+            double db = 0.0;
+            for (int i = 0; i < numBands; ++i) db += svfMagnitudeDb (c[i], f, sampleRate);
+            num += w * std::pow (10.0, db / 10.0);
+            den += w;
+        }
+        return 10.0 * std::log10 (num / den);
+    }
+
+    // The trim that keeps voice, bright mixes and dark mixes all as close as possible to where they
+    // were (it splits the difference between the one that gets loudest and the one that gets least loud)
+    inline double calibratedTrimDb (const Band* bands, int numBands, double amount, double sampleRate)
+    {
+        const double v = loudnessGainDb (bands, numBands, amount, sampleRate, voiceSpectrum);
+        const double b = loudnessGainDb (bands, numBands, amount, sampleRate, brightMixSpectrum);
+        const double d = loudnessGainDb (bands, numBands, amount, sampleRate, darkMixSpectrum);
+        return -0.5 * (std::max ({ v, b, d }) + std::min ({ v, b, d }));
+    }
+
+    constexpr double maxAmount = 2.0;
+    constexpr int trimTableSize = 33;
+}
+
+// One hidden curve (Analog's or Tube's): its filters per channel, coefficients for the current amount
+class ToneCurve
+{
+public:
+    struct Channel
+    {
+        std::array<Svf, tone::maxBands> f;
+        void reset() noexcept { for (auto& x : f) x.reset(); }
+    };
+
+    void prepare (const tone::Band* bandsIn, int numBandsIn, double sampleRateIn)
+    {
+        bands = bandsIn;
+        numBands = numBandsIn;
+        sampleRate = sampleRateIn;
+        for (int i = 0; i < tone::trimTableSize; ++i)
+            trimTable[(size_t) i] = tone::calibratedTrimDb (bands, numBands, tone::maxAmount * i / (tone::trimTableSize - 1), sampleRate);
+        amount = -1.0;
+        setAmount (0.0);
+    }
+
+    // Trim (dB) for an amount, from the calibration table (linear in between)
+    double trimDbFor (double a) const noexcept
+    {
+        const double pos = std::clamp (a / tone::maxAmount, 0.0, 1.0) * (tone::trimTableSize - 1);
+        const int i = std::min ((int) pos, tone::trimTableSize - 2);
+        return trimTable[(size_t) i] + (pos - i) * (trimTable[(size_t) i + 1] - trimTable[(size_t) i]);
+    }
+
+    void setAmount (double a) noexcept
+    {
+        if (a == amount) return;
+        amount = a;
+        for (int i = 0; i < numBands; ++i)
+            coeffs[(size_t) i] = tone::bandCoeffs (bands[i], a, sampleRate);
+        trimGain = std::pow (10.0, trimDbFor (a) / 20.0);
+    }
+
+    // The filters always run (so they are warm when the curve fades in); at amount 0 the input
+    // comes back untouched, bit for bit.
+    double process (Channel& ch, double x) const noexcept
+    {
+        double y = x;
+        for (int i = 0; i < numBands; ++i)
+            y = ch.f[(size_t) i].process (y, coeffs[(size_t) i]);
+        return amount > 0.0 ? y * trimGain : x;
+    }
+
+    double getAmount() const noexcept { return amount; }
+
+private:
+    const tone::Band* bands = tone::analogBands;
+    int numBands = 0;
+    double sampleRate = 48000.0, amount = 0.0, trimGain = 1.0;
+    std::array<SvfCoeffs, tone::maxBands> coeffs {};
+    std::array<double, tone::trimTableSize> trimTable {};
+};
+
 } // namespace gab1

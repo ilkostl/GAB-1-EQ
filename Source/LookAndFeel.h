@@ -63,12 +63,15 @@ public:
         setColour (Label::textColourId, colours::text);
     }
 
-    // Knob value text: grows a little with the window (a quarter of the window's growth)
+    // Knob value text: grows a little with the window (a quarter of the window's growth),
+    // shrinks with it at the full rate below the base size
     float valueFontScale = 1.0f;
+    // Small text (button labels, stepped-knob numbers): follows the window below the base size only
+    float smallScale = 1.0f;
     juce::Font getLabelFont (juce::Label&) override                   { return uiFont (12.0f * valueFontScale); }
     juce::Font getComboBoxFont (juce::ComboBox&) override             { return uiFont (12.0f); }
     juce::Font getPopupMenuFont() override                            { return uiFont (13.0f); }
-    juce::Font getTextButtonFont (juce::TextButton&, int) override    { return uiFont (12.0f, true); }
+    juce::Font getTextButtonFont (juce::TextButton&, int) override    { return uiFont (12.0f * smallScale, true); }
 
     void drawButtonBackground (juce::Graphics& g, juce::Button& button, const juce::Colour& background,
                                bool highlighted, bool down) override
@@ -96,7 +99,8 @@ public:
         const int n = labels.size();
         const int current = roundToInt (sliderPos * (float) (n - 1));
 
-        g.setFont (uiFont (10.0f, true));
+        const float ts = smallScale;
+        g.setFont (uiFont ((n > 4 ? 9.0f : 10.0f) * ts, true));
         for (int i = 0; i < n; ++i)
         {
             const float a = startAngle + (float) i / (float) (n - 1) * (endAngle - startAngle);
@@ -106,10 +110,10 @@ public:
             juce::ignoreUnused (on, accent);
             g.setColour (colours::gridStrong.brighter (0.3f));
             g.drawLine (Line<float> (centre.getPointOnCircumference (radius - 1.0f, a),
-                                     centre.getPointOnCircumference (radius + 2.5f, a)), 1.5f);
+                                     centre.getPointOnCircumference (radius + 2.5f * ts, a)), 1.5f);
 
             g.setColour (colours::textDim);
-            g.drawText (labels[i], Rectangle<float> (22.0f, 12.0f).withCentre (centre.getPointOnCircumference (radius + 7.5f, a)),
+            g.drawText (labels[i], Rectangle<float> (24.0f * ts, 12.0f * ts).withCentre (centre.getPointOnCircumference (radius + 7.5f * ts, a)),
                         Justification::centred);
         }
 
@@ -133,7 +137,7 @@ public:
 
         const auto stepLabels = StringArray::fromTokens (slider.getProperties()["stepLabels"].toString(), ",", "");
         const bool stepped = stepLabels.size() > 1;
-        const auto bounds = Rectangle<int> (x, y, width, height).toFloat().reduced (stepped ? 9.0f : 2.0f);
+        const auto bounds = Rectangle<int> (x, y, width, height).toFloat().reduced (stepped ? 9.0f * smallScale : 2.0f);
         const float radius = jmin (bounds.getWidth(), bounds.getHeight()) * 0.5f;
         if (radius < 6.0f)
             return;

@@ -214,6 +214,81 @@ static std::vector<double> highPass (const std::vector<double>& v, double hz)
     return out;
 }
 
+// K-weighted loudness (ITU-R BS.1770, as used for LUFS), in dB, of a mono signal
+static double loudnessDb (const std::vector<double>& v, size_t from = 4800)
+{
+    Svf shelf, hp;
+    const auto cs = highShelfCoeffs (1681.97, 3.99984, 0.7071752, fs);
+    const auto ch = highPassCoeffs (38.13, 0.5003, fs);
+    double sum = 0.0;
+    for (size_t i = 0; i < v.size(); ++i)
+    {
+        const double y = hp.process (shelf.process (v[i], cs), ch);
+        if (i >= from) sum += y * y;
+    }
+    return 10.0 * std::log10 (sum / (double) (v.size() - from));
+}
+
+// A voice-like test signal: a gliding glottal buzz (110-230 Hz) through changing vowel formants,
+// with syllable-like level changes
+static std::vector<double> voiceSignal (int length)
+{
+    std::vector<double> sig ((size_t) length);
+    const double vowels[4][3] = { { 730, 1090, 2440 }, { 270, 2290, 3010 }, { 570, 840, 2410 }, { 300, 870, 2240 } };
+    Svf f1, f2, f3;
+    double phase = 0.0;
+    unsigned rng = 777;
+    for (int i = 0; i < length; ++i)
+    {
+        const double t = i / fs;
+        const double f0 = 165.0 + 55.0 * std::sin (2.0 * pi * 0.7 * t) + 10.0 * std::sin (2.0 * pi * 5.5 * t);
+        phase += f0 / fs;
+        phase -= std::floor (phase);
+        double buzz = 0.0;                                   // band-limited sawtooth-ish glottal source
+        for (int h = 1; h * f0 < 12000.0; ++h)
+            buzz += std::sin (2.0 * pi * h * phase) / h;
+        rng = rng * 1664525u + 1013904223u;
+        buzz += 0.03 * ((rng >> 8) / 8388608.0 - 1.0);       // breath
+        const auto& v = vowels[(i / 14400) % 4];
+        const double y = f1.process (buzz, bellCoeffs (v[0], 14.0, 5.0, fs));
+        const double z = f2.process (y, bellCoeffs (v[1], 10.0, 6.0, fs));
+        const double w = f3.process (z, bellCoeffs (v[2], 8.0, 7.0, fs));
+        const double syllable = 0.55 + 0.45 * std::sin (2.0 * pi * 3.0 * t);
+        sig[(size_t) i] = 0.05 * w * syllable;
+    }
+    return sig;
+}
+
+// Pink noise (Paul Kellet's filter): the long-term spectrum of a typical full mix is close to it
+static std::vector<double> pinkNoise (int length)
+{
+    std::vector<double> sig ((size_t) length);
+    double b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+    unsigned rng = 4242;
+    for (int i = 0; i < length; ++i)
+    {
+        rng = rng * 1664525u + 1013904223u;
+        const double w = ((rng >> 8) / 8388608.0 - 1.0);
+        b0 = 0.99886 * b0 + w * 0.0555179; b1 = 0.99332 * b1 + w * 0.0750759;
+        b2 = 0.96900 * b2 + w * 0.1538520; b3 = 0.86650 * b3 + w * 0.3104856;
+        b4 = 0.55000 * b4 + w * 0.5329522; b5 = -0.7616 * b5 - w * 0.0168980;
+        sig[(size_t) i] = 0.05 * (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362);
+        b6 = w * 0.115926;
+    }
+    return sig;
+}
+
+static std::vector<double> throughTone (const tone::Band* bands, int n, double amount, const std::vector<double>& in)
+{
+    ToneCurve curve;
+    curve.prepare (bands, n, fs);
+    curve.setAmount (amount);
+    ToneCurve::Channel ch;
+    std::vector<double> out (in.size());
+    for (size_t i = 0; i < in.size(); ++i) out[i] = curve.process (ch, in[i]);
+    return out;
+}
+
 int main()
 {
     std::printf ("GAB-2 EQ colour stage tests (latency %d samples)\n\n", ColourStage::latencySamples);
@@ -606,6 +681,118 @@ int main()
             if (i > 2000) { hf = std::max (hf, std::abs (h)); peak = std::max (peak, std::abs (y)); }
         }
         check ("100 Hz tone: no clicks (content above 3 kHz < -100 dB of peak)", db (hf / peak) < -100.0, num (db (hf / peak)) + " dB");
+    }
+
+    std::puts ("Hidden tone curves (Analog / Tube): shape, Intensity scaling, level trim");
+    {
+        struct Curve { const char* name; const tone::Band* bands; int n; double userTrimAt50; };
+        const Curve curves[] = { { "Tube", tone::tubeBands, tone::numTubeBands, -1.2 }, { "Analog", tone::analogBands, tone::numAnalogBands, -2.0 } };
+
+        // The curves at Intensity 50 are exactly as specified
+        check ("Tube curve at 50: bell 134 Hz +2.6 dB Q 1.10, bell 466 Hz +2.6 dB Q 0.92, high shelf 2.04 kHz +2.6 dB Q 1.32",
+               tone::numTubeBands == 3
+               && tone::tubeBands[0].shape == tone::bell && tone::tubeBands[0].freq == 134.0 && tone::tubeBands[0].gainDbAt50 == 2.6 && tone::tubeBands[0].q == 1.10
+               && tone::tubeBands[1].shape == tone::bell && tone::tubeBands[1].freq == 466.0 && tone::tubeBands[1].gainDbAt50 == 2.6 && tone::tubeBands[1].q == 0.92
+               && tone::tubeBands[2].shape == tone::highShelf && tone::tubeBands[2].freq == 2040.0 && tone::tubeBands[2].gainDbAt50 == 2.6 && tone::tubeBands[2].q == 1.32);
+        check ("Analog curve at 50: low shelf 80 Hz +2 Q 0.70, bells 220 Hz +1.5 Q 0.80 / 3.2 kHz +1.5 Q 1.00, high shelf 12 kHz +2 Q 0.70",
+               tone::numAnalogBands == 4
+               && tone::analogBands[0].shape == tone::lowShelf && tone::analogBands[0].freq == 80.0 && tone::analogBands[0].gainDbAt50 == 2.0 && tone::analogBands[0].q == 0.70
+               && tone::analogBands[1].shape == tone::bell && tone::analogBands[1].freq == 220.0 && tone::analogBands[1].gainDbAt50 == 1.5 && tone::analogBands[1].q == 0.80
+               && tone::analogBands[2].shape == tone::bell && tone::analogBands[2].freq == 3200.0 && tone::analogBands[2].gainDbAt50 == 1.5 && tone::analogBands[2].q == 1.00
+               && tone::analogBands[3].shape == tone::highShelf && tone::analogBands[3].freq == 12000.0 && tone::analogBands[3].gainDbAt50 == 2.0 && tone::analogBands[3].q == 0.70);
+
+        // Each band lands exactly at its gain (bells at the centre, shelves fully beyond their midpoint)
+        // at 50, twice that at 100, nothing at 0
+        for (const auto& c : curves)
+        {
+            double worst = 0.0;
+            for (int b = 0; b < c.n; ++b)
+                for (double amount : { 0.0, 1.0, 2.0 })
+                {
+                    const auto& band = c.bands[b];
+                    const auto k = tone::bandCoeffs (band, amount, fs);
+                    const double at = band.shape == tone::bell ? band.freq : band.shape == tone::lowShelf ? 22.0 : 21000.0;
+                    const double want = band.gainDbAt50 * amount * (band.shape == tone::bell ? 1.0 : 1.0);
+                    const double got = svfMagnitudeDb (k, at, fs);
+                    // (a shelf only reaches its full gain far beyond its midpoint: allow for that)
+                    worst = std::max (worst, std::abs (got - want) / (band.shape == tone::bell ? 1.0 : 6.0));
+                }
+            check (std::string (c.name) + ": gains as designed at 50, doubled at 100, gone at 0", worst < 0.02, num (worst, 3) + " dB");
+        }
+
+        // Measured through the real filters: a quiet sine at each band's frequency
+        for (const auto& c : curves)
+        {
+            double worst = 0.0;
+            for (double amount : { 0.5, 1.0, 2.0 })
+                for (int b = 0; b < c.n; ++b)
+                {
+                    const double f = c.bands[b].freq;
+                    const int k = binFor (std::min (f, 15000.0));
+                    std::vector<double> in ((size_t) N);
+                    for (int i = 0; i < N; ++i) in[(size_t) i] = 0.1 * std::sin (2.0 * pi * k * i / N);
+                    const auto out = throughTone (c.bands, c.n, amount, in);
+                    const double got = rmsDb (std::vector<double> (out.begin() + N / 2, out.end())) - rmsDb (std::vector<double> (in.begin() + N / 2, in.end()));
+                    ToneCurve model; model.prepare (c.bands, c.n, fs); model.setAmount (amount);
+                    double want = model.trimDbFor (amount);
+                    for (int j = 0; j < c.n; ++j) want += svfMagnitudeDb (tone::bandCoeffs (c.bands[j], amount, fs), k * fs / N, fs);
+                    worst = std::max (worst, std::abs (got - want));
+                }
+            check (std::string (c.name) + ": what you hear is exactly the curve plus its trim", worst < 0.01, num (worst, 4) + " dB");
+        }
+
+        // Amount 0: the input comes back untouched, bit for bit
+        {
+            const auto in = musicSignal (-18.0, 20000);
+            const auto out = throughTone (tone::tubeBands, tone::numTubeBands, 0.0, in);
+            check ("Intensity 0: the curve is gone (bit-identical)", out == in);
+        }
+
+        // Loudness: voice and mixes stay where they were, at every Intensity
+        const auto voice = voiceSignal (48000 * 4);
+        const auto pink = pinkNoise (48000 * 4);
+        const auto music = musicSignal (-18.0, 48000 * 4);
+        for (const auto& c : curves)
+        {
+            ToneCurve model; model.prepare (c.bands, c.n, fs);
+            std::printf ("        %s trim: ", c.name);
+            for (double k : { 0.0, 25.0, 50.0, 75.0, 100.0 })
+                std::printf ("%g -> %+.2f dB   ", k, model.trimDbFor (k / 50.0));
+            std::printf ("(suggested at 50: %+.1f dB)\n", c.userTrimAt50);
+
+            double worst = 0.0;
+            std::string detail;
+            for (double k : { 10.0, 25.0, 50.0, 75.0, 100.0 })
+            {
+                const double a = k / 50.0;
+                const double dv = loudnessDb (throughTone (c.bands, c.n, a, voice)) - loudnessDb (voice);
+                const double dp = loudnessDb (throughTone (c.bands, c.n, a, pink)) - loudnessDb (pink);
+                const double dm = loudnessDb (throughTone (c.bands, c.n, a, music)) - loudnessDb (music);
+                worst = std::max ({ worst, std::abs (dv), std::abs (dp), std::abs (dm) });
+                if (k == 50.0 || k == 100.0)
+                    detail += "@" + num (k, 0) + ": voice " + num (dv, 2) + " mix " + num (dp, 2) + " music " + num (dm, 2) + "  ";
+            }
+            check (std::string (c.name) + ": loudness on voice and mixes within 0.5 dB at every Intensity", worst <= 0.5, detail);
+        }
+
+        // Turning Intensity while the curve is on: smooth, no clicks
+        {
+            ToneCurve tubeC, anC; tubeC.prepare (tone::tubeBands, tone::numTubeBands, fs); anC.prepare (tone::analogBands, tone::numAnalogBands, fs);
+            ToneCurve::Channel c1, c2;
+            Smoother a, t; a.prepare (fs, 0.008); t.prepare (fs, 0.008);
+            Svf f1, f2, f3, f4;
+            const auto k1 = highPassCoeffs (3000.0, butterworth4Q1, fs), k2 = highPassCoeffs (3000.0, butterworth4Q2, fs);
+            double hf = 0, peak = 0;
+            for (int i = 0; i < 48000 * 3; ++i)
+            {
+                if (i % 4800 == 0) { const int step = i / 4800; a.setTarget (step % 2 ? 2.0 : 0.0); t.setTarget (step % 3 == 0 ? 2.0 : 0.0); }
+                anC.setAmount (a.next()); tubeC.setAmount (t.next());
+                const double y = tubeC.process (c2, anC.process (c1, 0.5 * std::sin (2.0 * pi * 100.0 * i / fs)));
+                const double h = f4.process (f3.process (f2.process (f1.process (y, k1), k2), k1), k2);
+                if (i > 2000) { hf = std::max (hf, std::abs (h)); peak = std::max (peak, std::abs (y)); }
+            }
+            check ("Intensity slammed 0 <-> 100: no clicks (content above 3 kHz < -100 dB of peak)", db (hf / peak) < -100.0, num (db (hf / peak)) + " dB");
+        }
     }
 
     std::puts ("DC: the asymmetric curves make DC; it must be blocked");

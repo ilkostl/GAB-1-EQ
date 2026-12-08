@@ -253,6 +253,8 @@ int EqGraph::findNodeAt (juce::Point<float> pos) const
 
     for (int n = 0; n < numNodes; ++n)
     {
+        if (! proc.isNodeUsed (n))
+            continue;   // 73 / PT: bands the classic EQ doesn't have can't be grabbed
         const float d = nodePosition (n).getDistanceFrom (pos);
         if (d < bestDist || (d <= bestDist && n == selected))
         {
@@ -273,7 +275,8 @@ void EqGraph::setParam (int node, const juce::String& name, float value)
 {
     if (auto* p = param (node, name))
     {
-        const auto legal = p->getNormalisableRange().snapToLegalValue (value);
+        // 73 / PT: frequencies snap to the classic positions, gains stay in its range
+        const auto legal = p->getNormalisableRange().snapToLegalValue (proc.snapParamValue (node, name, value));
         p->setValueNotifyingHost (p->convertTo0to1 (legal));
     }
 }
@@ -633,6 +636,8 @@ void EqGraph::drawNodes (juce::Graphics& g)
 
     for (int n : order)
     {
+        if (! proc.isNodeUsed (n))
+            continue;   // 73 / PT: hidden while the classic EQ doesn't have this band
         const auto& s = settings[(size_t) n];
         const auto pos = nodePosition (n);
         const auto colour = nodeColour (n);

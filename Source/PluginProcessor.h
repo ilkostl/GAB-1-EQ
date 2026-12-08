@@ -80,8 +80,18 @@ public:
     //==============================================================================
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 
-    // Current settings of a node as the user has set them (for drawing the curve)
+    // Current settings of a node as they sound (for drawing the curve and for the audio).
+    // With the 73 / PT tick on, these follow the classic EQ (snapped frequencies, fixed Q, ...).
     gab1::NodeSettings getNodeSettings (int node) const;
+
+    // 73 / PT ticks (message thread only). Ticking one stores your band settings and sets the bands
+    // up like the classic EQ (and selects Analog for 73, Tube for PT); unticking brings your own
+    // settings back.
+    int getClassicModel() const { return juce::jlimit (0, gab1::numClassicModels - 1, juce::roundToInt (classicRaw->load())); }
+    void setClassicModel (int model);
+    bool isNodeUsed (int node) const { return getClassicModel() == gab1::classicNone || gab1::classic::rule (getClassicModel(), node).used; }
+    // What a knob or a node drag may set under the current model (snapped / clamped); unchanged without one
+    float snapParamValue (int node, const juce::String& name, float value) const;
     double getCurrentSampleRate() const { return currentSampleRate.load(); }
 
     // IMPACT as a gain multiplier: knob at 0% -> x1 (as set), +100% -> x2,
@@ -163,6 +173,7 @@ private:
     std::atomic<float>* bypassRaw = nullptr;
     std::atomic<float>* modeRaw = nullptr;
     std::atomic<float>* intensityRaw = nullptr;
+    std::atomic<float>* classicRaw = nullptr;
     juce::AudioProcessorParameter* bypassParam = nullptr;
 
     std::array<NodeState, gab1::numNodes> nodes;
@@ -179,6 +190,14 @@ private:
     gab1::Smoother analogAmount, tubeAmount; // colour stage: 0 = off, 1 = Intensity 50, 2 = Intensity 100
     gab1::ColourStage colourStage;
     std::array<gab1::ColourChannel, maxChannels> colourChannels;
+
+    // Hidden tone curves (after the colour stage): 0 = off, 1 = Intensity 50, 2 = Intensity 100
+    gab1::Smoother analogCurveAmount, tubeCurveAmount;
+    gab1::ToneCurve analogTone, tubeTone;
+    std::array<gab1::ToneCurve::Channel, maxChannels> analogToneChannels, tubeToneChannels;
+
+    void setParamValue (const juce::String& id, float value);
+    gab1::NodeSettings getRawNodeSettings (int node) const;
 
     std::atomic<double> currentSampleRate { 44100.0 };
 

@@ -40,6 +40,7 @@ Gab1Processor::Gab1Processor()
     bypassParam = apvts.getParameter (bypassId);
     modeRaw      = apvts.getRawParameterValue (modeId);
     intensityRaw = apvts.getRawParameterValue (intensityId);
+    classicRaw   = apvts.getRawParameterValue (classicId);
 
     setLatencySamples (latencySamples);
 }
@@ -121,6 +122,13 @@ juce::AudioProcessorValueTreeState::ParameterLayout Gab1Processor::createParamet
                                                             .withStringFromValueFunction ([] (float v, int) { return String (roundToInt (v)) + "%"; })
                                                             .withValueFromStringFunction ([] (const String& t) { return t.getFloatValue(); })));
 
+    // 73 / PT ticks. Not automatable: ticking rearranges the bands (and unticking restores them),
+    // which only makes sense as a click in the window.
+    layout.add (std::make_unique<AudioParameterChoice> (ParameterID { classicId, 1 }, "Classic EQ",
+                                                         StringArray { "Off", "73", "PT" }, classicNone,
+                                                         AudioParameterChoiceAttributes().withAutomatable (false)));
+
+    // (the bypass stays the last parameter, as in GAB-1 EQ)
     layout.add (std::make_unique<AudioParameterBool> (ParameterID { bypassId, 1 }, "Bypass", false));
     return layout;
 }
@@ -152,7 +160,11 @@ void Gab1Processor::prepareToPlay (double sampleRate, int)
     wetMix.prepare (sampleRate, smoothingTimeConstant);
     analogAmount.prepare (sampleRate, smoothingTimeConstant);
     tubeAmount.prepare (sampleRate, smoothingTimeConstant);
+    analogCurveAmount.prepare (sampleRate, smoothingTimeConstant);
+    tubeCurveAmount.prepare (sampleRate, smoothingTimeConstant);
     colourStage.prepare (sampleRate);
+    analogTone.prepare (tone::analogBands, tone::numAnalogBands, sampleRate);
+    tubeTone.prepare (tone::tubeBands, tone::numTubeBands, sampleRate);
     setLatencySamples (latencySamples);
 
     readTargets (true);
@@ -170,6 +182,8 @@ void Gab1Processor::reset()
 
     for (auto& d : dryDelay)
         d.reset();
+    for (auto& c : analogToneChannels) c.reset();
+    for (auto& c : tubeToneChannels) c.reset();
     lateControls.reset ({ outGain.current(), wetMix.current() });
 }
 
@@ -187,29 +201,28 @@ void Gab1Processor::readTargets (bool snapToTargets)
 
     for (int node = 0; node < numNodes; ++node)
     {
-        const auto& r = raw[(size_t) node];
+        // The settings as they sound (identical to the raw parameters unless 73 / PT is ticked)
+        const auto ns = getNodeSettings (node);
         auto& s = nodes[(size_t) node];
-        const bool on = r.on->load() > 0.5f;
 
-        setTarget (s.logFreq, std::log ((double) r.freq->load()));
-        setTarget (s.logQ,    std::log ((double) r.q->load()));
+        setTarget (s.logFreq, std::log (ns.freq));
+        setTarget (s.logQ,    std::log (ns.q));
 
         if (isCutNode (node))
         {
-            setTarget (s.onMix, on ? 1.0 : 0.0);
-            const int slope = juce::jlimit (0, numSlopes - 1, juce::roundToInt (r.slope->load()));
+            setTarget (s.onMix, ns.enabled ? 1.0 : 0.0);
             for (int i = 0; i < numSlopes; ++i)
-                setTarget (s.slopeMix[(size_t) i], i == slope ? 1.0 : 0.0);
+                setTarget (s.slopeMix[(size_t) i], i == ns.slopeIndex ? 1.0 : 0.0);
         }
         else
         {
             // A bell at 0 dB is a perfect pass-through, so switching a band off
             // simply glides its gain to 0 dB: no click, no phase jump.
             // IMPACT scales every bell's gain the same way, through the same smoothing.
-            setTarget (s.gain, on ? finalBandGainDb ((double) r.gain->load(), impact) : 0.0);
+            setTarget (s.gain, ns.enabled ? finalBandGainDb (ns.gainDb, impact) : 0.0);
 
-            if (r.type != nullptr)
-                setTarget (s.shelfMix, r.type->load() > 0.5f ? 1.0 : 0.0);
+            if (canBeShelf (node))
+                setTarget (s.shelfMix, ns.shelf ? 1.0 : 0.0);
         }
 
         if (snapToTargets)
@@ -224,6 +237,10 @@ void Gab1Processor::readTargets (bool snapToTargets)
     const int mode = getMode();
     setTarget (analogAmount, mode == modeAnalog ? analogAmountFromIntensity (intensity) : 0.0);
     setTarget (tubeAmount,   mode == modeTube   ? tubeAmountFromIntensity (intensity) : 0.0);
+
+    // Hidden tone curves: Intensity 50 = the curve as designed, 100 = double, 0 = gone
+    setTarget (analogCurveAmount, mode == modeAnalog ? intensity / 50.0 : 0.0);
+    setTarget (tubeCurveAmount,   mode == modeTube   ? intensity / 50.0 : 0.0);
 }
 
 void Gab1Processor::updateCoeffs (int node, double freq, double q, double gainDb, double fs)
@@ -306,6 +323,8 @@ void Gab1Processor::process (juce::AudioBuffer<float>& buffer, bool hostBypassed
         // Output level and EQ on/off belong to the audio leaving the colour stage's delay
         const auto late = lateControls.push ({ outGain.next(), wetMix.next() });
         const double analogAmt = analogAmount.next(), tubeAmt = tubeAmount.next();
+        analogTone.setAmount (analogCurveAmount.next());   // (only recalculates while gliding)
+        tubeTone.setAmount (tubeCurveAmount.next());
         const double lowShelfMix  = nodes[(size_t) lowShelfNode].shelfMix.next();
         const double highShelfMix = nodes[(size_t) highShelfNode].shelfMix.next();
 
@@ -340,6 +359,10 @@ void Gab1Processor::process (juce::AudioBuffer<float>& buffer, bool hostBypassed
             // Colour (Analog / Tube), with its constant latency. In Digital this is only the
             // delay: the EQ'd audio comes out bit for bit as it went in, just later.
             x = colourStage.process (colourChannels[(size_t) ch], x, analogAmt, tubeAmt);
+
+            // Hidden tone curves with their level trim (exactly nothing at amount 0)
+            x = analogTone.process (analogToneChannels[(size_t) ch], x);
+            x = tubeTone.process (tubeToneChannels[(size_t) ch], x);
             const double dryLate = dryDelay[(size_t) ch].push (dry);
 
             x *= late.gain;
@@ -374,7 +397,7 @@ void Gab1Processor::process (juce::AudioBuffer<float>& buffer, bool hostBypassed
 }
 
 //==============================================================================
-NodeSettings Gab1Processor::getNodeSettings (int node) const
+NodeSettings Gab1Processor::getRawNodeSettings (int node) const
 {
     const auto& r = raw[(size_t) node];
     NodeSettings s;
@@ -385,6 +408,135 @@ NodeSettings Gab1Processor::getNodeSettings (int node) const
     s.shelf   = r.type != nullptr && r.type->load() > 0.5f;
     s.slopeIndex = r.slope != nullptr ? juce::jlimit (0, numSlopes - 1, juce::roundToInt (r.slope->load())) : 1;
     return s;
+}
+
+NodeSettings Gab1Processor::getNodeSettings (int node) const
+{
+    const int model = getClassicModel();
+    const auto s = getRawNodeSettings (node);
+    if (model == classicNone)
+        return s;
+
+    const double band1 = classic::snapFreq (classic::rule (model, 1).freqs, (double) raw[1].freq->load());
+    return classic::conform (model, node, s, band1);
+}
+
+float Gab1Processor::snapParamValue (int node, const juce::String& name, float value) const
+{
+    const int model = getClassicModel();
+    if (model == classicNone)
+        return value;
+
+    const auto r = classic::rule (model, node);
+    if (! r.used)
+        return value;
+
+    if (name == "freq")
+    {
+        if (r.followsBand1)
+            return (float) (getNodeSettings (1).freq * classic::pultecDipRatio);
+        return (float) classic::snapFreq (r.freqs, value);
+    }
+    if (name == "gain")
+        return juce::jlimit ((float) r.minGain, (float) r.maxGain, value);
+    if (name == "q")
+        return (float) classic::qFor (r, getNodeSettings (node).freq, value);
+    if (name == "slope" && r.slopeIndex >= 0)
+        return (float) r.slopeIndex;
+    if (name == "type" && canBeShelf (node))
+        return r.shelf ? 1.0f : 0.0f;
+    return value;
+}
+
+void Gab1Processor::setParamValue (const juce::String& id, float value)
+{
+    if (auto* p = apvts.getParameter (id))
+    {
+        const float norm = p->convertTo0to1 (p->getNormalisableRange().snapToLegalValue (value));
+        if (std::abs (p->getValue() - norm) > 1e-7f)
+        {
+            p->beginChangeGesture();
+            p->setValueNotifyingHost (norm);
+            p->endChangeGesture();
+        }
+    }
+}
+
+void Gab1Processor::setClassicModel (int model)
+{
+    model = juce::jlimit (0, numClassicModels - 1, model);
+    const int old = getClassicModel();
+    if (model == old)
+        return;
+
+    static const juce::Identifier savedId ("ClassicSaved");
+    const char* names[] = { "on", "freq", "gain", "q", "slope", "type" };
+
+    // Leaving your own settings: keep them (with the session too), so unticking brings them back
+    if (old == classicNone)
+    {
+        juce::ValueTree saved (savedId);
+        for (int node = 0; node < numNodes; ++node)
+            for (auto* n : names)
+                if (auto* p = apvts.getParameter (paramId (node, n)))
+                    saved.setProperty (paramId (node, n), p->convertFrom0to1 (p->getValue()), nullptr);
+        apvts.state.removeChild (apvts.state.getChildWithName (savedId), nullptr);
+        apvts.state.appendChild (saved, nullptr);
+    }
+
+    const auto saved = apvts.state.getChildWithName (savedId);
+    auto savedValue = [&] (int node, const char* n)
+    {
+        const auto id = paramId (node, n);
+        if (saved.hasProperty (id))
+            return (float) saved.getProperty (id);
+        auto* p = apvts.getParameter (id);
+        return p != nullptr ? p->convertFrom0to1 (p->getValue()) : 0.0f;
+    };
+
+    if (auto* p = apvts.getParameter (classicId))
+    {
+        p->beginChangeGesture();
+        p->setValueNotifyingHost (p->convertTo0to1 ((float) model));
+        p->endChangeGesture();
+    }
+
+    if (model == classicNone)
+    {
+        // Unticked: your own settings come back exactly
+        if (saved.isValid())
+        {
+            for (int node = 0; node < numNodes; ++node)
+                for (auto* n : names)
+                    if (saved.hasProperty (paramId (node, n)))
+                        setParamValue (paramId (node, n), (float) saved.getProperty (paramId (node, n)));
+            apvts.state.removeChild (saved, nullptr);
+        }
+        return;
+    }
+
+    // Set the bands up like the classic EQ, starting from your own settings (snapped / clamped)
+    for (int node = 0; node < numNodes; ++node)
+    {
+        const auto r = classic::rule (model, node);
+        if (! r.used)
+        {
+            setParamValue (paramId (node, "on"), 0.0f);
+            continue;
+        }
+        setParamValue (paramId (node, "on"), 1.0f);
+        setParamValue (paramId (node, "freq"), snapParamValue (node, "freq", savedValue (node, "freq")));
+        setParamValue (paramId (node, "q"), snapParamValue (node, "q", savedValue (node, "q")));
+        if (isCutNode (node))
+            setParamValue (paramId (node, "slope"), snapParamValue (node, "slope", savedValue (node, "slope")));
+        else
+            setParamValue (paramId (node, "gain"), snapParamValue (node, "gain", savedValue (node, "gain")));
+        if (canBeShelf (node))
+            setParamValue (paramId (node, "type"), r.shelf ? 1.0f : 0.0f);
+    }
+
+    // The tick belongs to its mode: 73 -> Analog, PT -> Tube
+    setParamValue (modeId, (float) (model == classic73 ? modeAnalog : modeTube));
 }
 
 void Gab1Processor::getStateInformation (juce::MemoryBlock& destData)

@@ -7,6 +7,48 @@
 #include "EqGraph.h"
 #include "LookAndFeel.h"
 
+// Every knob: Shift-drag and Shift + mouse wheel move it about 10x finer. An optional snapper
+// keeps values on the classic EQ's positions / ranges (73 / PT ticks).
+class GabKnob : public juce::Slider
+{
+public:
+    static constexpr float fineFactor = 0.1f;
+
+    std::function<double (double)> snapper;
+
+    double snapValue (double attempted, DragMode) override { return snapper ? snapper (attempted) : attempted; }
+
+    // The drag follows a "virtual" mouse that moves 10x less while Shift is held. Switching
+    // Shift on or off in the middle of a drag never makes the knob jump.
+    void mouseDown (const juce::MouseEvent& e) override
+    {
+        virtualPos = lastPos = e.position;
+        juce::Slider::mouseDown (e);
+    }
+
+    void mouseDrag (const juce::MouseEvent& e) override
+    {
+        virtualPos += (e.position - lastPos) * (e.mods.isShiftDown() ? fineFactor : 1.0f);
+        lastPos = e.position;
+        juce::Slider::mouseDrag (e.withNewPosition (virtualPos));
+    }
+
+    void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel) override
+    {
+        if (! e.mods.isShiftDown())
+            return juce::Slider::mouseWheelMove (e, wheel);
+
+        // (macOS turns Shift + wheel into a sideways scroll: take whichever direction it arrives in)
+        auto fine = wheel;
+        fine.deltaY = (std::abs (wheel.deltaY) >= std::abs (wheel.deltaX) ? wheel.deltaY : wheel.deltaX) * fineFactor;
+        fine.deltaX = 0.0f;
+        juce::Slider::mouseWheelMove (e, fine);
+    }
+
+private:
+    juce::Point<float> virtualPos, lastPos;
+};
+
 // The band's name panel: click to switch the band on (coloured) or off (grey)
 class BandButton : public juce::TextButton
 {
@@ -18,8 +60,27 @@ public:
 
     void paintButton (juce::Graphics&, bool highlighted, bool down) override;
 
+    float textScale = 1.0f;   // follows the window below the base size
+
 private:
     juce::Colour colour;
+};
+
+// The small "73" / "PT" tick beside the Analog / Tube button
+class TickBox : public juce::Button
+{
+public:
+    TickBox (const juce::String& label, juce::Colour accentIn) : juce::Button (label), accent (accentIn)
+    {
+        setClickingTogglesState (false);
+    }
+
+    void paintButton (juce::Graphics&, bool highlighted, bool down) override;
+
+    static juce::Font labelFont (float height) { return gab1::uiFont (juce::jmax (7.0f, height * 0.58f), true); }
+
+private:
+    juce::Colour accent;
 };
 
 // Small toggle beside the band name on bands 1 and 5: bell or shelf
@@ -54,16 +115,22 @@ public:
     void setSelected (bool shouldBeSelected);
     void refresh();
 
-    // Knob size (grows at half the window's rate) and value text height, set by the editor
-    void setKnobSizes (int knobDiameter, int valueTextHeight);
+    // Knob size (grows at half the window's rate) and value text height, set by the editor;
+    // textScale: captions and labels (shrink with the window below the base size)
+    void setKnobSizes (int knobDiameter, int valueTextHeight, float textScale);
+
+    // 73 / PT: which controls the classic EQ has (the others are locked or the strip greyed out)
+    void setClassicModel (int model);
 
     std::function<void (int)> onSelect;
 
 private:
     using APVTS = juce::AudioProcessorValueTreeState;
 
-    void setupKnob (juce::Slider&, const juce::String& name, bool bipolar,
+    void setupKnob (GabKnob&, const juce::String& name, bool bipolar,
                     std::unique_ptr<APVTS::SliderAttachment>& attachment);
+    void applyStates();
+    void setFreqFromStep();
 
     Gab1Processor& proc;
     const int node;
@@ -71,12 +138,17 @@ private:
     bool enabled = true;
     bool qActive = true;
     int knobD = 50, valueH = 16;
+    float textS = 1.0f;
+    int classicModel = 0;
+    gab1::classic::BandRule rule;   // of the current classic model (rule.used false = none / unused)
 
     BandButton power;
     std::unique_ptr<ShapeButton> shapeButton;                       // bands 1 and 5
     std::unique_ptr<APVTS::ButtonAttachment> shapeAttachment;
-    juce::Slider slope;   // cuts: 4-position slope knob
-    juce::Slider freq, gain, q;
+    GabKnob slope;   // cuts: 4-position slope knob
+    GabKnob freq, gain, q;
+    GabKnob freqSteps;   // 73 / PT: the frequency as a stepped knob with the classic positions
+    juce::String freqStepsCaption = "FREQ";
 
     std::unique_ptr<APVTS::ButtonAttachment> powerAttachment;
     std::unique_ptr<APVTS::SliderAttachment> slopeAttachment;
@@ -116,11 +188,18 @@ public:
     void updateColourControls();   // picture + Intensity follow the Mode
     void setDisplayRange (int db);
 
+    // (for the tests)
+    juce::Button& getEqOnButton() { return eqOnButton; }
+    juce::Button& getClassicTick (int model) { return model == gab1::classic73 ? (juce::Button&) tick73 : (juce::Button&) tickPT; }
+    GabKnob& getOutputKnob() { return outputKnob; }
+    void syncNow() { timerCallback(); }
+
 private:
     void timerCallback() override;
     void selectNode (int node);
     void updateRangeButtons();
     void updateEqOnButton();
+    void updateClassicTicks();
 
     Gab1Processor& proc;
     gab1::Gab1LookAndFeel lookAndFeel;
@@ -130,14 +209,17 @@ private:
 
     std::array<juce::TextButton, 4> rangeButtons; // +/-6, 12, 18, 24 dB
     BandButton eqOnButton { gab1::colours::curve };
-    juce::Slider outputKnob, impactKnob;
+    GabKnob outputKnob, impactKnob;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> outputAttachment, impactAttachment;
     juce::Rectangle<int> headerArea, outputPanel, rangeLabelArea, impactCaption, outputCaption, impactValue, outputValue;
 
     // Colour section: Mode drop-down, picture of the gear, Intensity knob
     std::array<juce::TextButton, 3> modeButtons;   // Digital | Analog | Tube (plain buttons: no pop-up menu)
     ModeIcon modeIcon;
-    juce::Slider intensityKnob;
+    GabKnob intensityKnob;
+    TickBox tick73 { "73", juce::Colour (0xff5aaaea) }, tickPT { "PT", juce::Colour (0xfff2a95a) };
+    int shownClassic = -1;
+    float uiScale = 1.0f;   // fixed-size text and boxes: follow the window below the base size only
     std::unique_ptr<juce::ParameterAttachment> modeAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> intensityAttachment;
     juce::Rectangle<int> colourPanel, modeCaption, intensityCaption, intensityValue;
