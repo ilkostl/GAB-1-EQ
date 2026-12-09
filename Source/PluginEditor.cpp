@@ -1097,6 +1097,13 @@ void Gab1Editor::paint (juce::Graphics& g)
     g.setColour (colours::text);
     g.setFont (titleFont (fs));
     g.drawText ("GAB-2 EQ", titleArea, juce::Justification::centredLeft);
+    {
+        // "BETA" tag right after the title (GAB-2 EQ Beta installs beside GAB-2 EQ)
+        const float titleW = juce::GlyphArrangement::getStringWidth (titleFont (fs), "GAB-2 EQ");
+        g.setColour (colours::textDim);
+        g.setFont (bylineFont (fs));
+        g.drawText ("BETA", titleArea.toFloat().withX ((float) titleArea.getX() + titleW + 8.0f * fs).withWidth (48.0f * fs), juce::Justification::centredLeft);
+    }
     g.setColour (colours::textDim);
     g.setFont (bylineFont (fs));
     g.drawText (bylineText, bylineArea, juce::Justification::centredLeft);

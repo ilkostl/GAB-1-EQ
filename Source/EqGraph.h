@@ -69,7 +69,8 @@ private:
     bool dragFine = false;
 
     // Cached EQ curve, recalculated only when settings change
-    std::vector<float> totalCurveDb, selectedCurveDb;
+    std::vector<float> totalCurveDb;
+    std::array<std::vector<float>, gab1::numNodes> bandCurveDb;   // each band's own curve
     bool curveDirty = true;
 
     // Spectrum analyzer (runs on the UI thread only)

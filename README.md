@@ -1,4 +1,10 @@
 # GAB-2 EQ — Parametric EQ with Analog and Tube colour
+
+> **GAB-2 EQ Beta (2.1.0, branch `gab-2-eq-v2`)** installs beside GAB-2 EQ as its own plugin, so the two can be compared.
+> Changes from 2.0: the colour circuit runs twice instead of three times; the bass (below ~150 Hz) stays out of the
+> circuits, so loud bass no longer crackles or muddies the low mids; a gentler Intensity range; Analog leads with the
+> 2nd harmonic (the 3rd only rises when pushed hard); milder hidden tone curves; and the graph shows every band's own
+> curve as a thin line, with a dotted line at each band's frequency.
 *Elteko Sound Design*
 
 GAB-2 EQ is GAB-1 EQ 1.4 plus a **Mode** selector and an **Intensity** knob. It installs beside GAB-1 EQ as its own plugin; GAB-1 EQ is untouched.

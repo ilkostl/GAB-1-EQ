@@ -295,15 +295,15 @@ int main()
 
     std::puts ("Knob mappings");
     {
-        check ("Tube drive: knob 0 -> 0, 75 -> 100 (old maximum), 100 -> 133",
-               std::abs (tubeDriveFromIntensity (0)) < 1e-12 && std::abs (tubeDriveFromIntensity (75) - 100) < 1e-9
-                   && std::abs (tubeDriveFromIntensity (100) - 400.0 / 3.0) < 1e-9,
+        check ("Tube drive (Beta): knob 0 -> 0, 50 -> 50, 100 -> 100",
+               std::abs (tubeDriveFromIntensity (0)) < 1e-12 && std::abs (tubeDriveFromIntensity (50) - 50) < 1e-9
+                   && std::abs (tubeDriveFromIntensity (100) - 100.0) < 1e-9,
                num (tubeDriveFromIntensity (0)) + " / " + num (tubeDriveFromIntensity (75)) + " / " + num (tubeDriveFromIntensity (100)));
         bool monotonic = true;
         for (int k = 1; k <= 100; ++k) monotonic &= tubeDriveFromIntensity (k) > tubeDriveFromIntensity (k - 1);
         check ("Tube drive rises all the way (no dead zone, no reversal)", monotonic);
-        check ("Analog: Intensity 65 = old maximum (amount 2), 100 = 54% more",
-               std::abs (analogAmountFromIntensity (65) - 2.0) < 1e-12 && std::abs (analogAmountFromIntensity (100) - 100.0 / 32.5) < 1e-12);
+        check ("Analog (Beta): Intensity 50 = amount 1, 100 = amount 2",
+               std::abs (analogAmountFromIntensity (50) - 1.0) < 1e-12 && std::abs (analogAmountFromIntensity (100) - 2.0) < 1e-12);
     }
 
     std::puts ("Timing: the music and the added colour line up exactly");
@@ -377,7 +377,7 @@ int main()
         const auto& a50 = r[0][1]; const auto& a100 = r[0][2]; const auto& t50 = r[1][1]; const auto& t100 = r[1][2];
         // (Intensity 100 = three GAB-2 1.1 instances at 100 stacked; 50 = about one and a half)
         check ("Analog 50: clearly coloured (THD 1 - 4 %)", a50.thdPct > 1.0 && a50.thdPct < 4.0, num (a50.thdPct, 2) + " %");
-        check ("Analog 100: thicker (THD > 2x Analog 50, < 9 %)", a100.thdPct > 2.0 * a50.thdPct && a100.thdPct < 9.0, num (a100.thdPct, 2) + " %");
+        check ("Analog 100: thicker (THD > 1.5x Analog 50, < 6 %)", a100.thdPct > 1.5 * a50.thdPct && a100.thdPct < 6.0, num (a100.thdPct, 2) + " %");
         check ("Analog: 2nd and 3rd both present (within 10 dB of each other)", std::abs (a50.hd2 - a50.hd3) < 10.0,
                "2nd " + num (a50.hd2) + " dB, 3rd " + num (a50.hd3) + " dB");
         check ("Tube 50: warm (THD 4 - 12 %)", t50.thdPct > 4.0 && t50.thdPct < 12.0, num (t50.thdPct, 2) + " %");
@@ -426,7 +426,7 @@ int main()
         check ("Analog 50 at -30 dBFS: practically clean (THD < 0.2 %)", q.thdPct < 0.2, num (q.thdPct, 3) + " %");
     }
 
-    std::puts ("Harmonic distortion vs frequency (Analog 50 at -9 dBFS): transformer saturates from the bass");
+    std::puts ("Harmonic distortion vs frequency (Analog 50 at -9 dBFS): Beta keeps the bass clean");
     {
         std::printf ("       ");
         std::vector<double> thd;
@@ -438,8 +438,8 @@ int main()
             thd.push_back (h.thdPct);
         }
         std::puts ("");
-        check ("30 Hz distorts > 2.5x more than 1 kHz", thd[0] > 2.5 * thd[5], num (thd[0], 2) + " vs " + num (thd[5], 2) + " %");
-        check ("60 Hz distorts > 1.5x more than 1 kHz", thd[1] > 1.5 * thd[5], num (thd[1], 2) + " vs " + num (thd[5], 2) + " %");
+        check ("30 Hz: practically clean (< 0.1x of 1 kHz)", thd[0] < 0.1 * thd[5], num (thd[0], 2) + " vs " + num (thd[5], 2) + " %");
+        check ("60 Hz: practically clean (< 0.1x of 1 kHz)", thd[1] < 0.1 * thd[5], num (thd[1], 2) + " vs " + num (thd[5], 2) + " %");
         check ("above ~500 Hz the class A stage sets the colour (within 1.5x)", thd[4] < 1.5 * thd[5] && thd[6] < 1.5 * thd[5] && thd[6] > thd[5] / 1.5);
     }
 
@@ -539,7 +539,7 @@ int main()
         check ("nothing above 3 kHz (< -65 dB; old version: -53 dB): no crackle, no grit", hfDb < -65.0, num (hfDb) + " dB");
     }
 
-    std::puts ("Intensity 100 = three instances of GAB-2 1.1 at 100 stacked (voice-like signal, peaks -5 dBFS)");
+    std::puts ("Intensity 100 = two single-pass instances stacked (voice-like signal, peaks -5 dBFS)");
     {
         // A male-voice-like test signal: ~110 Hz glottal buzz with formants, syllable envelope
         const int len = 3 * N;
@@ -576,7 +576,7 @@ int main()
 
             // Reference: three single-pass instances in series, each with its own latency
             std::vector<double> stacked = voice;
-            for (int inst = 0; inst < 3; ++inst)
+            for (int inst = 0; inst < colour::numStages; ++inst)
             {
                 ColourStage one; one.prepare (fs, colour::AnalogVoicing {}, colour::TubeVoicing {}, 1);
                 ColourChannel ch;
@@ -601,11 +601,11 @@ int main()
             const double mismatch = 10.0 * std::log10 (eErr / eAdded);
             std::vector<double> tailIn (voice.begin() + N, voice.end()), tailOut (single.begin() + N, single.end());
             const double voiceLevel = rmsDb (tailOut) - rmsDb (tailIn);
-            std::printf ("       %-6s 100: colour of 3 stacked is %.1f dB below the voice; new single instance: %+.2f dB vs stacked, difference %.1f dB, voice level %+.2f dB\n",
+            std::printf ("       %-6s 100: colour of stacked is %.1f dB below the voice; new single instance: %+.2f dB vs stacked, difference %.1f dB, voice level %+.2f dB\n",
                          name (w), colourDb, strength, mismatch, voiceLevel);
             check (std::string (name (w)) + " 100: voice loudness unchanged (within 0.5 dB)", std::abs (voiceLevel) < 0.5, num (voiceLevel, 2) + " dB");
-            check (std::string (name (w)) + " 100: as strong as 3 stacked instances (within 1.5 dB)", std::abs (strength) < 1.5, num (strength, 2) + " dB");
-            check (std::string (name (w)) + " 100: same colour as 3 stacked instances (difference < -15 dB)", mismatch < -15.0, num (mismatch) + " dB");
+            check (std::string (name (w)) + " 100: as strong as stacked instances (within 1.5 dB)", std::abs (strength) < 1.5, num (strength, 2) + " dB");
+            check (std::string (name (w)) + " 100: same colour as stacked instances (difference < -15 dB)", mismatch < -15.0, num (mismatch) + " dB");
         }
     }
 
@@ -689,17 +689,17 @@ int main()
         const Curve curves[] = { { "Tube", tone::tubeBands, tone::numTubeBands, -1.2 }, { "Analog", tone::analogBands, tone::numAnalogBands, -2.0 } };
 
         // The curves at Intensity 50 are exactly as specified
-        check ("Tube curve at 50: bell 134 Hz +2.6 dB Q 1.10, bell 466 Hz +2.6 dB Q 0.92, high shelf 2.04 kHz +2.6 dB Q 1.32",
+        check ("Tube curve at 50 (Beta): bell 134 Hz +2.2 dB Q 1.10, bell 466 Hz +1.6 dB Q 0.92, high shelf 4 kHz +1.8 dB Q 1.32",
                tone::numTubeBands == 3
-               && tone::tubeBands[0].shape == tone::bell && tone::tubeBands[0].freq == 134.0 && tone::tubeBands[0].gainDbAt50 == 2.6 && tone::tubeBands[0].q == 1.10
-               && tone::tubeBands[1].shape == tone::bell && tone::tubeBands[1].freq == 466.0 && tone::tubeBands[1].gainDbAt50 == 2.6 && tone::tubeBands[1].q == 0.92
-               && tone::tubeBands[2].shape == tone::highShelf && tone::tubeBands[2].freq == 2040.0 && tone::tubeBands[2].gainDbAt50 == 2.6 && tone::tubeBands[2].q == 1.32);
-        check ("Analog curve at 50: low shelf 80 Hz +2 Q 0.70, bells 220 Hz +1.5 Q 0.80 / 3.2 kHz +1.5 Q 1.00, high shelf 12 kHz +2 Q 0.70",
+               && tone::tubeBands[0].shape == tone::bell && tone::tubeBands[0].freq == 134.0 && tone::tubeBands[0].gainDbAt50 == 2.2 && tone::tubeBands[0].q == 1.10
+               && tone::tubeBands[1].shape == tone::bell && tone::tubeBands[1].freq == 466.0 && tone::tubeBands[1].gainDbAt50 == 1.6 && tone::tubeBands[1].q == 0.92
+               && tone::tubeBands[2].shape == tone::highShelf && tone::tubeBands[2].freq == 4000.0 && tone::tubeBands[2].gainDbAt50 == 1.8 && tone::tubeBands[2].q == 1.32);
+        check ("Analog curve at 50 (Beta): low shelf 80 Hz +1.5 Q 0.70, bells 220 Hz +1.2 Q 0.80 / 3.2 kHz +1.0 Q 1.00, high shelf 12 kHz +1.0 Q 0.70",
                tone::numAnalogBands == 4
-               && tone::analogBands[0].shape == tone::lowShelf && tone::analogBands[0].freq == 80.0 && tone::analogBands[0].gainDbAt50 == 2.0 && tone::analogBands[0].q == 0.70
-               && tone::analogBands[1].shape == tone::bell && tone::analogBands[1].freq == 220.0 && tone::analogBands[1].gainDbAt50 == 1.5 && tone::analogBands[1].q == 0.80
-               && tone::analogBands[2].shape == tone::bell && tone::analogBands[2].freq == 3200.0 && tone::analogBands[2].gainDbAt50 == 1.5 && tone::analogBands[2].q == 1.00
-               && tone::analogBands[3].shape == tone::highShelf && tone::analogBands[3].freq == 12000.0 && tone::analogBands[3].gainDbAt50 == 2.0 && tone::analogBands[3].q == 0.70);
+               && tone::analogBands[0].shape == tone::lowShelf && tone::analogBands[0].freq == 80.0 && tone::analogBands[0].gainDbAt50 == 1.5 && tone::analogBands[0].q == 0.70
+               && tone::analogBands[1].shape == tone::bell && tone::analogBands[1].freq == 220.0 && tone::analogBands[1].gainDbAt50 == 1.2 && tone::analogBands[1].q == 0.80
+               && tone::analogBands[2].shape == tone::bell && tone::analogBands[2].freq == 3200.0 && tone::analogBands[2].gainDbAt50 == 1.0 && tone::analogBands[2].q == 1.00
+               && tone::analogBands[3].shape == tone::highShelf && tone::analogBands[3].freq == 12000.0 && tone::analogBands[3].gainDbAt50 == 1.0 && tone::analogBands[3].q == 0.70);
 
         // Each band lands exactly at its gain (bells at the centre, shelves fully beyond their midpoint)
         // at 50, twice that at 100, nothing at 0

@@ -452,7 +452,8 @@ void EqGraph::updateCurveCache()
     const int numPoints = juce::jmax (2, (int) area.getWidth());
 
     totalCurveDb.assign ((size_t) numPoints + 1, 0.0f);
-    selectedCurveDb.assign ((size_t) numPoints + 1, 0.0f);
+    for (auto& c : bandCurveDb)
+        c.assign ((size_t) numPoints + 1, 0.0f);
 
     for (int i = 0; i <= numPoints; ++i)
     {
@@ -464,8 +465,7 @@ void EqGraph::updateCurveCache()
         {
             const double db = nodeMagnitudeDb (n, settings[(size_t) n], f, sampleRate);
             sum += db;
-            if (n == selected)
-                selectedCurveDb[(size_t) i] = (float) db;
+            bandCurveDb[(size_t) n][(size_t) i] = (float) db;
         }
         totalCurveDb[(size_t) i] = (float) sum;
     }
@@ -579,31 +579,44 @@ void EqGraph::drawCurves (juce::Graphics& g, juce::Rectangle<float> area)
     juce::Graphics::ScopedSaveState clipState (g);
     g.reduceClipRegion (area.expanded (0.0f, 1.0f).getSmallestIntegerContainer());
     const float top = area.getY() - area.getHeight(), bottom = area.getBottom() + area.getHeight();
-    const bool showSelected = selected >= 0 && settings[(size_t) selected].enabled && ! eqBypassed;
-
-    juce::Path total, selectedCurve;
+    juce::Path total;
     for (int i = 0; i <= numPoints; ++i)
     {
         const float x = area.getX() + area.getWidth() * (float) i / (float) numPoints;
         const float yTotal = juce::jlimit (top, bottom, dbToY (totalCurveDb[(size_t) i]));
-        const float ySel = juce::jlimit (top, bottom, dbToY (selectedCurveDb[(size_t) i]));
-
-        if (i == 0) { total.startNewSubPath (x, yTotal); selectedCurve.startNewSubPath (x, ySel); }
-        else        { total.lineTo (x, yTotal);          selectedCurve.lineTo (x, ySel); }
+        if (i == 0) total.startNewSubPath (x, yTotal);
+        else        total.lineTo (x, yTotal);
     }
 
-    // Selected band, shaded in its colour
-    if (showSelected)
+    // Every band's own curve, all at once: a thin line in its colour, no fill.
+    // A dotted line marks where each band's frequency lands (from its tag to the 0 dB line).
+    if (! eqBypassed)
     {
-        const auto colour = nodeColour (selected);
-        juce::Path fill (selectedCurve);
-        fill.lineTo (area.getRight(), zeroY);
-        fill.lineTo (area.getX(), zeroY);
-        fill.closeSubPath();
-        g.setColour (colour.withAlpha (0.20f));
-        g.fillPath (fill);
-        g.setColour (colour.withAlpha (0.70f));
-        g.strokePath (selectedCurve, juce::PathStrokeType (1.2f));
+        for (int n = 0; n < numNodes; ++n)
+        {
+            if (! proc.isNodeUsed (n) || ! settings[(size_t) n].enabled)
+                continue;
+
+            const auto colour = nodeColour (n);
+            const auto pos = nodePosition (n);
+            const float dashes[] = { 2.0f, 3.0f };
+            g.setColour (colour.withAlpha (0.55f));
+            g.drawDashedLine (juce::Line<float> (pos.x, pos.y, pos.x, zeroY), dashes, 2, 1.0f);
+
+            const auto& c = bandCurveDb[(size_t) n];
+            juce::Path band;
+            for (int i = 0; i <= numPoints; ++i)
+            {
+                const float x = area.getX() + area.getWidth() * (float) i / (float) numPoints;
+                const float y = juce::jlimit (top, bottom, dbToY (c[(size_t) i]));
+                if (i == 0) band.startNewSubPath (x, y);
+                else        band.lineTo (x, y);
+            }
+            const bool isSel = (n == selected);
+            g.setColour (colour.withAlpha (isSel ? 0.85f : 0.55f));
+            g.strokePath (band, juce::PathStrokeType (isSel ? 1.5f : 1.2f, juce::PathStrokeType::curved,
+                                                      juce::PathStrokeType::rounded));
+        }
     }
 
     // Overall EQ curve
@@ -611,7 +624,7 @@ void EqGraph::drawCurves (juce::Graphics& g, juce::Rectangle<float> area)
     totalFill.lineTo (area.getRight(), zeroY);
     totalFill.lineTo (area.getX(), zeroY);
     totalFill.closeSubPath();
-    g.setColour (colours::curve.withAlpha (0.06f));
+    g.setColour (colours::curve.withAlpha (0.072f));   // 20% stronger than 2.0 (0.06), still see-through
     g.fillPath (totalFill);
 
     g.setColour (colours::curve.withAlpha (eqBypassed ? 0.3f : 1.0f));

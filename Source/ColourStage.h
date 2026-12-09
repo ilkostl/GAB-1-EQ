@@ -53,12 +53,12 @@ constexpr int numModes = 3;
 // Intensity knob, 0..100, default 50
 constexpr double intensityDefault = 0.0;   // starts at 0: you choose how much colour
 
-// Analog: Intensity is input drive, in proportion. 65 = what 100 was before GAB-2 1.1 (amount 2);
-// 100 drives about 54% harder still (amount 3.08).
-inline double analogAmountFromIntensity (double k) { return k / 32.5; }
+// GAB-2 EQ Beta (2.1): a gentler drive range. Analog: Intensity 50 = amount 1, 100 = amount 2
+// (2.0 went up to 3.08). Most of the audible warmth now comes from the hidden tone curves.
+inline double analogAmountFromIntensity (double k) { return k / 50.0; }
 
-// Tube: the original curve and drive scale; 75 = what 100 was before (drive 100), 100 = drive 133.
-inline double tubeDriveFromIntensity (double k) { return k * 4.0 / 3.0; }
+// Tube: 100 = drive 100 (amount 2); 2.0 went up to drive 133.
+inline double tubeDriveFromIntensity (double k) { return k; }
 inline double tubeAmountFromIntensity (double k) { return tubeDriveFromIntensity (k) / 50.0; }
 
 namespace colour
@@ -224,10 +224,10 @@ struct TubeShape
 struct AnalogVoicing
 {
     double drive = 1.25;          // input drive at Intensity 50 (amount 1)
-    double classABias = 0.05;     // class A asymmetry -> 2nd harmonic about as strong as the 3rd
+    double classABias = 0.18;     // class A asymmetry -> 2nd harmonic leads the 3rd at moderate drive
     double classAFloor = 0.75;    // class A slope never below this: no choking on huge peaks
     double coreFreq = 90.0;       // flux filter corner (Hz): the core works hardest below this
-    double coreLoss = 0.25;       // the core never takes more than this fraction of the bass (-2.5 dB)
+    double coreLoss = 0.10;       // the core never takes more than this fraction of the bass (-0.9 dB)
     double coreKnee = 0.40;       // flux where the core starts to saturate (in driven units)
     double coreSmoothHz = 2500.0; // the core's distortion is smoothed by the winding (no grit)
     double topShelfHz = 16000.0, topShelfDbAt100 = -0.8; // softening of the very top (at Intensity 100)
@@ -240,16 +240,21 @@ struct TubeVoicing
     double bias = 0.50;           // triode asymmetry: mostly 2nd harmonic
     double floor = 0.0;           // no slope floor: the original Tube curve
     double levelRefPeak = 0.25;   // level match on total loudness
-    double trimDbAt100 = -0.2;    // per pass. Its 2nd harmonic lines up with the music's own harmonics
+    double trimDbAt100 = 0.1;     // per pass (2.0: -0.2; Beta keeps the bass clean, so less 2nd-harmonic loudness). Its 2nd harmonic lines up with the music's own harmonics
                                   // and adds loudness a sine can't show: calibrated on voice and mixes
 };
 
 constexpr double dcBlockHz = 10.0;
 
-// The circuit runs this many times in a row (inside one oversampling pass): Intensity 100 sounds
-// like three instances of GAB-2 1.1 at 100 stacked on one track. Lower Intensity drives each
-// pass proportionally less.
-constexpr int numStages = 3;
+// GAB-2 EQ Beta: the bass stays clean. The circuits are fed the audio with everything below this
+// removed (12 dB/oct), so a loud bass note can neither distort itself nor "dirty" the mids and
+// highs playing over it (that intermodulation was the crackle and low-mid grit at high Intensity).
+// The bass itself still reaches the output untouched, through the dry path.
+constexpr double cleanBassHz = 150.0;
+
+// The circuit runs this many times in a row (inside one oversampling pass). GAB-2 EQ Beta: two
+// passes (2.0 had three). Lower Intensity drives each pass proportionally less.
+constexpr int numStages = 2;
 
 // Drive protector: when the signal going in is hotter than this (peak envelope, linear; 0.6 =
 // -4.4 dBFS), the drive is eased back in proportion, so the colour stops growing there instead of
@@ -259,7 +264,7 @@ constexpr int numStages = 3;
 constexpr double driveProtectAbove = 0.45;
 constexpr double driveProtectAttackMs = 10.0, driveProtectReleaseMs = 300.0;
 constexpr int levelTableSize = 257;
-constexpr double maxAnalogAmount = 100.0 / 32.5, maxTubeAmount = 8.0 / 3.0;
+constexpr double maxAnalogAmount = 2.0, maxTubeAmount = 2.0;
 
 // Level match for one pass of a memoryless curve driven at D, measured on a sine of peak refPeak:
 // either 1 / (gain of the fundamental), or 1 / (gain of the total loudness, harmonics included)
@@ -378,6 +383,7 @@ struct ColourChannel
     colour::DcBlocker2 analogDc, tubeDc;
     std::array<double, colour::numStages> flux {}, coreOut {};   // per pass
     double envelope = 0.0;                                         // drive protector
+    Svf bassSplit;                                                 // keeps the bass out of the circuits
     std::array<Svf, colour::numStages> topShelf;
     bool analogActive = false, tubeActive = false;
 
@@ -386,6 +392,7 @@ struct ColourChannel
         dry.reset();
         amounts.reset();
         envelope = 0.0;
+        bassSplit.reset();
         resetAnalog();
         resetTube();
     }
@@ -410,7 +417,7 @@ public:
         prepare (sampleRate, colour::AnalogVoicing {}, colour::TubeVoicing {});
     }
 
-    // stagesIn: how many passes of the circuit (3 in the plugin; 1 = GAB-2 1.1, used by the tests)
+    // stagesIn: how many passes of the circuit (2 in the plugin; 1 = GAB-2 1.1, used by the tests)
     void prepare (double sampleRate, const colour::AnalogVoicing& a, const colour::TubeVoicing& t, int stagesIn = colour::numStages)
     {
         stages = std::clamp (stagesIn, 1, colour::numStages);
@@ -434,15 +441,19 @@ public:
         tubeLevel.build (tubeCurve, t.drive, colour::maxTubeAmount, t.levelRefPeak, true);
 
         topShelfCoeffs = highShelfCoeffs (a.topShelfHz, a.topShelfDbAt100, butterworthQ, sampleRate);
+        bassSplitCoeffs = highPassCoeffs (colour::cleanBassHz, butterworthQ, sampleRate);
     }
 
-    // x: one sample of EQ'd audio. analogAmount: 0..2 (Intensity / 50). tubeAmount: 0..2.4.
+    // x: one sample of EQ'd audio. analogAmount: 0..2 (Intensity / 50). tubeAmount: 0..2.
     // Returns the coloured audio, delayed by exactly latencySamples. With both amounts at 0
     // (Digital) it is the input, delayed, bit for bit.
     double process (ColourChannel& ch, double x, double analogAmount, double tubeAmount) const noexcept
     {
-        // Drive protector (see colour::driveProtectAbove)
-        const double peak = std::abs (x);
+        // What the circuits get: the audio without its bass (see colour::cleanBassHz)
+        const double xc = ch.bassSplit.process (x, bassSplitCoeffs);
+
+        // Drive protector (see colour::driveProtectAbove), on what the circuits actually get
+        const double peak = std::abs (xc);
         ch.envelope += (peak > ch.envelope ? envAttack : envRelease) * (peak - ch.envelope);
         const double protect = ch.envelope > colour::driveProtectAbove ? colour::driveProtectAbove / ch.envelope : 1.0;
 
@@ -459,7 +470,7 @@ public:
             const double D = analogV.drive * analogAmount * protect;
             const double invD = D > 1e-9 ? 1.0 / D : 0.0;
 
-            const double added = ch.analogOs.process (x, filter, [&] (double u)
+            const double added = ch.analogOs.process (xc, filter, [&] (double u)
             {
                 if (invD == 0.0) return 0.0;
                 double cur = u;
@@ -481,7 +492,7 @@ public:
         {
             if (ch.analogActive)
                 ch.idleAnalog();
-            ch.analogOs.feed (x);
+            ch.analogOs.feed (xc);
             y += ch.analogDc.tail (dcR);
         }
 
@@ -492,7 +503,7 @@ public:
             const double D = tubeV.drive * tubeAmount * protect;
             const double invD = D > 1e-9 ? 1.0 / D : 0.0;
 
-            const double added = ch.tubeOs.process (x, filter, [&] (double u)
+            const double added = ch.tubeOs.process (xc, filter, [&] (double u)
             {
                 if (invD == 0.0) return 0.0;
                 double cur = u;
@@ -510,7 +521,7 @@ public:
         {
             if (ch.tubeActive)
                 ch.idleTube();
-            ch.tubeOs.feed (x);
+            ch.tubeOs.feed (xc);
             y += ch.tubeDc.tail (dcR);
         }
 
@@ -567,7 +578,7 @@ private:
     colour::LevelTable analogLevel, tubeLevel;
     double fluxGain = 0.0, coreSmoothGain = 0.0, dcR = 0.0, envAttack = 0.0, envRelease = 0.0;
     int stages = colour::numStages;
-    SvfCoeffs topShelfCoeffs;
+    SvfCoeffs topShelfCoeffs, bassSplitCoeffs;
 };
 
 //==============================================================================
@@ -587,9 +598,16 @@ namespace tone
     struct Band { int shape; double freq, gainDbAt50, q; };
 
     constexpr int maxBands = 4;
-    constexpr Band tubeBands[maxBands]   = { { bell, 134.0, 2.6, 1.10 }, { bell, 466.0, 2.6, 0.92 }, { highShelf, 2040.0, 2.6, 1.32 }, { bell, 1000.0, 0.0, 1.0 } };
+    // GAB-2 EQ Beta: met in the middle - noticeable warmth, not exaggerated (2.0's values in brackets)
+    constexpr Band tubeBands[maxBands]   = { { bell, 134.0, 2.2, 1.10 },          // (2.6)
+                                             { bell, 466.0, 1.6, 0.92 },          // (2.6)
+                                             { highShelf, 4000.0, 1.8, 1.32 },    // (2040 Hz, 2.6)
+                                             { bell, 1000.0, 0.0, 1.0 } };
     constexpr int numTubeBands = 3;
-    constexpr Band analogBands[maxBands] = { { lowShelf, 80.0, 2.0, 0.70 }, { bell, 220.0, 1.5, 0.80 }, { bell, 3200.0, 1.5, 1.00 }, { highShelf, 12000.0, 2.0, 0.70 } };
+    constexpr Band analogBands[maxBands] = { { lowShelf, 80.0, 1.5, 0.70 },       // (2.0)
+                                             { bell, 220.0, 1.2, 0.80 },          // (1.5)
+                                             { bell, 3200.0, 1.0, 1.00 },         // (1.5)
+                                             { highShelf, 12000.0, 1.0, 0.70 } }; // (2.0)
     constexpr int numAnalogBands = 4;
 
     // amount: 0 = off, 1 = Intensity 50, 2 = Intensity 100

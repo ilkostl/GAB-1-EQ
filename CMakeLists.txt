@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.22)
 set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "Mac architectures")
 set(CMAKE_OSX_DEPLOYMENT_TARGET "10.13" CACHE STRING "Minimum macOS version")
 
-project(GAB2EQ VERSION 2.0.0)
+project(GAB2EQ VERSION 2.1.0)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -33,11 +33,11 @@ endif()
 juce_add_plugin(GAB2EQ
     COMPANY_NAME "Elteko Sound Design"
     COMPANY_WEBSITE ""
-    BUNDLE_ID com.eltekosound.gab2eq
+    BUNDLE_ID com.eltekosound.gab2eqbeta
     PLUGIN_MANUFACTURER_CODE Eltk
-    PLUGIN_CODE Gab2
+    PLUGIN_CODE Gb2B
     FORMATS VST3 AU Standalone
-    PRODUCT_NAME "GAB-2 EQ"
+    PRODUCT_NAME "GAB-2 EQ Beta"
     DESCRIPTION "Parametric EQ"
     IS_SYNTH FALSE
     NEEDS_MIDI_INPUT FALSE
@@ -88,7 +88,7 @@ if(GAB1_BUILD_TESTS)
         Source/EqGraph.cpp)
     target_include_directories(Gab2Tests PRIVATE Source Tests)
     target_compile_definitions(Gab2Tests PRIVATE
-        JucePlugin_Name="GAB-2 EQ" JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+        JucePlugin_Name="GAB-2 EQ Beta" JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
     if(GAB1_HEADLESS_LINUX_CHECK)
         target_compile_definitions(Gab2Tests PRIVATE
             JUCE_ALSA=0 JUCE_JACK=0 JUCE_USE_XRANDR=0 JUCE_USE_XINERAMA=0 JUCE_USE_XCURSOR=0)
@@ -104,7 +104,7 @@ if(GAB1_BUILD_TESTS)
         Source/EqGraph.cpp)
     target_include_directories(Gab2Dump PRIVATE Source Tests)
     target_compile_definitions(Gab2Dump PRIVATE
-        JucePlugin_Name="GAB-2 EQ" JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+        JucePlugin_Name="GAB-2 EQ Beta" JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
     if(GAB1_HEADLESS_LINUX_CHECK)
         target_compile_definitions(Gab2Dump PRIVATE
             JUCE_ALSA=0 JUCE_JACK=0 JUCE_USE_XRANDR=0 JUCE_USE_XINERAMA=0 JUCE_USE_XCURSOR=0)
