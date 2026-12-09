@@ -376,9 +376,9 @@ int main()
             }
         const auto& a50 = r[0][1]; const auto& a100 = r[0][2]; const auto& t50 = r[1][1]; const auto& t100 = r[1][2];
         // (Intensity 100 = three GAB-2 1.1 instances at 100 stacked; 50 = about one and a half)
-        check ("Analog 50: clearly coloured (THD 1 - 4 %)", a50.thdPct > 1.0 && a50.thdPct < 4.0, num (a50.thdPct, 2) + " %");
-        check ("Analog 100: thicker (THD > 1.5x Analog 50, < 6 %)", a100.thdPct > 1.5 * a50.thdPct && a100.thdPct < 6.0, num (a100.thdPct, 2) + " %");
-        check ("Analog: 2nd and 3rd both present (within 10 dB of each other)", std::abs (a50.hd2 - a50.hd3) < 10.0,
+        check ("Analog 50: clearly coloured (THD 2 - 6 %)", a50.thdPct > 2.0 && a50.thdPct < 6.0, num (a50.thdPct, 2) + " %");
+        check ("Analog 100: thicker (THD > 1.4x Analog 50, < 10 %)", a100.thdPct > 1.4 * a50.thdPct && a100.thdPct < 10.0, num (a100.thdPct, 2) + " %");
+        check ("Analog: warm, 2nd-led colour (2nd > 15 dB above the 3rd)", a50.hd2 - a50.hd3 > 15.0,
                "2nd " + num (a50.hd2) + " dB, 3rd " + num (a50.hd3) + " dB");
         check ("Tube 50: warm (THD 4 - 12 %)", t50.thdPct > 4.0 && t50.thdPct < 12.0, num (t50.thdPct, 2) + " %");
         check ("Tube 100: stronger (THD > 1.5x Tube 50, < 20 %)", t100.thdPct > 1.5 * t50.thdPct && t100.thdPct < 20.0, num (t100.thdPct, 2) + " %");
@@ -423,7 +423,7 @@ int main()
             }
         }
         const auto q = measure (renderSine (Which::analog, 50.0, binFor (1000.0), -30.0), binFor (1000.0), -30.0);
-        check ("Analog 50 at -30 dBFS: practically clean (THD < 0.2 %)", q.thdPct < 0.2, num (q.thdPct, 3) + " %");
+        check ("Analog 50 at -30 dBFS: only a trace of colour (THD < 0.6 %)", q.thdPct < 0.6, num (q.thdPct, 3) + " %");
     }
 
     std::puts ("Harmonic distortion vs frequency (Analog 50 at -9 dBFS): Beta keeps the bass clean");
@@ -689,17 +689,17 @@ int main()
         const Curve curves[] = { { "Tube", tone::tubeBands, tone::numTubeBands, -1.2 }, { "Analog", tone::analogBands, tone::numAnalogBands, -2.0 } };
 
         // The curves at Intensity 50 are exactly as specified
-        check ("Tube curve at 50 (Beta): bell 134 Hz +2.2 dB Q 1.10, bell 466 Hz +1.6 dB Q 0.92, high shelf 4 kHz +1.8 dB Q 1.32",
+        check ("Tube curve at 50 (Beta): bell 134 Hz +2.5 dB Q 1.10, bell 466 Hz +1.85 dB Q 0.92, high shelf 4 kHz +2.05 dB Q 1.32",
                tone::numTubeBands == 3
-               && tone::tubeBands[0].shape == tone::bell && tone::tubeBands[0].freq == 134.0 && tone::tubeBands[0].gainDbAt50 == 2.2 && tone::tubeBands[0].q == 1.10
-               && tone::tubeBands[1].shape == tone::bell && tone::tubeBands[1].freq == 466.0 && tone::tubeBands[1].gainDbAt50 == 1.6 && tone::tubeBands[1].q == 0.92
-               && tone::tubeBands[2].shape == tone::highShelf && tone::tubeBands[2].freq == 4000.0 && tone::tubeBands[2].gainDbAt50 == 1.8 && tone::tubeBands[2].q == 1.32);
-        check ("Analog curve at 50 (Beta): low shelf 80 Hz +1.5 Q 0.70, bells 220 Hz +1.2 Q 0.80 / 3.2 kHz +1.0 Q 1.00, high shelf 12 kHz +1.0 Q 0.70",
+               && tone::tubeBands[0].shape == tone::bell && tone::tubeBands[0].freq == 134.0 && tone::tubeBands[0].gainDbAt50 == 2.5 && tone::tubeBands[0].q == 1.10
+               && tone::tubeBands[1].shape == tone::bell && tone::tubeBands[1].freq == 466.0 && tone::tubeBands[1].gainDbAt50 == 1.85 && tone::tubeBands[1].q == 0.92
+               && tone::tubeBands[2].shape == tone::highShelf && tone::tubeBands[2].freq == 4000.0 && tone::tubeBands[2].gainDbAt50 == 2.05 && tone::tubeBands[2].q == 1.32);
+        check ("Analog curve at 50 (Beta): low shelf 80 Hz +1.7 Q 0.70, bells 220 Hz +1.4 Q 0.80 / 3.2 kHz +1.15 Q 1.00, high shelf 12 kHz +1.15 Q 0.70",
                tone::numAnalogBands == 4
-               && tone::analogBands[0].shape == tone::lowShelf && tone::analogBands[0].freq == 80.0 && tone::analogBands[0].gainDbAt50 == 1.5 && tone::analogBands[0].q == 0.70
-               && tone::analogBands[1].shape == tone::bell && tone::analogBands[1].freq == 220.0 && tone::analogBands[1].gainDbAt50 == 1.2 && tone::analogBands[1].q == 0.80
-               && tone::analogBands[2].shape == tone::bell && tone::analogBands[2].freq == 3200.0 && tone::analogBands[2].gainDbAt50 == 1.0 && tone::analogBands[2].q == 1.00
-               && tone::analogBands[3].shape == tone::highShelf && tone::analogBands[3].freq == 12000.0 && tone::analogBands[3].gainDbAt50 == 1.0 && tone::analogBands[3].q == 0.70);
+               && tone::analogBands[0].shape == tone::lowShelf && tone::analogBands[0].freq == 80.0 && tone::analogBands[0].gainDbAt50 == 1.7 && tone::analogBands[0].q == 0.70
+               && tone::analogBands[1].shape == tone::bell && tone::analogBands[1].freq == 220.0 && tone::analogBands[1].gainDbAt50 == 1.4 && tone::analogBands[1].q == 0.80
+               && tone::analogBands[2].shape == tone::bell && tone::analogBands[2].freq == 3200.0 && tone::analogBands[2].gainDbAt50 == 1.15 && tone::analogBands[2].q == 1.00
+               && tone::analogBands[3].shape == tone::highShelf && tone::analogBands[3].freq == 12000.0 && tone::analogBands[3].gainDbAt50 == 1.15 && tone::analogBands[3].q == 0.70);
 
         // Each band lands exactly at its gain (bells at the centre, shelves fully beyond their midpoint)
         // at 50, twice that at 100, nothing at 0

@@ -588,8 +588,7 @@ void EqGraph::drawCurves (juce::Graphics& g, juce::Rectangle<float> area)
         else        total.lineTo (x, yTotal);
     }
 
-    // Every band's own curve, all at once: a thin line in its colour, no fill.
-    // A dotted line marks where each band's frequency lands (from its tag to the 0 dB line).
+    // Every band's own curve, all at once: a thin line in its colour, no fill
     if (! eqBypassed)
     {
         for (int n = 0; n < numNodes; ++n)
@@ -598,11 +597,6 @@ void EqGraph::drawCurves (juce::Graphics& g, juce::Rectangle<float> area)
                 continue;
 
             const auto colour = nodeColour (n);
-            const auto pos = nodePosition (n);
-            const float dashes[] = { 2.0f, 3.0f };
-            g.setColour (colour.withAlpha (0.55f));
-            g.drawDashedLine (juce::Line<float> (pos.x, pos.y, pos.x, zeroY), dashes, 2, 1.0f);
-
             const auto& c = bandCurveDb[(size_t) n];
             juce::Path band;
             for (int i = 0; i <= numPoints; ++i)
@@ -612,10 +606,8 @@ void EqGraph::drawCurves (juce::Graphics& g, juce::Rectangle<float> area)
                 if (i == 0) band.startNewSubPath (x, y);
                 else        band.lineTo (x, y);
             }
-            const bool isSel = (n == selected);
-            g.setColour (colour.withAlpha (isSel ? 0.85f : 0.55f));
-            g.strokePath (band, juce::PathStrokeType (isSel ? 1.5f : 1.2f, juce::PathStrokeType::curved,
-                                                      juce::PathStrokeType::rounded));
+            g.setColour (colour.withAlpha (0.55f));   // the selected band looks the same as the others
+            g.strokePath (band, juce::PathStrokeType (0.9f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
         }
     }
 
@@ -624,7 +616,7 @@ void EqGraph::drawCurves (juce::Graphics& g, juce::Rectangle<float> area)
     totalFill.lineTo (area.getRight(), zeroY);
     totalFill.lineTo (area.getX(), zeroY);
     totalFill.closeSubPath();
-    g.setColour (colours::curve.withAlpha (0.072f));   // 20% stronger than 2.0 (0.06), still see-through
+    g.setColour (colours::curve.withAlpha (0.0864f));  // Beta 2.2: 20% stronger than Beta 2.1 (0.072), still see-through
     g.fillPath (totalFill);
 
     g.setColour (colours::curve.withAlpha (eqBypassed ? 0.3f : 1.0f));

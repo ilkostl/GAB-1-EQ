@@ -224,7 +224,7 @@ struct TubeShape
 struct AnalogVoicing
 {
     double drive = 1.25;          // input drive at Intensity 50 (amount 1)
-    double classABias = 0.18;     // class A asymmetry -> 2nd harmonic leads the 3rd at moderate drive
+    double classABias = 0.45;     // class A asymmetry: a warm, mostly-2nd colour; the 3rd stays low until Intensity ~75
     double classAFloor = 0.75;    // class A slope never below this: no choking on huge peaks
     double coreFreq = 90.0;       // flux filter corner (Hz): the core works hardest below this
     double coreLoss = 0.10;       // the core never takes more than this fraction of the bass (-0.9 dB)
@@ -236,7 +236,7 @@ struct AnalogVoicing
 
 struct TubeVoicing
 {
-    double drive = 0.26;          // input drive per amount (old Intensity 50 = amount 1)
+    double drive = 0.32;          // input drive per amount (Beta 2.1: 0.26; about 2 dB more 2nd harmonic)
     double bias = 0.50;           // triode asymmetry: mostly 2nd harmonic
     double floor = 0.0;           // no slope floor: the original Tube curve
     double levelRefPeak = 0.25;   // level match on total loudness
@@ -598,16 +598,16 @@ namespace tone
     struct Band { int shape; double freq, gainDbAt50, q; };
 
     constexpr int maxBands = 4;
-    // GAB-2 EQ Beta: met in the middle - noticeable warmth, not exaggerated (2.0's values in brackets)
-    constexpr Band tubeBands[maxBands]   = { { bell, 134.0, 2.2, 1.10 },          // (2.6)
-                                             { bell, 466.0, 1.6, 0.92 },          // (2.6)
-                                             { highShelf, 4000.0, 1.8, 1.32 },    // (2040 Hz, 2.6)
+    // GAB-2 EQ Beta 2.2: Beta 2.1's curves + 15% (earlier values in brackets)
+    constexpr Band tubeBands[maxBands]   = { { bell, 134.0, 2.5, 1.10 },          // (2.0: 2.6, Beta 2.1: 2.2)
+                                             { bell, 466.0, 1.85, 0.92 },         // (2.0: 2.6, Beta 2.1: 1.6)
+                                             { highShelf, 4000.0, 2.05, 1.32 },   // (2.0: 2040 Hz 2.6, Beta 2.1: 1.8)
                                              { bell, 1000.0, 0.0, 1.0 } };
     constexpr int numTubeBands = 3;
-    constexpr Band analogBands[maxBands] = { { lowShelf, 80.0, 1.5, 0.70 },       // (2.0)
-                                             { bell, 220.0, 1.2, 0.80 },          // (1.5)
-                                             { bell, 3200.0, 1.0, 1.00 },         // (1.5)
-                                             { highShelf, 12000.0, 1.0, 0.70 } }; // (2.0)
+    constexpr Band analogBands[maxBands] = { { lowShelf, 80.0, 1.7, 0.70 },       // (2.0: 2.0, Beta 2.1: 1.5)
+                                             { bell, 220.0, 1.4, 0.80 },          // (2.0: 1.5, Beta 2.1: 1.2)
+                                             { bell, 3200.0, 1.15, 1.00 },        // (2.0: 1.5, Beta 2.1: 1.0)
+                                             { highShelf, 12000.0, 1.15, 0.70 } }; // (2.0: 2.0, Beta 2.1: 1.0)
     constexpr int numAnalogBands = 4;
 
     // amount: 0 = off, 1 = Intensity 50, 2 = Intensity 100
