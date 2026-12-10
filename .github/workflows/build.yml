@@ -1,0 +1,100 @@
+# Builds GAB-1 COMP on GitHub's free Mac and Windows machines and puts the
+# finished downloads (ready-made .zip files) on a GitHub release page.
+
+name: Build GAB-1 COMP
+
+on:
+  push:
+    branches: [gab-1-comp]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  # Makes the release page for this version (once); the builds add their files to it
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.v.outputs.tag }}
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        run: |
+          VERSION=$(sed -n 's/^project(GAB1COMP VERSION \([0-9.]*\)).*/\1/p' CMakeLists.txt)
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=gab-1-comp-v$VERSION" >> "$GITHUB_OUTPUT"
+      - name: Create release page
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ steps.v.outputs.tag }}"
+          gh release view "$TAG" >/dev/null 2>&1 || \
+          gh release create "$TAG" --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "GAB-1 COMP ${{ steps.v.outputs.version }} (test build)" \
+            --notes "GAB-1 COMP compressor by Elteko Sound Design. Mac: VST3 + AU + standalone app (Apple Silicon and Intel), with an installer script. Windows: VST3 + standalone .exe."
+
+  build:
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            artifact: GAB-1-COMP-Mac-VST3-AU
+            zip: GAB-1-COMP-Mac.zip
+            timeout: 40
+          # Same universal Mac plugin, built on GitHub's Intel Macs (a backup
+          # route for when the Apple Silicon machines are busy)
+          - os: macos-15-intel
+            artifact: GAB-1-COMP-Mac-VST3-AU-intel-built
+            zip: GAB-1-COMP-Mac.zip
+            timeout: 60
+          - os: windows-2022
+            artifact: GAB-1-COMP-Windows-VST3
+            zip: GAB-1-COMP-Windows.zip
+            timeout: 60
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: ${{ matrix.timeout }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        run: cmake --build build --config Release --parallel 4
+
+      - name: Package (Mac)
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p "out/GAB-1 COMP"
+          cp -R "build/GAB1COMP_artefacts/Release/VST3/GAB-1 COMP.vst3" "out/GAB-1 COMP/"
+          cp -R "build/GAB1COMP_artefacts/Release/AU/GAB-1 COMP.component" "out/GAB-1 COMP/"
+          cp -R "build/GAB1COMP_artefacts/Release/Standalone/GAB-1 COMP.app" "out/GAB-1 COMP/"
+          codesign --force --deep --sign - "out/GAB-1 COMP/GAB-1 COMP.vst3" "out/GAB-1 COMP/GAB-1 COMP.component" "out/GAB-1 COMP/GAB-1 COMP.app"
+          cp "Packaging/Install Downloaded GAB-1 COMP (Mac).command" "out/GAB-1 COMP/"
+          chmod +x "out/GAB-1 COMP/"*.command
+          cd out && ditto -c -k --sequesterRsrc --keepParent "GAB-1 COMP" "../${{ matrix.zip }}"
+
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force "out/GAB-1 COMP" | Out-Null
+          Copy-Item -Recurse "build/GAB1COMP_artefacts/Release/VST3/GAB-1 COMP.vst3" "out/GAB-1 COMP/"
+          Copy-Item "build/GAB1COMP_artefacts/Release/Standalone/GAB-1 COMP.exe" "out/GAB-1 COMP/"
+          Compress-Archive -Path "out/GAB-1 COMP" -DestinationPath "${{ matrix.zip }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: out
+
+      - name: Add the .zip to the release page
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ needs.prepare.outputs.tag }}" "${{ matrix.zip }}" --clobber

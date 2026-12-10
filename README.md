@@ -1,0 +1,61 @@
+# GAB-1 COMP — Compressor
+*Elteko Sound Design*
+
+A plain, mainstream, all-round compressor in the same family as GAB-1 EQ. One clean sound, no modes.
+
+> This branch (`gab-1-comp`) is its own project. GAB-1 EQ lives on `main` and GAB-2 EQ on its own branches; nothing here touches them. GAB-1 COMP has its own plugin IDs, so it loads beside the EQs.
+
+## Controls
+
+| Control | Range | Default |
+|---|---|---|
+| Threshold | -60 to 0 dB | -18 dB |
+| Ratio | 1:1 to 10:1 (3:1 at 12 o'clock) | 4:1 |
+| Knee | 0 (hard) to 12 dB (very soft) | 6 dB |
+| Attack | 0.1 to 100 ms | 10 ms |
+| Release | 10 ms to 2 s | 150 ms |
+| AUTO (release) | on/off | off |
+| Sidechain high-pass | Off, 20 to 500 Hz | Off |
+| Makeup | 0 to +24 dB | 0 dB |
+| Mix (dry/wet) | 0 to 100 % | 100 % |
+| COMP ON / OFF | same switch as the DAW's bypass | on |
+
+- **Knee:** spreads the change from no compression to the full ratio over the knee width, centred on the threshold. At 12 dB, compression starts gently 6 dB below the threshold.
+- **Auto release:** adapts to the music. After short peaks it lets go quickly (about 50 ms), so it doesn't pump. Under longer, steady compression it lets go slowly (about 1 s), so sustained material stays smooth. The release knob is dimmed while AUTO is on.
+- **Sidechain high-pass:** only the detector hears this filter, never your audio. Raise it so kick and bass don't make the whole mix duck.
+- **Mix:** parallel compression. The compressor adds no delay (no look-ahead, no oversampling), so the dry and compressed signals are always sample-aligned. The dry path is set up to be delayed by the same amount if that ever changes. A test confirms a 50 % mix equals the exact average of dry and wet, sample for sample.
+- **Stereo-linked:** both channels always get the same gain, so the stereo image never shifts.
+
+## Display
+
+- **Gain reduction meter (GR):** large bar hanging from the top, with a square-root scale, so the first few dB have plenty of room. It rises at once and falls back smoothly. A white line holds the peak for 1.5 s, and the number shows the highest reduction of each quarter second, so it's steady enough to read.
+- **Gain reduction history:** the last 5 seconds, with the input level shown faintly from the bottom so you can see what triggers it.
+- **Transfer curve:** input level vs output level with the knee shaded. The dot shows where the signal is right now.
+- **IN / OUT meters** with peak hold.
+
+Double-click a knob to reset it, hold Shift while dragging for fine moves, click a value to type one.
+
+## Sound quality
+
+- No clicks or zipper noise: every setting glides smoothly (two-stage smoother). With knobs slammed end to end while playing, click energy stays below -90 dB.
+- Ratio 1:1, Mix 0 % and COMP OFF all give back the input exactly.
+- Same sound at any buffer size. Zero latency. Mono and stereo, any sample rate.
+
+## Getting it
+
+Every push builds Mac (VST3, AU, standalone; Apple Silicon and Intel) and Windows (VST3, standalone) on GitHub, and puts **GAB-1-COMP-Mac.zip** and **GAB-1-COMP-Windows.zip** on the release page for that version. On a Mac, run **Install Downloaded GAB-1 COMP (Mac).command** from the zip (first time: right-click > Open). It copies the plugins into place and clears macOS's download block.
+
+The double-click build scripts (**Build and Install on Mac.command**, **Build and Install on Windows.bat**) work the same way as for GAB-1 EQ.
+
+## Project layout
+
+```
+Source/CompMath.h        gain curve, knee, timing, sidechain filter (plain C++)
+Source/PluginProcessor.* audio processing and parameters
+Source/Displays.*        transfer curve, gain reduction history, meters
+Source/PluginEditor.*    window layout and knobs
+Source/LookAndFeel.h     colours and knob drawing (shared style with GAB-1 EQ)
+Tests/                   accuracy, timing, mix alignment, click and save/restore tests
+```
+
+Built with JUCE 8 (downloaded automatically during the build).

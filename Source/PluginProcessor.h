@@ -1,0 +1,114 @@
+// GAB-1 COMP - Compressor by Elteko Sound Design
+
+#pragma once
+
+#include <juce_audio_processors/juce_audio_processors.h>
+#include "CompMath.h"
+#include "Parameters.h"
+
+// Hands values from the audio thread to the display without locks: the audio
+// side keeps the highest value since the display last looked.
+class PeakHandoff
+{
+public:
+    void push (float v) noexcept
+    {
+        auto old = value.load (std::memory_order_relaxed);
+        while (v > old && ! value.compare_exchange_weak (old, v, std::memory_order_relaxed)) {}
+    }
+
+    // Returns the highest value since the last call (or `fallback` if nothing came)
+    float take (float fallback) noexcept
+    {
+        const float v = value.exchange (empty, std::memory_order_relaxed);
+        return v == empty ? fallback : v;
+    }
+
+private:
+    static constexpr float empty = -1.0e30f;
+    std::atomic<float> value { empty };
+};
+
+class CompProcessor : public juce::AudioProcessor
+{
+public:
+    CompProcessor();
+    ~CompProcessor() override = default;
+
+    //==============================================================================
+    void prepareToPlay (double sampleRate, int samplesPerBlock) override;
+    void releaseResources() override {}
+    void reset() override;
+    bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
+    void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    using AudioProcessor::processBlock;
+
+    //==============================================================================
+    juce::AudioProcessorEditor* createEditor() override;
+    bool hasEditor() const override { return true; }
+
+    const juce::String getName() const override { return JucePlugin_Name; }
+    bool acceptsMidi() const override { return false; }
+    bool producesMidi() const override { return false; }
+    bool isMidiEffect() const override { return false; }
+    double getTailLengthSeconds() const override { return 0.0; }
+
+    int getNumPrograms() override { return 1; }
+    int getCurrentProgram() override { return 0; }
+    void setCurrentProgram (int) override {}
+    const juce::String getProgramName (int) override { return {}; }
+    void changeProgramName (int, const juce::String&) override {}
+
+    void getStateInformation (juce::MemoryBlock& destData) override;
+    void setStateInformation (const void* data, int sizeInBytes) override;
+
+    //==============================================================================
+    static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
+
+    // Compressor on/off (linked to the DAW's own bypass)
+    bool isCompBypassed() const { return bypassRaw->load() > 0.5f; }
+    juce::AudioProcessorParameter* getBypassParameter() const override { return bypassParam; }
+
+    // Delay of the compressed (wet) path, in samples. The dry path for MIX is
+    // delayed by the same amount so the two always line up. Currently 0: no
+    // look-ahead, no oversampling, so the plugin adds no latency at all.
+    static constexpr int wetLatencySamples = 0;
+
+    // Meter feeds for the display (highest value since the display last read)
+    PeakHandoff meterGainReduction;  // dB, positive = reduction
+    PeakHandoff meterInput;          // dBFS peak, before the compressor
+    PeakHandoff meterOutput;         // dBFS peak, after everything
+    PeakHandoff meterDetector;       // dBFS peak the detector hears (after sidechain HPF)
+
+    juce::AudioProcessorValueTreeState apvts;
+
+private:
+    void readTargets (bool snap);
+
+    static constexpr int maxChannels = 2;
+
+    std::atomic<float>* thresholdRaw = nullptr;
+    std::atomic<float>* ratioRaw = nullptr;
+    std::atomic<float>* kneeRaw = nullptr;
+    std::atomic<float>* attackRaw = nullptr;
+    std::atomic<float>* releaseRaw = nullptr;
+    std::atomic<float>* autoRelRaw = nullptr;
+    std::atomic<float>* scHpfRaw = nullptr;
+    std::atomic<float>* makeupRaw = nullptr;
+    std::atomic<float>* mixRaw = nullptr;
+    std::atomic<float>* bypassRaw = nullptr;
+    juce::AudioProcessorParameter* bypassParam = nullptr;
+
+    gabcomp::Smoother threshold, ratio, knee, logAttack, logRelease, autoMix,
+                      logHpf, makeup, mix, onMix;
+
+    gabcomp::HighPass hpf;
+    std::array<gabcomp::HighPassState, maxChannels> hpfState;
+    gabcomp::Envelope manualEnv;
+    gabcomp::AutoRelease autoEnv;
+
+    double fastRelCoeff = 0.0, slowAttCoeff = 0.0, slowRelCoeff = 0.0;
+    double sampleRate = 44100.0;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (CompProcessor)
+};
