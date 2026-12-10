@@ -26,6 +26,9 @@ public:
     void setSelectedNode (int node);
     int getSelectedNode() const { return selected; }
 
+    // Curve line widths follow the window: 1 = the smallest window size (the base widths)
+    void setLineScale (float s) { if (s != lineScale) { lineScale = s; repaint(); } }
+
     // Picks up new settings and analyzer audio; called 30 times a second.
     void refresh();
 
@@ -86,6 +89,7 @@ private:
     int ringPos = 0;
     bool analyzerVisible = false;
     bool eqBypassed = false;
+    float lineScale = 1.0f;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (EqGraph)
 };

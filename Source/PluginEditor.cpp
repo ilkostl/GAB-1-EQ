@@ -1180,6 +1180,7 @@ void Gab1Editor::resized()
     auto controls = area.removeFromBottom (juce::roundToInt (area.getHeight() * 0.44f));
     area.removeFromBottom (px (10.0f));
     graph.setBounds (area);
+    graph.setLineScale (juce::jmax (1.0f, windowScale / minWindowScale));   // curve lines grow with the window
 
     // Sizes that follow the window: above the base size knobs at half the window's rate and value
     // text at a quarter; below it both at the full rate

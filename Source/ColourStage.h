@@ -597,18 +597,21 @@ namespace tone
     enum Shape { bell = 0, lowShelf = 1, highShelf = 2 };
     struct Band { int shape; double freq, gainDbAt50, q; };
 
-    constexpr int maxBands = 4;
-    // GAB-2 EQ Beta 2.2: Beta 2.1's curves + 15% (earlier values in brackets)
-    constexpr Band tubeBands[maxBands]   = { { bell, 134.0, 2.5, 1.10 },          // (2.0: 2.6, Beta 2.1: 2.2)
-                                             { bell, 466.0, 1.85, 0.92 },         // (2.0: 2.6, Beta 2.1: 1.6)
-                                             { highShelf, 4000.0, 2.05, 1.32 },   // (2.0: 2040 Hz 2.6, Beta 2.1: 1.8)
+    constexpr int maxBands = 5;
+    // GAB-2 EQ Beta 2.3: Tube's high shelf 2.05 -> 1.4 dB; Analog gets a gentle 1 kHz cut (800-1400 Hz
+    // sounded too present) and its 3.2 kHz bell moves up to 5 kHz (Beta 2.2 values in brackets)
+    constexpr Band tubeBands[maxBands]   = { { bell, 134.0, 2.5, 1.10 },
+                                             { bell, 466.0, 1.85, 0.92 },
+                                             { highShelf, 4000.0, 1.4, 1.32 },    // (2.05)
+                                             { bell, 1000.0, 0.0, 1.0 },
                                              { bell, 1000.0, 0.0, 1.0 } };
     constexpr int numTubeBands = 3;
-    constexpr Band analogBands[maxBands] = { { lowShelf, 80.0, 1.7, 0.70 },       // (2.0: 2.0, Beta 2.1: 1.5)
-                                             { bell, 220.0, 1.4, 0.80 },          // (2.0: 1.5, Beta 2.1: 1.2)
-                                             { bell, 3200.0, 1.15, 1.00 },        // (2.0: 1.5, Beta 2.1: 1.0)
-                                             { highShelf, 12000.0, 1.15, 0.70 } }; // (2.0: 2.0, Beta 2.1: 1.0)
-    constexpr int numAnalogBands = 4;
+    constexpr Band analogBands[maxBands] = { { lowShelf, 80.0, 1.7, 0.70 },
+                                             { bell, 220.0, 1.4, 0.80 },
+                                             { bell, 1000.0, -1.0, 0.90 },        // (new)
+                                             { bell, 5000.0, 1.2, 1.00 },         // (3200 Hz +1.15)
+                                             { highShelf, 12000.0, 1.15, 0.70 } };
+    constexpr int numAnalogBands = 5;
 
     // amount: 0 = off, 1 = Intensity 50, 2 = Intensity 100
     inline SvfCoeffs bandCoeffs (const Band& b, double amount, double sampleRate)

@@ -606,12 +606,12 @@ void EqGraph::drawCurves (juce::Graphics& g, juce::Rectangle<float> area)
                 if (i == 0) band.startNewSubPath (x, y);
                 else        band.lineTo (x, y);
             }
-            g.setColour (colour.withAlpha (0.55f));   // the selected band looks the same as the others
-            g.strokePath (band, juce::PathStrokeType (0.9f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+            g.setColour (colour.withAlpha (0.55f));   // the selected band looks the same as the others (Beta 2.3: 1.05 px at the smallest window, was 0.9)
+            g.strokePath (band, juce::PathStrokeType (1.05f * lineScale, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
         }
     }
 
-    // Overall EQ curve
+    // Overall EQ curve (Beta 2.3: 2.42 px at the smallest window, 10% thicker than 2.2)
     juce::Path totalFill (total);
     totalFill.lineTo (area.getRight(), zeroY);
     totalFill.lineTo (area.getX(), zeroY);
@@ -620,7 +620,7 @@ void EqGraph::drawCurves (juce::Graphics& g, juce::Rectangle<float> area)
     g.fillPath (totalFill);
 
     g.setColour (colours::curve.withAlpha (eqBypassed ? 0.3f : 1.0f));
-    g.strokePath (total, juce::PathStrokeType (2.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    g.strokePath (total, juce::PathStrokeType (2.42f * lineScale, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 
     if (eqBypassed)
     {

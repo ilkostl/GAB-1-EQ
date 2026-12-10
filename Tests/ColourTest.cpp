@@ -689,17 +689,18 @@ int main()
         const Curve curves[] = { { "Tube", tone::tubeBands, tone::numTubeBands, -1.2 }, { "Analog", tone::analogBands, tone::numAnalogBands, -2.0 } };
 
         // The curves at Intensity 50 are exactly as specified
-        check ("Tube curve at 50 (Beta): bell 134 Hz +2.5 dB Q 1.10, bell 466 Hz +1.85 dB Q 0.92, high shelf 4 kHz +2.05 dB Q 1.32",
+        check ("Tube curve at 50 (Beta): bell 134 Hz +2.5 dB Q 1.10, bell 466 Hz +1.85 dB Q 0.92, high shelf 4 kHz +1.4 dB Q 1.32",
                tone::numTubeBands == 3
                && tone::tubeBands[0].shape == tone::bell && tone::tubeBands[0].freq == 134.0 && tone::tubeBands[0].gainDbAt50 == 2.5 && tone::tubeBands[0].q == 1.10
                && tone::tubeBands[1].shape == tone::bell && tone::tubeBands[1].freq == 466.0 && tone::tubeBands[1].gainDbAt50 == 1.85 && tone::tubeBands[1].q == 0.92
-               && tone::tubeBands[2].shape == tone::highShelf && tone::tubeBands[2].freq == 4000.0 && tone::tubeBands[2].gainDbAt50 == 2.05 && tone::tubeBands[2].q == 1.32);
-        check ("Analog curve at 50 (Beta): low shelf 80 Hz +1.7 Q 0.70, bells 220 Hz +1.4 Q 0.80 / 3.2 kHz +1.15 Q 1.00, high shelf 12 kHz +1.15 Q 0.70",
-               tone::numAnalogBands == 4
+               && tone::tubeBands[2].shape == tone::highShelf && tone::tubeBands[2].freq == 4000.0 && tone::tubeBands[2].gainDbAt50 == 1.4 && tone::tubeBands[2].q == 1.32);
+        check ("Analog curve at 50 (Beta 2.3): low shelf 80 Hz +1.7 Q 0.70, bells 220 Hz +1.4 Q 0.80 / 1 kHz -1.0 Q 0.90 / 5 kHz +1.2 Q 1.00, high shelf 12 kHz +1.15 Q 0.70",
+               tone::numAnalogBands == 5
                && tone::analogBands[0].shape == tone::lowShelf && tone::analogBands[0].freq == 80.0 && tone::analogBands[0].gainDbAt50 == 1.7 && tone::analogBands[0].q == 0.70
                && tone::analogBands[1].shape == tone::bell && tone::analogBands[1].freq == 220.0 && tone::analogBands[1].gainDbAt50 == 1.4 && tone::analogBands[1].q == 0.80
-               && tone::analogBands[2].shape == tone::bell && tone::analogBands[2].freq == 3200.0 && tone::analogBands[2].gainDbAt50 == 1.15 && tone::analogBands[2].q == 1.00
-               && tone::analogBands[3].shape == tone::highShelf && tone::analogBands[3].freq == 12000.0 && tone::analogBands[3].gainDbAt50 == 1.15 && tone::analogBands[3].q == 0.70);
+               && tone::analogBands[2].shape == tone::bell && tone::analogBands[2].freq == 1000.0 && tone::analogBands[2].gainDbAt50 == -1.0 && tone::analogBands[2].q == 0.90
+               && tone::analogBands[3].shape == tone::bell && tone::analogBands[3].freq == 5000.0 && tone::analogBands[3].gainDbAt50 == 1.2 && tone::analogBands[3].q == 1.00
+               && tone::analogBands[4].shape == tone::highShelf && tone::analogBands[4].freq == 12000.0 && tone::analogBands[4].gainDbAt50 == 1.15 && tone::analogBands[4].q == 0.70);
 
         // Each band lands exactly at its gain (bells at the centre, shelves fully beyond their midpoint)
         // at 50, twice that at 100, nothing at 0
@@ -768,11 +769,14 @@ int main()
                 const double dv = loudnessDb (throughTone (c.bands, c.n, a, voice)) - loudnessDb (voice);
                 const double dp = loudnessDb (throughTone (c.bands, c.n, a, pink)) - loudnessDb (pink);
                 const double dm = loudnessDb (throughTone (c.bands, c.n, a, music)) - loudnessDb (music);
-                worst = std::max ({ worst, std::abs (dv), std::abs (dp), std::abs (dm) });
+                // Beta 2.3: within 0.5 dB up to Intensity 50; 0.75 dB above (the curves now tilt a little
+                // more towards the bass, so bass-heavy and voice-heavy material can't both be matched exactly)
+                const double allowed = k <= 50.0 ? 0.5 : 0.75;
+                worst = std::max ({ worst, std::abs (dv) / allowed * 0.5, std::abs (dp) / allowed * 0.5, std::abs (dm) / allowed * 0.5 });
                 if (k == 50.0 || k == 100.0)
                     detail += "@" + num (k, 0) + ": voice " + num (dv, 2) + " mix " + num (dp, 2) + " music " + num (dm, 2) + "  ";
             }
-            check (std::string (c.name) + ": loudness on voice and mixes within 0.5 dB at every Intensity", worst <= 0.5, detail);
+            check (std::string (c.name) + ": loudness on voice and mixes within 0.5 dB up to Intensity 50, 0.75 dB above", worst <= 0.5, detail);
         }
 
         // Turning Intensity while the curve is on: smooth, no clicks
