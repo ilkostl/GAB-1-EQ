@@ -45,10 +45,19 @@ jobs:
             artifact: GAB-1-COMP-Mac-VST3-AU
             zip: GAB-1-COMP-Mac.zip
             timeout: 40
-          # Same universal Mac plugin, built on GitHub's Intel Macs (a backup
-          # route for when the Apple Silicon machines are busy)
+          # The same universal Mac plugin, built on other kinds of GitHub Mac
+          # machines: backup routes for when one kind is busy. Whichever
+          # finishes first puts GAB-1-COMP-Mac.zip on the release page.
+          - os: macos-15
+            artifact: GAB-1-COMP-Mac-VST3-AU-macos15-built
+            zip: GAB-1-COMP-Mac.zip
+            timeout: 40
           - os: macos-15-intel
             artifact: GAB-1-COMP-Mac-VST3-AU-intel-built
+            zip: GAB-1-COMP-Mac.zip
+            timeout: 60
+          - os: macos-26-intel
+            artifact: GAB-1-COMP-Mac-VST3-AU-intel26-built
             zip: GAB-1-COMP-Mac.zip
             timeout: 60
           - os: windows-2022
