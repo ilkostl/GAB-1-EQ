@@ -31,6 +31,7 @@ public:
     }
 
     void paintButton (juce::Graphics&, bool highlighted, bool down) override;
+    void setAccent (juce::Colour c) { if (c != colour) { colour = c; repaint(); } }
 
 private:
     juce::Colour colour;
@@ -102,21 +103,22 @@ private:
     gabcomp::GrHistory history;
     gabcomp::Meter inMeter, grMeter, outMeter;
 
-    KnobSlot threshold, ratio, knee, attack, release, hpf, makeup, mix;
+    KnobSlot threshold, ratio, knee, attack, release, hpf, lpf, makeup, mix;
     std::array<Panel, 4> panels;
 
     juce::TextButton resetButton { "RESET" };
     ConfirmOverlay confirm;
     SwitchButton onButton { gabcomp::colours::curve, true };
     SwitchButton autoButton { gabcomp::accent::release, false };
+    SwitchButton infButton { gabcomp::accent::ratio, false };
     SwitchButton extButton { gabcomp::accent::sidechain, false };
     SwitchButton listenButton { gabcomp::accent::sidechain, false };
-    std::unique_ptr<APVTS::ButtonAttachment> autoAttachment, extAttachment, listenAttachment;
+    std::unique_ptr<APVTS::ButtonAttachment> autoAttachment, extAttachment, listenAttachment, infAttachment;
 
     juce::Rectangle<int> headerArea, hintArea, titleArea, bylineArea;
     float uiScale = 1.0f;
     int meterInset = 8;
-    bool releaseDimmed = false;
+    bool releaseDimmed = false, ratioDimmed = false, noSignal = false, pushing = false;
     double lastTick = 0.0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (CompEditor)

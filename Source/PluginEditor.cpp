@@ -6,7 +6,7 @@ using namespace gabcomp;
 
 namespace
 {
-    constexpr int baseWidth = 1000, baseHeight = 527;
+    constexpr int baseWidth = 1000, baseHeight = 533;
     constexpr float minWindowScale = 0.8f;            // 800 x 444: also the size it opens at
     // Text follows GAB-2 EQ's rules, calibrated so that at the opening size every font matches the
     // EQ's opening size (its text is 0.8045 of full size there)
@@ -49,8 +49,27 @@ void SwitchButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
     }
 
     g.setColour (ink);
-    g.setFont (uiFont (12.0f * textScale, true));
-    g.drawText (getButtonText(), textArea, juce::Justification::centred);
+    const auto text = getButtonText();
+    if (text.startsWithChar ((juce::juce_wchar) 0x221e))
+    {
+        // "∞ : 1" with the infinity sign drawn larger, so it isn't tiny next to the 1
+        const auto big = uiFont (19.0f * textScale, true), small = uiFont (12.0f * textScale, true);
+        const auto rest = text.substring (1);
+        const float wBig = juce::GlyphArrangement::getStringWidth (big, text.substring (0, 1));
+        const float wRest = juce::GlyphArrangement::getStringWidth (small, rest);
+        const float x0 = textArea.getCentreX() - (wBig + wRest) * 0.5f;
+        g.setFont (big);
+        g.drawText (text.substring (0, 1), juce::Rectangle<float> (x0, textArea.getY() - 1.5f * textScale, wBig + 2.0f, textArea.getHeight()),
+                    juce::Justification::centredLeft);
+        g.setFont (small);
+        g.drawText (rest, juce::Rectangle<float> (x0 + wBig, textArea.getY(), wRest + 2.0f, textArea.getHeight()),
+                    juce::Justification::centredLeft);
+    }
+    else
+    {
+        g.setFont (uiFont (12.0f * textScale, true));
+        g.drawText (text, textArea, juce::Justification::centred);
+    }
 }
 
 //==============================================================================
@@ -119,17 +138,42 @@ CompEditor::CompEditor (CompProcessor& p)
     setupKnob (attack,    attackId,    "ATTACK",    accent::attack);
     setupKnob (release,   releaseId,   "RELEASE",   accent::release);
     setupKnob (hpf,       scHpfId,     "HIGH-PASS", accent::sidechain);
+    setupKnob (lpf,       scLpfId,     "LOW-PASS",  accent::sidechain, 1.0f);   // arc fills from the right (Off = 20 kHz)
     setupKnob (makeup,    makeupId,    "MAKEUP",    accent::output);
     setupKnob (mix,       mixId,       "MIX",       accent::output);
 
     panels[0] = { "COMPRESSION", {}, {}, { &threshold, &ratio, &knee } };
     panels[1] = { "TIMING",      {}, {}, { &attack, &release } };
-    panels[2] = { "SIDECHAIN",   {}, {}, { &hpf } };
+    panels[2] = { "SIDECHAIN",   {}, {}, { &hpf, &lpf } };
     panels[3] = { "OUTPUT",      {}, {}, { &makeup, &mix } };
 
     autoButton.setButtonText ("AUTO");
     autoButton.setTooltip ("Auto release: adapts to the music (fast after short peaks, slower under steady compression)");
     addAndMakeVisible (autoButton);
+    infButton.setButtonText (juce::String (juce::CharPointer_UTF8 ("\xe2\x88\x9e : 1")));
+    infButton.setTooltip ("Infinite ratio: the compressor becomes a limiter (set a fast attack)");
+    addAndMakeVisible (infButton);
+    infAttachment = std::make_unique<APVTS::ButtonAttachment> (proc.apvts, ratioInfId, infButton);
+
+    // The two sidechain filters push each other: never closer than an octave
+    auto pushFilters = [this] (bool fromHighPass)
+    {
+        if (pushing) return;
+        pushing = true;
+        const double h = hpf.knob.getValue(), l = lpf.knob.getValue();
+        const double gap = std::pow (2.0, (double) minFilterGapOctaves);
+        if (! lpfIsOff ((float) l))
+        {
+            if (fromHighPass && l < h * gap)
+                lpf.knob.setValue (juce::jmin ((double) maxLpf, h * gap), juce::sendNotificationSync);
+            else if (! fromHighPass && h * gap > l)
+                hpf.knob.setValue (juce::jmax ((double) minHpf, l / gap), juce::sendNotificationSync);
+        }
+        pushing = false;
+    };
+    hpf.knob.onValueChange = [pushFilters] { pushFilters (true); };
+    lpf.knob.onValueChange = [pushFilters] { pushFilters (false); };
+
     extButton.setButtonText ("EXT");
     extButton.setTooltip ("EXT: the compressor listens to the sidechain input (another track routed to it in your DAW) instead of its own signal");
     listenButton.setButtonText ("LISTEN");
@@ -215,12 +259,29 @@ void CompEditor::updateOnButton()
 
 void CompEditor::updateReleaseState()
 {
-    // With AUTO on, the release knob is not used: shown dimmed
+    // With AUTO on, the release knob is not used; with infinity on, the ratio knob is not used: shown dimmed
     const bool dim = autoButton.getToggleState();
     if (dim != releaseDimmed)
     {
         releaseDimmed = dim;
         release.knob.setAlpha (dim ? 0.35f : 1.0f);
+        repaint();
+    }
+
+    const bool infOn = infButton.getToggleState();
+    if (infOn != ratioDimmed)
+    {
+        ratioDimmed = infOn;
+        ratio.knob.setAlpha (infOn ? 0.35f : 1.0f);
+        repaint();
+    }
+
+    // EXT hint: external sidechain is on, but nothing has come in for a few seconds
+    const bool hint = extButton.getToggleState() && proc.scNoSignal.load();
+    if (hint != noSignal)
+    {
+        noSignal = hint;
+        extButton.setAccent (hint ? juce::Colour (0xffffa94d) : accent::sidechain);
         repaint();
     }
 }
@@ -236,9 +297,9 @@ void CompEditor::timerCallback()
     const float out = proc.meterOutput.take (-100.0f);
     const float det = proc.meterDetector.take (-100.0f);
 
-    inMeter.update (in, dt);
+    inMeter.update (in, proc.meterInputR.take (-100.0f), dt);
     grMeter.update (gr, dt);
-    outMeter.update (out, dt);
+    outMeter.update (out, proc.meterOutputR.take (-100.0f), dt);
 
     history.push (grMeter.getDisplayed(), in);
     transfer.setLive (det, gr, det > -99.0f);
@@ -274,16 +335,40 @@ void CompEditor::paint (juce::Graphics& g)
         g.setColour (colours::panel);
         g.fillRoundedRectangle (panel.bounds.toFloat().reduced (0.5f), 7.0f);
 
-        g.setColour (colours::text.withAlpha (0.85f));
-        g.setFont (uiFont (10.5f * fs, true));
+        // Box title: same font and size as TRANSFER / GAIN REDUCTION
+        const auto titleFont = uiFont (10.5f, true);
+        const auto captionFont = uiFont (10.5f * fs, true);
+        g.setColour (colours::textDim);
+        g.setFont (titleFont);
         g.drawText (panel.title, panel.titleArea, juce::Justification::centred);
+
+        // Divider exactly midway between the bottom of the title letters and the top of the knob captions
+        auto inkBounds = [] (const juce::Font& f, const juce::String& t, juce::Rectangle<int> box)
+        {
+            juce::GlyphArrangement ga;
+            ga.addFittedText (f, t, (float) box.getX(), (float) box.getY(), (float) box.getWidth(), (float) box.getHeight(),
+                              juce::Justification::centred, 1);
+            return ga.getBoundingBox (0, -1, true);
+        };
+        const float titleBottom = inkBounds (titleFont, panel.title, panel.titleArea).getBottom();
+        const float captionTop = inkBounds (captionFont, panel.slots.front()->caption, panel.slots.front()->captionArea).getY();
         g.setColour (colours::grid);
-        g.drawHorizontalLine (panel.titleArea.getBottom() + 1, (float) panel.bounds.getX() + 12.0f,
+        g.drawHorizontalLine (juce::roundToInt ((titleBottom + captionTop) * 0.5f - 0.5f), (float) panel.bounds.getX() + 12.0f,
                               (float) panel.bounds.getRight() - 12.0f);
 
+        if (&panel == &panels[2] && noSignal)
+        {
+            // Hint: EXT is on but nothing is arriving on the sidechain input
+            g.setColour (juce::Colour (0xffffa94d));
+            g.setFont (uiFont (9.5f * fs, true));
+            g.drawText ("NO SIGNAL", panel.titleArea.withTrimmedRight (6).removeFromRight (juce::roundToInt (72.0f * fs)),
+                        juce::Justification::centredRight);
+        }
+
+        g.setFont (captionFont);
         for (auto* slot : panel.slots)
         {
-            const bool dim = (slot == &release) && releaseDimmed;
+            const bool dim = ((slot == &release) && releaseDimmed) || ((slot == &ratio) && ratioDimmed);
             g.setColour (colours::textDim.withAlpha (dim ? 0.45f : 1.0f));
             g.drawText (slot->caption, slot->captionArea, juce::Justification::centred);
         }
@@ -300,6 +385,7 @@ void CompEditor::resized()
     onButton.textScale = fs;
     autoButton.textScale = fs;
     extButton.textScale = fs;
+    infButton.textScale = fs;
     listenButton.textScale = fs;
     auto px = [s] (float v) { return juce::roundToInt (v * s); };
 
@@ -364,7 +450,7 @@ void CompEditor::resized()
         area.removeFromLeft (gap);
 
         auto inner = panel.bounds.reduced (px (6.0f));
-        panel.titleArea = inner.removeFromTop (px (16.0f));
+        panel.titleArea = inner.removeFromTop (px (21.0f));   // 5 px taller for the bigger titles
         inner.removeFromTop (px (6.5f));   // captions sit a few pixels below the divider line
 
         // Small buttons along the bottom of the box (AUTO under RELEASE; EXT and LISTEN under the knob)
@@ -374,7 +460,9 @@ void CompEditor::resized()
 
         if (i == 2)
         {
-            const int cx = buttonRow.getCentreX(), half = px (12.0f);   // gap: 3x the old one, plus 5 px
+            const int colW2 = knobsArea.getWidth() / 2;   // the two knob columns
+            const int cx = knobsArea.getX() + colW2;     // midway between the two knobs
+            const int half = px (12.0f);                 // gap: 3x the old one, plus 5 px
             extButton.setBounds (cx - half - btnW, buttonRow.getY(), btnW, btnH);
             listenButton.setBounds (cx + half, buttonRow.getY(), btnW, btnH);
         }
@@ -390,6 +478,9 @@ void CompEditor::resized()
             const int bw = size + 20;
             slot->knob.setBounds (col.getCentreX() - bw / 2, col.getY(), bw, size + textH);
             slot->knob.setTextBoxStyle (juce::Slider::TextBoxBelow, false, bw + 10, textH);
+
+            if (slot == &ratio)
+                infButton.setBounds (col.getCentreX() - btnW / 2, buttonRow.getY(), btnW, btnH);
 
             if (slot == &release)
                 autoButton.setBounds (col.getCentreX() - btnW / 2, buttonRow.getY(), btnW, btnH);

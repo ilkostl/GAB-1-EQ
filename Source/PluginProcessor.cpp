@@ -15,6 +15,7 @@ namespace
 
     // "Off" on the sidechain filter: a 2 Hz high-pass, which the detector can't hear
     double effectiveHpf (float hz) { return hpfIsOff (hz) ? 2.0 : (double) hz; }
+    double effectiveLpf (float hz) { return lpfIsOff (hz) ? 30000.0 : (double) hz; }
 }
 
 CompProcessor::CompProcessor()
@@ -37,6 +38,8 @@ CompProcessor::CompProcessor()
     bypassParam  = apvts.getParameter (bypassId);
     scExtRaw     = apvts.getRawParameterValue (scExtId);
     scListenRaw  = apvts.getRawParameterValue (scListenId);
+    scLpfRaw     = apvts.getRawParameterValue (scLpfId);
+    ratioInfRaw  = apvts.getRawParameterValue (ratioInfId);
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout CompProcessor::createParameterLayout()
@@ -51,13 +54,19 @@ juce::AudioProcessorValueTreeState::ParameterLayout CompProcessor::createParamet
                    .withStringFromValueFunction ([toText] (float v, int) { return toText (v); })
                    .withValueFromStringFunction ([] (const String& t) { return parseNumber (t); });
     };
+    auto attrMs = [] (std::function<String (float)> toText)
+    {
+        return AudioParameterFloatAttributes()
+                   .withStringFromValueFunction ([toText] (float v, int) { return toText (v); })
+                   .withValueFromStringFunction ([] (const String& t) { return parseMs (t); });
+    };
 
     layout.add (std::make_unique<AudioParameterFloat> (ParameterID { thresholdId, 1 }, "Threshold",
                     NormalisableRange<float> (minThresholdDb, maxThresholdDb, 0.1f), -18.0f,
                     attr ([] (float v) { return formatDb (v); })));
 
     NormalisableRange<float> ratioRange (1.0f, maxRatio, 0.01f);
-    ratioRange.setSkewForCentre (3.0f);   // 1:1 to 3:1 on the left half, 3:1 to 10:1 on the right
+    ratioRange.setSkewForCentre (4.0f);   // 1:1 to 4:1 on the left half, 4:1 to 20:1 on the right
     layout.add (std::make_unique<AudioParameterFloat> (ParameterID { ratioId, 1 }, "Ratio",
                     ratioRange, 4.0f, attr ([] (float v) { return formatRatio (v); })));
 
@@ -66,15 +75,20 @@ juce::AudioProcessorValueTreeState::ParameterLayout CompProcessor::createParamet
                     attr ([] (float v) { return v < 0.05f ? String ("Hard") : String (v, 1) + " dB"; })));
 
     layout.add (std::make_unique<AudioParameterFloat> (ParameterID { attackId, 1 }, "Attack",
-                    logRange (0.1f, 100.0f), 10.0f, attr ([] (float v) { return formatMs (v); })));
+                    logRange (0.1f, maxAttackMs), 10.0f, attrMs ([] (float v) { return formatMs (v); })));
 
     layout.add (std::make_unique<AudioParameterFloat> (ParameterID { releaseId, 1 }, "Release",
-                    logRange (10.0f, 2000.0f), 150.0f, attr ([] (float v) { return formatMs (v); })));
+                    logRange (10.0f, 2000.0f), 150.0f, attrMs ([] (float v) { return formatMs (v); })));
 
     layout.add (std::make_unique<AudioParameterBool> (ParameterID { autoRelId, 1 }, "Auto Release", false));
 
     layout.add (std::make_unique<AudioParameterFloat> (ParameterID { scHpfId, 1 }, "Sidechain HPF",
                     logRange (minHpf, maxHpf), minHpf, attr ([] (float v) { return formatHpf (v); })));
+
+    layout.add (std::make_unique<AudioParameterFloat> (ParameterID { scLpfId, 1 }, "Sidechain LPF",
+                    logRange (minLpf, maxLpf), maxLpf, attr ([] (float v) { return formatLpf (v); })));
+
+    layout.add (std::make_unique<AudioParameterBool> (ParameterID { ratioInfId, 1 }, "Ratio Infinity", false));
 
     layout.add (std::make_unique<AudioParameterFloat> (ParameterID { makeupId, 1 }, "Makeup",
                     NormalisableRange<float> (0.0f, maxMakeupDb, 0.1f), 0.0f,
@@ -111,7 +125,7 @@ void CompProcessor::prepareToPlay (double newSampleRate, int)
     sampleRate = newSampleRate;
     setLatencySamples (wetLatencySamples);
 
-    for (auto* s : { &threshold, &ratio, &knee, &logAttack, &logRelease, &autoMix, &logHpf, &makeup, &mix, &onMix, &extMix, &listenMix })
+    for (auto* s : { &threshold, &ratio, &knee, &logAttack, &logRelease, &autoMix, &logHpf, &logLpf, &makeup, &mix, &onMix, &extMix, &listenMix })
         s->prepare (sampleRate, smoothingTimeConstant);
 
     fastRelCoeff = timeCoeff (AutoRelease::fastRelease, sampleRate);
@@ -128,6 +142,12 @@ void CompProcessor::reset()
         s.reset();
     for (auto& s : scHpfState)
         s.reset();
+    for (auto& s : lpState)
+        s.reset();
+    for (auto& s : scLpState)
+        s.reset();
+    scSilentSamples = 0.0;
+    scNoSignal = false;
     manualEnv.reset();
     autoEnv.reset();
 }
@@ -137,12 +157,20 @@ void CompProcessor::readTargets (bool snap)
     auto set = [snap] (Smoother& s, double v) { if (snap) s.snapTo (v); else s.setTarget (v); };
 
     set (threshold,  thresholdRaw->load());
-    set (ratio,      ratioRaw->load());
+    set (ratio,      ratioInfRaw->load() > 0.5f ? infiniteRatio : (double) ratioRaw->load());
     set (knee,       kneeRaw->load());
     set (logAttack,  std::log (attackRaw->load() * 0.001));
     set (logRelease, std::log (releaseRaw->load() * 0.001));
     set (autoMix,    autoRelRaw->load() > 0.5f ? 1.0 : 0.0);
-    set (logHpf,     std::log (effectiveHpf (scHpfRaw->load())));
+    {
+        // The two sidechain filters never get closer than an octave (the editor also pushes the knobs)
+        double hp = effectiveHpf (scHpfRaw->load());
+        const double lp = effectiveLpf (scLpfRaw->load());
+        if (! lpfIsOff (scLpfRaw->load()))
+            hp = std::min (hp, lp / std::pow (2.0, (double) minFilterGapOctaves));
+        set (logHpf, std::log (hp));
+        set (logLpf, std::log (lp));
+    }
     set (makeup,     makeupRaw->load());
     set (mix,        mixRaw->load() * 0.01);
     set (onMix,      bypassRaw->load() > 0.5f ? 0.0 : 1.0);
@@ -182,6 +210,9 @@ void CompProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
     double attackCoeff  = timeCoeff (std::exp (logAttack.current()), sampleRate);
     double releaseCoeff = timeCoeff (std::exp (logRelease.current()), sampleRate);
     hpf.set (std::exp (logHpf.current()), sampleRate);
+    lpf.set (std::exp (logLpf.current()), sampleRate);
+    float maxInCh[maxChannels] = {}, maxOutCh[maxChannels] = {};
+    float maxScRaw = 0.0f;
 
     float maxGr = 0.0f, maxIn = 0.0f, maxOut = 0.0f, maxDet = 0.0f;
 
@@ -190,6 +221,7 @@ void CompProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
         if (logAttack.isSmoothing())  attackCoeff  = timeCoeff (std::exp (logAttack.next()), sampleRate);
         if (logRelease.isSmoothing()) releaseCoeff = timeCoeff (std::exp (logRelease.next()), sampleRate);
         if (logHpf.isSmoothing())     hpf.set (std::exp (logHpf.next()), sampleRate);
+        if (logLpf.isSmoothing())     lpf.set (std::exp (logLpf.next()), sampleRate);
 
         const double thr = threshold.next();
         const double rat = ratio.next();
@@ -211,12 +243,14 @@ void CompProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
         {
             const double x = data[ch][i];
             inPeak = std::max (inPeak, std::abs (x));
-            hpIn[ch] = hpfState[(size_t) ch].process (x, hpf);
+            maxInCh[ch] = std::max (maxInCh[ch], (float) std::abs (x));
+            hpIn[ch] = lpState[(size_t) ch].process (hpfState[(size_t) ch].process (x, hpf), lpf);
             peakIn = std::max (peakIn, std::abs (hpIn[ch]));
         }
         for (int ch = 0; ch < scCh; ++ch)
         {
-            hpSc[ch] = scHpfState[(size_t) ch].process (sc[ch][i], hpf);
+            maxScRaw = std::max (maxScRaw, std::abs (sc[ch][i]));
+            hpSc[ch] = scLpState[(size_t) ch].process (scHpfState[(size_t) ch].process (sc[ch][i], hpf), lpf);
             peakSc = std::max (peakSc, std::abs (hpSc[ch]));
         }
         const double peak = peakIn + em * (peakSc - peakIn);
@@ -247,6 +281,7 @@ void CompProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
             y = dry + on * (y - dry);   // COMP ON/OFF crossfade
             data[ch][i] = (float) y;
             outPeak = std::max (outPeak, std::abs (y));
+            maxOutCh[ch] = std::max (maxOutCh[ch], (float) std::abs (y));
         }
 
         maxGr  = std::max (maxGr, (float) (gr * on));
@@ -256,8 +291,15 @@ void CompProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
     }
 
     meterGainReduction.push (maxGr);
-    meterInput.push ((float) gainToDb (maxIn));
-    meterOutput.push ((float) gainToDb (maxOut));
+    const int right = numCh > 1 ? 1 : 0;
+    meterInput.push ((float) gainToDb (maxInCh[0]));
+    meterInputR.push ((float) gainToDb (maxInCh[right]));
+    meterOutput.push ((float) gainToDb (maxOutCh[0]));
+    meterOutputR.push ((float) gainToDb (maxOutCh[right]));
+
+    // EXT hint: has anything arrived on the sidechain input in the last 4 seconds?
+    if (maxScRaw > 3.0e-4f) scSilentSamples = 0.0; else scSilentSamples += numSamples;
+    scNoSignal = scSilentSamples > 4.0 * sampleRate;
     meterDetector.push ((float) gainToDb (maxDet));
 }
 

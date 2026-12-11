@@ -43,12 +43,13 @@ void TransferGraph::paint (juce::Graphics& g)
     const float side = jmin (area.getWidth(), area.getHeight());
     const auto plot = area.withSizeKeepingCentre (side, side);
 
-    constexpr float lo = levelFloorDb, hi = 0.0f;
+    constexpr float lo = transferFloorDb, hi = 0.0f;
     auto xOf = [&] (double db) { return plot.getX() + (float) ((db - lo) / (hi - lo)) * plot.getWidth(); };
     auto yOf = [&] (double db) { return plot.getBottom() - (float) ((db - lo) / (hi - lo)) * plot.getHeight(); };
 
     const double thr = proc.apvts.getRawParameterValue (thresholdId)->load();
-    const double rat = proc.apvts.getRawParameterValue (ratioId)->load();
+    const double rat = proc.apvts.getRawParameterValue (ratioInfId)->load() > 0.5f ? infiniteRatio
+                                                                                 : (double) proc.apvts.getRawParameterValue (ratioId)->load();
     const double kn  = proc.apvts.getRawParameterValue (kneeId)->load();
     const bool on = ! proc.isCompBypassed();
 
@@ -209,46 +210,45 @@ Meter::Meter (Kind k, juce::String captionText, juce::Colour c)
     : kind (k), caption (std::move (captionText)), colour (c)
 {
     const float rest = kind == Kind::reduction ? 0.0f : -100.0f;
-    displayed = peakHold = readout = readoutPeak = rest;
+    displayed[0] = displayed[1] = peakHold[0] = peakHold[1] = readout = readoutPeak = rest;
 }
 
-void Meter::update (float raw, double dt)
+void Meter::step (int ch, float raw, double dt)
 {
     // Bar: follows rises almost at once, falls back smoothly (about 300 ms)
     const float riseCoeff = (float) std::exp (-dt / 0.012);
     const float fallCoeff = (float) std::exp (-dt / 0.300);
+    float& d = displayed[ch];
 
     if (kind == Kind::reduction)
     {
         raw = juce::jmax (0.0f, raw);
-        displayed = raw + (raw > displayed ? riseCoeff : fallCoeff) * (displayed - raw);
+        d = raw + (raw > d ? riseCoeff : fallCoeff) * (d - raw);
     }
     else
     {
         // Level meters fall in dB at a steady rate (about 20 dB per second)
         raw = juce::jmax (-100.0f, raw);
-        displayed = raw > displayed ? raw + riseCoeff * (displayed - raw)
-                                    : juce::jmax (raw, displayed - (float) (dt * 20.0));
+        d = raw > d ? raw + riseCoeff * (d - raw) : juce::jmax (raw, d - (float) (dt * 20.0));
     }
 
     // Peak-hold line: holds 1.5 s, then drifts back
-    peakAge += dt;
-    if (displayed >= peakHold || peakAge > 1.5)
+    peakAge[ch] += dt;
+    if (d >= peakHold[ch])
     {
-        if (displayed >= peakHold)
-        {
-            peakHold = displayed;
-            peakAge = 0.0;
-        }
-        else
-        {
-            peakHold = kind == Kind::reduction ? juce::jmax (displayed, peakHold - (float) (dt * 12.0))
-                                               : juce::jmax (displayed, peakHold - (float) (dt * 25.0));
-        }
+        peakHold[ch] = d;
+        peakAge[ch] = 0.0;
     }
+    else if (peakAge[ch] > 1.5)
+    {
+        peakHold[ch] = juce::jmax (d, peakHold[ch] - (float) (dt * (kind == Kind::reduction ? 12.0 : 25.0)));
+    }
+}
 
+void Meter::finishFrame (double dt)
+{
     // Number: the highest value over each quarter second, so it's steady enough to read
-    readoutPeak = juce::jmax (readoutPeak, displayed);
+    readoutPeak = juce::jmax (readoutPeak, juce::jmax (displayed[0], displayed[1]));
     readoutAge += dt;
     if (readoutAge >= 0.25)
     {
@@ -256,8 +256,22 @@ void Meter::update (float raw, double dt)
         readoutPeak = kind == Kind::reduction ? 0.0f : -100.0f;
         readoutAge = 0.0;
     }
-
     repaint();
+}
+
+void Meter::update (float raw, double dt)
+{
+    step (0, raw, dt);
+    displayed[1] = displayed[0];
+    peakHold[1] = peakHold[0];
+    finishFrame (dt);
+}
+
+void Meter::update (float rawL, float rawR, double dt)
+{
+    step (0, rawL, dt);
+    step (1, rawR, dt);
+    finishFrame (dt);
 }
 
 void Meter::paint (juce::Graphics& g)
@@ -283,46 +297,70 @@ void Meter::paint (juce::Graphics& g)
     g.drawText (number, numberArea, Justification::centred);
 
     area.removeFromBottom (4.0f);
-    const float barWidth = isGr ? jmin (24.0f, area.getWidth() - 24.0f) : jmin (16.0f, area.getWidth() - 4.0f);
+    const float barWidth = isGr ? jmin (24.0f, area.getWidth() - 24.0f) : jmin (24.0f, area.getWidth() - 4.0f);
     const auto bar = area.withSizeKeepingCentre (barWidth, area.getHeight());
 
-    // Slim column of small "lights" (same style as the GAB-2 EQ meter)
+    // Slim columns of small "lights" (same style and scale as the GAB-2 EQ meter)
     const int segments = juce::jmax (14, roundToInt (bar.getHeight() / 5.0f));
     const float segH = bar.getHeight() / (float) segments;
     g.setColour (colours::panel.darker (0.35f));
     g.fillRoundedRectangle (bar.expanded (1.0f), 2.0f);
 
-    for (int i = 0; i < segments; ++i)
+    const int pillars = isGr ? 1 : 2;
+    const float pillarGap = 2.0f;
+    const float pillarW = (bar.getWidth() - pillarGap * (float) (pillars - 1)) / (float) pillars;
+
+    for (int p = 0; p < pillars; ++p)
     {
-        Rectangle<float> r;
-        Colour c;
-        bool lit;
+        const float x = bar.getX() + (float) p * (pillarW + pillarGap);
 
-        if (isGr)
+        for (int i = 0; i < segments; ++i)
         {
-            // From the top down: yellow, then orange, then red when it's working hard
-            r = Rectangle<float> (bar.getX(), bar.getY() + (float) i * segH, bar.getWidth(), segH);
-            const float mid = ((float) i + 0.5f) / (float) segments;
-            const float db = grScaleMaxDb * mid * mid;
-            c = db >= 12.0f ? Colour (0xffff5a4e) : db >= 6.0f ? Colour (0xffff9f43) : Colour (0xfff2c14e);
-            lit = grToProportion (displayed) * (float) segments >= (float) i + 0.5f;
-        }
-        else
-        {
-            r = Rectangle<float> (bar.getX(), bar.getBottom() - (float) (i + 1) * segH, bar.getWidth(), segH);
-            const float mid = levelFloorDb + (-levelFloorDb) * ((float) i + 0.5f) / (float) segments;
-            c = mid >= -3.0f ? Colour (0xffff5a4e) : mid >= -12.0f ? Colour (0xfff2c14e) : Colour (0xff5ad17a);
-            lit = levelToProportion (displayed) * (float) segments >= (float) i + 0.5f;
+            Rectangle<float> r;
+            Colour c;
+            bool lit;
+
+            if (isGr)
+            {
+                // From the top down: yellow, then orange, then red when it's working hard
+                r = Rectangle<float> (x, bar.getY() + (float) i * segH, pillarW, segH);
+                const float mid = ((float) i + 0.5f) / (float) segments;
+                const float db = grScaleMaxDb * mid * mid;
+                c = db >= 12.0f ? Colour (0xffff5a4e) : db >= 6.0f ? Colour (0xffff9f43) : Colour (0xfff2c14e);
+                lit = grToProportion (displayed[0]) * (float) segments >= (float) i + 0.5f;
+            }
+            else
+            {
+                r = Rectangle<float> (x, bar.getBottom() - (float) (i + 1) * segH, pillarW, segH);
+                const float mid = levelFloorDb + (levelCeilDb - levelFloorDb) * ((float) i + 0.5f) / (float) segments;
+                c = mid >= -3.0f ? Colour (0xffff5a4e) : mid >= -12.0f ? Colour (0xfff2c14e) : Colour (0xff5ad17a);
+                lit = levelToProportion (displayed[p]) * (float) segments >= (float) i + 0.5f;
+            }
+
+            r = r.reduced (0.0f, jmin (0.8f, segH * 0.18f));
+            g.setColour (lit ? c : c.withAlpha (0.10f));
+            g.fillRect (r);
         }
 
-        r = r.reduced (0.0f, jmin (0.8f, segH * 0.18f));
-        g.setColour (lit ? c : c.withAlpha (0.10f));
-        g.fillRect (r);
+        // Peak-hold line
+        const float hold = peakHold[p];
+        if (isGr && hold > 0.1f)
+        {
+            const float y = bar.getY() + grToProportion (hold) * bar.getHeight();
+            g.setColour (colours::text.withAlpha (0.8f));
+            g.fillRect (Rectangle<float> (x, y - 0.75f, pillarW, 1.5f));
+        }
+        else if (! isGr && hold > levelFloorDb + 1.0f)
+        {
+            const float y = bar.getBottom() - levelToProportion (hold) * bar.getHeight();
+            g.setColour (colours::text.withAlpha (0.8f));
+            g.fillRect (Rectangle<float> (x, y - 0.75f, pillarW, 1.5f));
+        }
     }
 
+    g.setFont (uiFont (9.0f));
     if (isGr)
     {
-        g.setFont (uiFont (9.0f));
         for (float db : { 1.0f, 2.0f, 3.0f, 6.0f, 10.0f, 15.0f, 20.0f })
         {
             const float y = bar.getY() + grToProportion (db) * bar.getHeight();
@@ -330,19 +368,15 @@ void Meter::paint (juce::Graphics& g)
             g.drawText (String (roundToInt (db)), Rectangle<float> (18.0f, 12.0f).withCentre ({ bar.getX() - 11.0f, y }),
                         Justification::centred);
         }
-
-        if (peakHold > 0.1f)
-        {
-            const float y = bar.getY() + grToProportion (peakHold) * bar.getHeight();
-            g.setColour (colours::text.withAlpha (0.8f));
-            g.fillRect (Rectangle<float> (bar.getX(), y - 0.75f, bar.getWidth(), 1.5f));
-        }
     }
-    else if (peakHold > levelFloorDb + 1.0f)
+    else
     {
-        const float y = bar.getBottom() - levelToProportion (peakHold) * bar.getHeight();
-        g.setColour (colours::text.withAlpha (0.8f));
-        g.fillRect (Rectangle<float> (bar.getX(), y - 0.75f, bar.getWidth(), 1.5f));
+        // 0 dB mark: a thin line across the pillars and a small "0" beside them
+        const float y0 = bar.getBottom() - levelToProportion (0.0f) * bar.getHeight();
+        g.setColour (colours::text.withAlpha (0.45f));
+        g.fillRect (Rectangle<float> (bar.getX() - 3.0f, y0 - 0.5f, bar.getWidth() + 6.0f, 1.0f));
+        g.setColour (colours::textDim);
+        g.drawText ("0", Rectangle<float> (12.0f, 12.0f).withCentre ({ bar.getRight() + 10.0f, y0 }), Justification::centred);
     }
 }
 

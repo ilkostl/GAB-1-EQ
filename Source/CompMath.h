@@ -178,6 +178,24 @@ struct HighPassState
     void reset() noexcept { ic1 = ic2 = 0.0; }
 };
 
+// Same filter, low-pass output (sidechain low-pass)
+struct LowPassState
+{
+    double ic1 = 0.0, ic2 = 0.0;
+
+    inline double process (double v0, const HighPass& c) noexcept
+    {
+        const double v3 = v0 - ic2;
+        const double v1 = c.a1 * ic1 + c.a2 * v3;
+        const double v2 = ic2 + c.a2 * ic1 + c.a3 * v3;
+        ic1 = 2.0 * v1 - ic1;
+        ic2 = 2.0 * v2 - ic2;
+        return v2;
+    }
+
+    void reset() noexcept { ic1 = ic2 = 0.0; }
+};
+
 inline double gainToDb (double g) noexcept   { return 20.0 * std::log10 (std::max (g, 1.0e-10)); }
 inline double dbToGain (double db) noexcept  { return std::pow (10.0, db / 20.0); }
 

@@ -434,7 +434,7 @@ int main (int argc, char** argv)
 
         auto snapshot = [&] (const juce::String& name, int w)
         {
-            editor->setSize (w, w * 527 / 1000);
+            editor->setSize (w, w * 533 / 1000);
             auto image = editor->createComponentSnapshot (editor->getLocalBounds(), true, 1.5f);
             const auto file = juce::File (juce::String (argv[1])).getChildFile (name);
             file.deleteFile();
@@ -445,6 +445,13 @@ int main (int argc, char** argv)
 
         play (300);
         snapshot ("comp-default.png", 800);
+
+        // Other states: infinity ratio, EXT on with nothing coming in, long attack, low-pass set
+        setParam (p, ratioInfId, 1.0f); setParam (p, scExtId, 1.0f); setParam (p, attackId, 600.0f); setParam (p, scLpfId, 4000.0f);
+        play (300);
+        snapshot ("comp-states.png", 800);
+        setParam (p, ratioInfId, 0.0f); setParam (p, scExtId, 0.0f); setParam (p, attackId, 10.0f); setParam (p, scLpfId, 20000.0f);
+
         setParam (p, autoRelId, 1.0f); setParam (p, kneeId, 0.0f); setParam (p, ratioId, 10.0f);
         play (200);
         snapshot ("comp-auto.png", 1000);

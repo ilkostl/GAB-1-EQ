@@ -10,12 +10,14 @@ A plain, mainstream, all-round compressor in the same family as GAB-1 EQ. One cl
 | Control | Range | Default |
 |---|---|---|
 | Threshold | -60 to 0 dB | -18 dB |
-| Ratio | 1:1 to 10:1 (3:1 at 12 o'clock) | 4:1 |
+| Ratio | 1:1 to 20:1 (4:1 at 12 o'clock) | 4:1 |
+| ∞ : 1 | infinite ratio (limiter); Ratio knob dims | off |
 | Knee | 0 (hard) to 12 dB (very soft) | 6 dB |
-| Attack | 0.1 to 100 ms | 10 ms |
+| Attack | 0.1 ms to 0.60 s | 10 ms |
 | Release | 10 ms to 2 s | 150 ms |
 | AUTO (release) | on/off | off |
 | Sidechain high-pass | Off, 20 to 500 Hz | Off |
+| Sidechain low-pass | 200 Hz to 20 kHz (20 kHz = Off) | Off |
 | EXT (sidechain input) | on/off | off |
 | LISTEN | on/off | off |
 | RESET | everything back to defaults (asks first) | |
@@ -25,7 +27,11 @@ A plain, mainstream, all-round compressor in the same family as GAB-1 EQ. One cl
 
 - **Knee:** spreads the change from no compression to the full ratio over the knee width, centred on the threshold. At 12 dB, compression starts gently 6 dB below the threshold.
 - **Auto release:** adapts to the music. After short peaks it lets go quickly (about 50 ms), so it doesn't pump. Under longer, steady compression it lets go slowly (about 1 s), so sustained material stays smooth. The release knob is dimmed while AUTO is on.
+- **Sidechain low-pass:** like the high-pass, only the detector hears it. The two filters push each other so they never get closer than one octave.
+- **Times:** shown in ms below 500 ms, then in seconds (0.50 s, 0.60 s...). Type "250", "250 ms" or "0.6 s".
+- **∞ : 1:** with no look-ahead, peaks shorter than the attack still get through, so use a fast attack when limiting.
 - **Sidechain high-pass:** only the detector hears this filter, never your audio. Raise it so kick and bass don't make the whole mix duck.
+- **NO SIGNAL:** if EXT is on and nothing has arrived on the sidechain input for about 4 s, EXT turns orange and NO SIGNAL shows in the SIDECHAIN title (routing problem in the DAW, not the plugin).
 - **EXT:** the compressor listens to the plugin's sidechain input (another track routed to it in your DAW) instead of its own signal, e.g. a kick ducking a bass. The high-pass works on it too. With nothing routed in, EXT means no compression. Not available in the standalone app.
 - **LISTEN:** you hear what the compressor listens to (after the high-pass, own signal or sidechain), handy for setting the filter.
 - **Mix:** parallel compression. The compressor adds no delay (no look-ahead, no oversampling), so the dry and compressed signals are always sample-aligned. The dry path is set up to be delayed by the same amount if that ever changes. A test confirms a 50 % mix equals the exact average of dry and wet, sample for sample.
@@ -36,9 +42,9 @@ A plain, mainstream, all-round compressor in the same family as GAB-1 EQ. One cl
 - **Gain reduction meter (GR):** LED column hanging from the top, yellow, then orange from 6 dB, red from 12 dB, with a square-root scale, so the first few dB have plenty of room. It rises at once and falls back smoothly. A white line holds the peak for 1.5 s, and the number shows the highest reduction of each quarter second, so it's steady enough to read.
 - **Gain reduction history:** the last 5 seconds, with the input level shown faintly from the bottom so you can see what triggers it.
 - **Transfer curve:** input level vs output level with the knee shaded. The dot shows where the signal is right now.
-- **IN / OUT meters:** LED style like GAB-2 EQ: green, amber from -12 dB, red from -3 dB, with peak hold.
+- **IN / OUT meters:** same as GAB-2 EQ: two pillars (left/right), -48 to +6 dBFS, green, amber from -12 dB, red from -3 dB, 0 dB mark, peak hold.
 
-Opens at 800 x 422 (fonts match GAB-2 EQ at its opening size); drag the corner to make it bigger.
+Opens at 800 x 426 (fonts match GAB-2 EQ at its opening size); drag the corner to make it bigger.
 
 Double-click a knob to reset it, hold Shift while dragging for fine moves, click a value to type one.
 

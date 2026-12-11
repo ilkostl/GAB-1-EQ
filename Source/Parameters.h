@@ -19,14 +19,21 @@ inline const juce::String mixId       = "mix";
 inline const juce::String bypassId    = "bypass";
 inline const juce::String scExtId     = "sc_ext";
 inline const juce::String scListenId  = "sc_listen";
+inline const juce::String scLpfId     = "sc_lpf";
+inline const juce::String ratioInfId  = "ratio_inf";
 
 constexpr float minThresholdDb = -60.0f, maxThresholdDb = 0.0f;
-constexpr float maxRatio = 10.0f;
+constexpr float maxRatio = 20.0f;
+constexpr double infiniteRatio = 1000.0;   // what the infinity button uses
 constexpr float maxKneeDb = 12.0f;
 constexpr float minHpf = 20.0f, maxHpf = 500.0f;  // 20 Hz = off
+constexpr float minLpf = 200.0f, maxLpf = 20000.0f;  // 20 kHz = off
+constexpr float minFilterGapOctaves = 1.0f;     // high-pass and low-pass never get closer than this
+constexpr float maxAttackMs = 600.0f;
 constexpr float maxMakeupDb = 24.0f;
 
 inline bool hpfIsOff (float hz) { return hz <= minHpf + 0.5f; }
+inline bool lpfIsOff (float hz) { return hz >= maxLpf - 500.0f; }
 
 // Knob colours, from the GAB-1 EQ band colours
 namespace accent
@@ -56,8 +63,8 @@ inline juce::String formatMs (float ms)
 {
     if (ms < 1.0f)    return juce::String (ms, 2) + " ms";
     if (ms < 10.0f)   return juce::String (ms, 1) + " ms";
-    if (ms < 1000.0f) return juce::String (juce::roundToInt (ms)) + " ms";
-    return juce::String (ms / 1000.0f, 2) + " s";
+    if (ms < 499.5f)  return juce::String (juce::roundToInt (ms)) + " ms";
+    return juce::String (ms / 1000.0f, 2) + " s";    // 0.50 s and up
 }
 
 inline juce::String formatHpf (float hz)
@@ -66,9 +73,24 @@ inline juce::String formatHpf (float hz)
     return juce::String (juce::roundToInt (hz)) + " Hz";
 }
 
+inline juce::String formatLpf (float hz)
+{
+    if (lpfIsOff (hz)) return "Off";
+    if (hz >= 1000.0f) return juce::String (hz / 1000.0f, 2) + " kHz";
+    return juce::String (juce::roundToInt (hz)) + " Hz";
+}
+
 inline float parseNumber (const juce::String& text)
 {
     return text.retainCharacters ("0123456789.-+").getFloatValue();
+}
+
+// Time typed by hand: "250", "250 ms" -> ms; "0.6 s", "1.2s" -> seconds
+inline float parseMs (const juce::String& text)
+{
+    const auto t = text.trim().toLowerCase();
+    const float v = parseNumber (t);
+    return (t.endsWith ("s") && ! t.endsWith ("ms")) ? v * 1000.0f : v;
 }
 
 // Logarithmic range: knob travel feels even across the range

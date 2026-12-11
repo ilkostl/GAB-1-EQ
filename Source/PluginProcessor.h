@@ -79,8 +79,9 @@ public:
 
     // Meter feeds for the display (highest value since the display last read)
     PeakHandoff meterGainReduction;  // dB, positive = reduction
-    PeakHandoff meterInput;          // dBFS peak, before the compressor
-    PeakHandoff meterOutput;         // dBFS peak, after everything
+    PeakHandoff meterInput, meterInputR;     // dBFS peak per channel, before the compressor
+    PeakHandoff meterOutput, meterOutputR;   // dBFS peak per channel, after everything
+    std::atomic<bool> scNoSignal { false };   // EXT hint: nothing has come in on the sidechain for a few seconds
     PeakHandoff meterDetector;       // dBFS peak the detector hears (after sidechain HPF)
 
     juce::AudioProcessorValueTreeState apvts;
@@ -102,12 +103,16 @@ private:
     std::atomic<float>* bypassRaw = nullptr;
     std::atomic<float>* scExtRaw = nullptr;
     std::atomic<float>* scListenRaw = nullptr;
+    std::atomic<float>* scLpfRaw = nullptr;
+    std::atomic<float>* ratioInfRaw = nullptr;
     juce::AudioProcessorParameter* bypassParam = nullptr;
 
     gabcomp::Smoother threshold, ratio, knee, logAttack, logRelease, autoMix,
-                      logHpf, makeup, mix, onMix, extMix, listenMix;
+                      logHpf, logLpf, makeup, mix, onMix, extMix, listenMix;
 
-    gabcomp::HighPass hpf;
+    gabcomp::HighPass hpf, lpf;
+    std::array<gabcomp::LowPassState, maxChannels> lpState, scLpState;
+    double scSilentSamples = 0.0;
     std::array<gabcomp::HighPassState, maxChannels> hpfState, scHpfState;
     gabcomp::Envelope manualEnv;
     gabcomp::AutoRelease autoEnv;

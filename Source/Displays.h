@@ -17,12 +17,15 @@ inline float grToProportion (float db)
     return std::sqrt (juce::jlimit (0.0f, grScaleMaxDb, db) / grScaleMaxDb);
 }
 
-// Level meters: -60 dBFS at the bottom, 0 dBFS at the top
-constexpr float levelFloorDb = -60.0f;
+// Level meters (same scale as GAB-2 EQ): -48 dBFS at the bottom, +6 dBFS at the top, so overs show
+constexpr float levelFloorDb = -48.0f, levelCeilDb = 6.0f;
 inline float levelToProportion (float db)
 {
-    return juce::jlimit (0.0f, 1.0f, (db - levelFloorDb) / -levelFloorDb);
+    return juce::jlimit (0.0f, 1.0f, (db - levelFloorDb) / (levelCeilDb - levelFloorDb));
 }
+
+// The transfer curve keeps its own -60..0 dB range
+constexpr float transferFloorDb = -60.0f;
 
 //==============================================================================
 // Input level -> output level, with the knee. The dot shows where the signal
@@ -73,18 +76,22 @@ public:
     void paint (juce::Graphics&) override;
 
     // Raw value from the audio thread for this frame; smoothing happens here
-    void update (float rawDb, double frameSeconds);
-    float getDisplayed() const { return displayed; }
-    void showForTest (float v) { displayed = peakHold = readout = v; repaint(); }
+    void update (float rawDb, double frameSeconds);                      // gain reduction
+    void update (float rawLeftDb, float rawRightDb, double frameSeconds); // level: two pillars
+    float getDisplayed() const { return displayed[0]; }
+    void showForTest (float v) { displayed[0] = displayed[1] = peakHold[0] = peakHold[1] = readout = v; repaint(); }
 
 private:
     Kind kind;
     juce::String caption;
     juce::Colour colour;
 
-    float displayed = 0.0f;       // smoothed bar
-    float peakHold = 0.0f;        // the thin peak-hold line
-    double peakAge = 0.0;
+    void step (int ch, float rawDb, double dt);
+    void finishFrame (double dt);
+
+    float displayed[2] {};        // smoothed bars
+    float peakHold[2] {};         // the thin peak-hold lines
+    double peakAge[2] {};
     float readout = 0.0f;         // the number (updated a few times a second)
     double readoutAge = 0.0;
     float readoutPeak = 0.0f;
