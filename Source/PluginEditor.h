@@ -220,13 +220,40 @@ public:
     bool keyPressed (const juce::KeyPress&) override;
     void mouseDown (const juce::MouseEvent&) override { cancel(); }
 
+    // Shows a question; the same overlay is used for RESET and for deleting a preset
+    void ask (const juce::String& title, const juce::String& body, const juce::String& confirmText,
+              std::function<void()> action);
+
     std::function<void()> onConfirm;
     juce::TextButton resetButton { "Reset" }, cancelButton { "Cancel" };
+    juce::String title { "Reset everything to defaults?" },
+                 body { "All bands, Mode, Intensity, 73 / PT, INPUT, IMPACT and OUTPUT go back to how a new GAB-2 EQ starts. This can't be undone." };
     float textScale = 1.0f;
 
 private:
     void cancel() { setVisible (false); }
     juce::Rectangle<int> panel;
+};
+
+// Drop-down style button (as in GAB-1 COMP): text on the left, a clean chevron on the right
+class DropButton : public juce::TextButton
+{
+public:
+    using juce::TextButton::TextButton;
+    void paintButton (juce::Graphics& g, bool over, bool down) override
+    {
+        getLookAndFeel().drawButtonBackground (g, *this, findColour (buttonColourId), over, down);
+        auto r = getLocalBounds().toFloat();
+        const float h = r.getHeight();
+        g.setColour (findColour (textColourOffId));
+        g.setFont (getLookAndFeel().getTextButtonFont (*this, getHeight()));
+        g.drawFittedText (getButtonText(), r.withTrimmedLeft (h * 0.38f).withTrimmedRight (h * 1.05f).toNearestInt(),
+                          juce::Justification::centredLeft, 1, 0.78f);
+        const float cx = r.getRight() - h * 0.62f, cy = r.getCentreY() + h * 0.02f, w = h * 0.17f;
+        juce::Path t;
+        t.addTriangle (cx - w, cy - w * 0.6f, cx + w, cy - w * 0.6f, cx, cy + w * 0.8f);
+        g.fillPath (t);
+    }
 };
 
 class Gab1Editor : public juce::AudioProcessorEditor, private juce::Timer
@@ -257,6 +284,14 @@ public:
     // The size a new GAB-2 window opens at: the smallest size, 15% wider (same shape)
     static juce::Point<int> defaultSize();
     void syncNow() { timerCallback(); }
+    juce::Button& getPresetsButton() { return presetsButton; }
+    juce::Button& getSaveButton() { return saveButton; }
+    juce::Button& getSaveAsButton() { return saveAsButton; }
+    juce::Button& getDeleteButton() { return deleteButton; }
+    juce::Rectangle<int> getPresetsTitle() const { return presetsTitle; }
+    juce::Rectangle<int> getRangeLabelArea() const { return rangeLabelArea; }
+    juce::Rectangle<int> getLastRangeButtonBounds() const { return rangeButtons.back().getBounds(); }
+    void updateHeader();   // preset name, Delete on/off
 
 private:
     void timerCallback() override;
@@ -279,17 +314,25 @@ private:
     juce::Rectangle<int> headerArea, outputPanel, rangeLabelArea, impactCaption, outputCaption, inputCaption, impactValue, outputValue;
     LevelMeter meter;
     juce::TextButton resetButton { "RESET" };
-    juce::Rectangle<int> titleArea, bylineArea, hintArea;
+    juce::Rectangle<int> titleArea, bylineArea;
     inline static const juce::String bylineText { "by Elteko Sound Design" };
-    inline static const juce::String hintText { "Drag: freq & gain    Wheel: Q    Double-click: on/off    Shift: fine" };
     static juce::Font titleFont (float fs)  { return gab1::uiFont (22.0f * fs, true); }
     static juce::Font bylineFont (float fs) { return gab1::uiFont (10.5f * fs); }
-    static juce::Font hintFont (float fs)   { return gab1::uiFont (11.0f * fs); }
+    static juce::Font headerLabelFont (float fs) { return gab1::uiFont (10.5f * fs, true); }   // PRESET, DISPLAY
+
+    // PRESET: the name box is the list; Save, Save as, Delete next to it (as in GAB-1 COMP)
+    DropButton presetsButton { "Default" };
+    juce::TextButton saveButton { "Save" }, saveAsButton { "Save as..." }, deleteButton { "Delete" };
+    juce::Rectangle<int> presetsTitle;
+    std::unique_ptr<juce::FileChooser> chooser;
+    void showPresetMenu();
+    void savePresetAs();
+    void openPresetFile();
+    void afterPresetLoad();
     // (for the tests)
 public:
     juce::Rectangle<int> getTitleArea() const { return titleArea; }
     juce::Rectangle<int> getBylineArea() const { return bylineArea; }
-    juce::Rectangle<int> getHintArea() const { return hintArea; }
     juce::Rectangle<int> getRangeButtonBounds() const { return rangeButtons[0].getBounds(); }
 private:
     ConfirmOverlay confirm;

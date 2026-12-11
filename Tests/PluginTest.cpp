@@ -957,6 +957,79 @@ int main (int argc, char** argv)
         p.setDisplayRangeDb (12);
     }
 
+    std::puts ("Presets");
+    {
+        const auto folder = juce::File::createTempFile ("gab2presets");
+        folder.createDirectory();
+        resetToDefaults (p);
+        check ("a new GAB-2 EQ shows the preset name \"Default\" and has no preset file",
+               p.getPresetName() == "Default" && ! p.getPresetFile().existsAsFile());
+
+        // Some settings with 73 ticked, and your own settings in its memory
+        setParam (p, "b3_gain", 2.0f);
+        p.setClassicModel (classic73);
+        setParam (p, "b3_gain", 9.0f);
+        setParam (p, "intensity", 70.0f); setParam (p, "input", 3.0f); setParam (p, "impact", 40.0f);
+        setParam (p, "out_gain", -2.0f); setParam (p, "b2_freq", 400.0f);
+        p.setDisplayRangeDb (18);
+        setParam (p, "bypass", 0.0f);
+        const auto file = folder.getChildFile ("Warm vocal");
+        const bool saved = p.savePreset (file);
+        const auto savedFile = folder.getChildFile ("Warm vocal.gab2eq");
+        check ("Save as writes \"Warm vocal.gab2eq\" and the name box shows \"Warm vocal\"",
+               saved && savedFile.existsAsFile() && p.getPresetName() == "Warm vocal" && p.getPresetFile() == savedFile);
+        p.setPresetFolder (folder);   // (the editor's Save as does this)
+        check ("the preset folder lists it", p.getPresetFolder() == folder && p.listPresets().contains (savedFile));
+
+        std::vector<float> before;
+        for (auto* prm : p.getParameters()) before.push_back (prm->getValue());
+
+        // Change everything, switch the EQ off, then load the preset
+        p.resetToDefaults();
+        setParam (p, "mode", (float) modeTube); setParam (p, "b5_gain", -6.0f);
+        p.setDisplayRangeDb (6);
+        setParam (p, "bypass", 1.0f);
+        const bool loaded = p.loadPreset (savedFile);
+        bool same = true;
+        size_t i = 0;
+        for (auto* prm : p.getParameters())
+        {
+            const bool isBypass = dynamic_cast<juce::RangedAudioParameter*> (prm) != nullptr
+                               && dynamic_cast<juce::RangedAudioParameter*> (prm)->getParameterID() == "bypass";
+            if (! isBypass) same &= std::abs (prm->getValue() - before[i]) < 1e-5f;
+            ++i;
+        }
+        check ("loading brings back every control, 73 / PT and the display range", loaded && same
+               && p.getClassicModel() == classic73 && p.getDisplayRangeDb() == 18 && p.getPresetName() == "Warm vocal");
+        check ("loading a preset doesn't switch EQ ON / off", p.isEqBypassed());
+        setParam (p, "bypass", 0.0f);
+        p.setClassicModel (classicNone);
+        check ("... and its 73 memory: unticking gives that preset's own settings back", p.getNodeSettings (3).gainDb == 2.0,
+               juce::String (p.getNodeSettings (3).gainDb));
+
+        // Save over it
+        setParam (p, "b4_gain", 5.0f);
+        p.savePreset (p.getPresetFile());
+        p.resetToDefaults();
+        check ("RESET shows \"Default\" again", p.getPresetName() == "Default" && ! p.getPresetFile().existsAsFile());
+        p.loadPreset (savedFile);
+        check ("Save writes over the loaded preset", p.getNodeSettings (4).gainDb == 5.0);
+
+        juce::MemoryBlock state;
+        p.getStateInformation (state);
+        p.resetToDefaults();
+        p.setStateInformation (state.getData(), (int) state.getSize());
+        check ("the preset name is saved with the session", p.getPresetName() == "Warm vocal");
+
+        check ("a file that isn't a GAB-2 EQ preset is refused", ! p.loadPreset (folder.getChildFile ("nothing.gab2eq")));
+        const bool deleted = p.deleteCurrentPreset();
+        check ("Delete removes the file; the name box shows \"Untitled\"",
+               deleted && ! savedFile.existsAsFile() && p.getPresetName() == "Untitled" && ! p.getPresetFile().existsAsFile());
+        folder.deleteRecursively();
+        p.resetToDefaults();
+        resetToDefaults (p);
+    }
+
     std::puts ("Save / restore");
     {
         setParam (p, "b4_gain", 7.5f);
@@ -1099,26 +1172,70 @@ int main (int argc, char** argv)
                    juce::String (fresh->getWidth()) + " x " + juce::String (fresh->getHeight()));
         }
 
-        // Header: title moved up with the byline below; RESET as tall as the other header buttons,
-        // lined up with them, centred between "...Design" and "Drag: ..."
-        for (auto size : { juce::Point<int> (1100, 780), juce::Point<int> (886, 628), juce::Point<int> (770, 546) })
+        // Header: title moved up with the byline below; four groups (RESET | PRESET | DISPLAY | EQ ON),
+        // all buttons lined up, equal gaps between the groups, EQ ON's right edge where the graph box's
+        // rounded corner ends, RESET 15 px left of where it was in 2.3
+        for (auto size : { juce::Point<int> (1100, 780), juce::Point<int> (886, 628), juce::Point<int> (770, 546), juce::Point<int> (1980, 1404) })
         {
             ed->setSize (size.x, size.y);
             const float fs = juce::jmin (1.0f, size.x / 1100.0f);
+            auto px = [fs] (float v) { return juce::roundToInt (v * fs); };
             const auto reset = gab->getResetButton().getBounds(), range = gab->getRangeButtonBounds();
-            const auto title = gab->getTitleArea(), byline = gab->getBylineArea(), hint = gab->getHintArea();
+            const auto title = gab->getTitleArea(), byline = gab->getBylineArea();
+            const auto presetLabel = gab->getPresetsTitle(), del = gab->getDeleteButton().getBounds();
+            const auto displayLabel = gab->getRangeLabelArea(), lastRange = gab->getLastRangeButtonBounds();
+            const auto eqOn = gab->getEqOnButton().getBounds();
             const int headerMid = juce::roundToInt (12.0f * fs) + juce::roundToInt (34.0f * fs) / 2;
-            const int gapLeft = reset.getX() - juce::jmax (title.getRight(), byline.getRight());
-            const int gapRight = hint.getX() - reset.getRight();
-            const bool ok = reset.getY() == range.getY() && reset.getHeight() == range.getHeight()
-                         && reset.getWidth() > juce::roundToInt (58.0f * fs)
+            const int g1 = presetLabel.getX() - reset.getRight(), g2 = displayLabel.getX() - del.getRight(), g3 = eqOn.getX() - lastRange.getRight();
+            bool lined = true;
+            for (auto* b : { &gab->getPresetsButton(), &gab->getSaveButton(), &gab->getSaveAsButton(), &gab->getDeleteButton(), &gab->getEqOnButton() })
+                lined &= b->getY() == range.getY() && b->getHeight() == range.getHeight();
+            const int graphRight = gab->getGraph().getRight();
+
+            // Where RESET was in 2.3
+            const int headerRight = size.x - px (12.0f) - px (2.0f);
+            const int oldEqOnX = headerRight - 4 * px (54.0f) - 3 * px (4.0f) - px (8.0f) - px (56.0f) - px (18.0f) - px (92.0f);
+            const int from = juce::jmax (title.getRight(), byline.getRight());
+            const int oldHintW = juce::roundToInt (juce::GlyphArrangement::getStringWidth (gab1::uiFont (11.0f * fs),
+                                     "Drag: freq & gain    Wheel: Q    Double-click: on/off    Shift: fine")) + 2;
+            const int oldResetX = from + juce::jmax (px (8.0f), (oldEqOnX - px (10.0f) - from - px (66.0f) - oldHintW) / 3);
+
+            const bool ok = lined && reset.getY() == range.getY() && reset.getHeight() == range.getHeight()
                          && title.getCentreY() <= headerMid - juce::roundToInt (7.0f * fs)
-                         && byline.getY() >= title.getBottom() - juce::roundToInt (3.0f * fs) && byline.getBottom() <= juce::roundToInt (12.0f * fs) + juce::roundToInt (34.0f * fs)
-                         && std::abs (gapLeft - gapRight) <= 1 && gapLeft > 0;
-            check (("header: title up, byline below, RESET lined up and centred between \"Design\" and \"Drag\" ("
+                         && byline.getY() >= title.getBottom() - juce::roundToInt (3.0f * fs)
+                         && reset.getX() == oldResetX - px (15.0f) && reset.getX() > from
+                         && std::abs (g1 - g2) <= 1 && std::abs (g2 - g3) <= 1 && std::abs (g1 - g3) <= 1 && g1 >= px (8.0f)
+                         && eqOn.getRight() == graphRight - 8
+                         && gab->getPresetsButton().getWidth() == px (126.0f);
+            check (("header: four groups, equal gaps, EQ ON at the graph corner, RESET 15 px left ("
                     + juce::String (size.x) + " x " + juce::String (size.y) + ")").toRawUTF8(), ok,
-                   "gaps " + juce::String (gapLeft) + " / " + juce::String (gapRight) + ", title mid " + juce::String (title.getCentreY())
-                   + " (header mid " + juce::String (headerMid) + ")");
+                   "gaps " + juce::String (g1) + " / " + juce::String (g2) + " / " + juce::String (g3)
+                   + ", EQ ON right " + juce::String (eqOn.getRight()) + " (graph " + juce::String (graphRight) + ")"
+                   + ", RESET " + juce::String (reset.getX()) + " (2.3: " + juce::String (oldResetX) + ")");
+        }
+
+        // PRESET buttons: Delete only when the settings come from a preset file; Delete asks first
+        {
+            gab->syncNow();
+            const bool defaultState = gab->getPresetsButton().getButtonText() == "Default" && ! gab->getDeleteButton().isEnabled();
+            const auto folder = juce::File::createTempFile ("gab2presetsui");
+            folder.createDirectory();
+            p.savePreset (folder.getChildFile ("Bright"));
+            gab->syncNow();
+            const bool named = gab->getPresetsButton().getButtonText() == "Bright" && gab->getDeleteButton().isEnabled();
+            gab->getDeleteButton().onClick();
+            const bool asks = gab->getConfirm().isVisible() && folder.getChildFile ("Bright.gab2eq").existsAsFile();
+            gab->getConfirm().cancelButton.onClick();
+            const bool kept = folder.getChildFile ("Bright.gab2eq").existsAsFile();
+            gab->getDeleteButton().onClick();
+            gab->getConfirm().resetButton.onClick();
+            const bool gone = ! folder.getChildFile ("Bright.gab2eq").existsAsFile()
+                           && gab->getPresetsButton().getButtonText() == "Untitled" && ! gab->getDeleteButton().isEnabled();
+            check ("PRESET box shows the name; Delete is off for \"Default\", asks first, Cancel keeps the file",
+                   defaultState && named && asks && kept && gone);
+            folder.deleteRecursively();
+            p.resetToDefaults();
+            gab->syncNow();
         }
 
         // Right-hand column lines up with the band strips

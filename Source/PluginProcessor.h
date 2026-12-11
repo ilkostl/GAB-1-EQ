@@ -93,6 +93,19 @@ public:
     // RESET: every setting back to its default (73 / PT off, their memories and yours cleared)
     void resetToDefaults();
 
+    // PRESETS (same as GAB-1 COMP): one small file per preset (.gab2eq) in a folder you choose.
+    // A preset holds every control except EQ ON (so loading one never switches the EQ off), plus
+    // the 73 / PT memories and the graph's display range.
+    static constexpr const char* presetExtension = ".gab2eq";
+    juce::File getPresetFolder();
+    void setPresetFolder (const juce::File&);
+    juce::Array<juce::File> listPresets();
+    bool savePreset (const juce::File&);
+    bool loadPreset (const juce::File&);
+    bool deleteCurrentPreset();                 // moves the file to the Trash / Recycle Bin
+    juce::String getPresetName() const;         // "Default" until a preset is loaded or saved
+    juce::File getPresetFile() const;           // empty if the current settings aren't from a file
+
     // Level meter: the highest peak per channel since the last call (and resets it).
     // input = after the INPUT knob (what goes into the EQ), else the final output.
     float takeMeterPeak (bool input, int channel)
@@ -216,6 +229,10 @@ private:
     gab1::NodeSettings getRawNodeSettings (int node) const;
 
     std::atomic<double> currentSampleRate { 44100.0 };
+
+    void setPresetInfo (const juce::String& name, const juce::File& file);
+    juce::PropertiesFile& settings();
+    std::unique_ptr<juce::PropertiesFile> settingsFile;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Gab1Processor)
 };

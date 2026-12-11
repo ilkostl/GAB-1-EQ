@@ -608,6 +608,152 @@ void Gab1Processor::resetToDefaults()
                 r->endChangeGesture();
             }
     setDisplayRangeDb (defaultDisplayRangeDb);
+    setPresetInfo ({}, {});
+}
+
+//==============================================================================
+// Presets (the same way as GAB-1 COMP)
+namespace
+{
+    const juce::Identifier presetNameProp ("presetName"), presetFileProp ("presetFile");
+    const char* const presetTag = "GAB2EQPreset";
+    bool isPresetParam (const juce::String& id) { return id != bypassId; }   // EQ ON stays as it is
+}
+
+juce::PropertiesFile& Gab1Processor::settings()
+{
+    if (settingsFile == nullptr)
+    {
+        juce::PropertiesFile::Options o;
+        o.applicationName = "GAB-2 EQ";
+        o.filenameSuffix = "settings";
+        o.folderName = "Elteko Sound Design";
+        o.osxLibrarySubFolder = "Application Support";
+        settingsFile = std::make_unique<juce::PropertiesFile> (o);
+    }
+    return *settingsFile;
+}
+
+juce::File Gab1Processor::getPresetFolder()
+{
+    const auto fallback = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("GAB-2 EQ Presets");
+    const juce::File folder (settings().getValue ("presetFolder", fallback.getFullPathName()));
+    return folder.isDirectory() ? folder : fallback;
+}
+
+void Gab1Processor::setPresetFolder (const juce::File& folder)
+{
+    settings().setValue ("presetFolder", folder.getFullPathName());
+    settings().saveIfNeeded();
+}
+
+juce::Array<juce::File> Gab1Processor::listPresets()
+{
+    auto files = getPresetFolder().findChildFiles (juce::File::findFiles, false, juce::String ("*") + presetExtension);
+    std::sort (files.begin(), files.end(), [] (const juce::File& a, const juce::File& b)
+               { return a.getFileNameWithoutExtension().compareNatural (b.getFileNameWithoutExtension()) < 0; });
+    return files;
+}
+
+void Gab1Processor::setPresetInfo (const juce::String& name, const juce::File& file)
+{
+    apvts.state.setProperty (presetNameProp, name, nullptr);
+    apvts.state.setProperty (presetFileProp, file.getFullPathName(), nullptr);
+}
+
+juce::String Gab1Processor::getPresetName() const
+{
+    const auto n = apvts.state.getProperty (presetNameProp).toString();
+    return n.isEmpty() ? juce::String ("Default") : n;
+}
+
+juce::File Gab1Processor::getPresetFile() const
+{
+    const auto path = apvts.state.getProperty (presetFileProp).toString();
+    return juce::File::isAbsolutePath (path) ? juce::File (path) : juce::File();
+}
+
+bool Gab1Processor::savePreset (const juce::File& target)
+{
+    const auto file = target.withFileExtension (presetExtension);
+    juce::XmlElement xml (presetTag);
+    xml.setAttribute ("version", 1);
+    xml.setAttribute ("displayRangeDb", getDisplayRangeDb());
+    for (auto* prm : getParameters())
+        if (auto* r = dynamic_cast<juce::RangedAudioParameter*> (prm))
+            if (isPresetParam (r->getParameterID()))
+            {
+                auto* e = xml.createNewChildElement ("PARAM");
+                e->setAttribute ("id", r->getParameterID());
+                e->setAttribute ("value", (double) r->convertFrom0to1 (r->getValue()));
+            }
+    // 73 / PT memories, so ticking / unticking after loading works as it did when saved
+    for (auto& id : { savedId, lastIds[1], lastIds[2] })
+    {
+        const auto c = apvts.state.getChildWithName (id);
+        if (c.isValid())
+            if (auto x = c.createXml())
+                xml.addChildElement (x.release());
+    }
+
+    file.getParentDirectory().createDirectory();
+    if (! xml.writeTo (file))
+        return false;
+    setPresetInfo (file.getFileNameWithoutExtension(), file);
+    return true;
+}
+
+bool Gab1Processor::loadPreset (const juce::File& file)
+{
+    auto xml = juce::XmlDocument::parse (file);
+    if (xml == nullptr || ! xml->hasTagName (presetTag))
+        return false;
+
+    // 73 / PT memories: the preset's own (none if it had none)
+    for (auto& id : { savedId, lastIds[1], lastIds[2] })
+    {
+        apvts.state.removeChild (apvts.state.getChildWithName (id), nullptr);
+        if (auto* x = xml->getChildByName (id.toString()))
+            apvts.state.appendChild (juce::ValueTree::fromXml (*x), nullptr);
+    }
+
+    // The 73 / PT tick first (set directly: its memories are already in place), then everything else
+    auto valueFor = [&xml] (juce::RangedAudioParameter* r)
+    {
+        float v = r->getDefaultValue();   // anything missing from an older preset: default
+        for (auto* e : xml->getChildWithTagNameIterator ("PARAM"))
+            if (e->getStringAttribute ("id") == r->getParameterID())
+                v = r->convertTo0to1 ((float) e->getDoubleAttribute ("value"));
+        return v;
+    };
+    auto apply = [&] (bool classicOnly)
+    {
+        for (auto* prm : getParameters())
+            if (auto* r = dynamic_cast<juce::RangedAudioParameter*> (prm))
+                if (isPresetParam (r->getParameterID()) && (r->getParameterID() == classicId) == classicOnly)
+                {
+                    r->beginChangeGesture();
+                    r->setValueNotifyingHost (valueFor (r));
+                    r->endChangeGesture();
+                }
+    };
+    apply (true);
+    apply (false);
+
+    setDisplayRangeDb (xml->getIntAttribute ("displayRangeDb", defaultDisplayRangeDb));
+    setPresetInfo (file.getFileNameWithoutExtension(), file);
+    return true;
+}
+
+bool Gab1Processor::deleteCurrentPreset()
+{
+    const auto file = getPresetFile();
+    if (! file.existsAsFile())
+        return false;
+    if (! file.moveToTrash() && ! file.deleteFile())
+        return false;
+    setPresetInfo ("Untitled", {});
+    return true;
 }
 
 void Gab1Processor::getStateInformation (juce::MemoryBlock& destData)

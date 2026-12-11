@@ -297,6 +297,19 @@ ConfirmOverlay::ConfirmOverlay()
     addAndMakeVisible (cancelButton);
 }
 
+void ConfirmOverlay::ask (const juce::String& t, const juce::String& b, const juce::String& confirmText,
+                          std::function<void()> action)
+{
+    title = t;
+    body = b;
+    resetButton.setButtonText (confirmText);
+    onConfirm = std::move (action);
+    setVisible (true);
+    toFront (true);
+    grabKeyboardFocus();
+    repaint();
+}
+
 bool ConfirmOverlay::keyPressed (const juce::KeyPress& k)
 {
     if (k == juce::KeyPress::escapeKey) { cancel(); return true; }
@@ -326,10 +339,10 @@ void ConfirmOverlay::paint (juce::Graphics& g)
     auto text = panel.reduced (juce::roundToInt (18.0f * s));
     g.setColour (colours::text);
     g.setFont (uiFont (15.0f * s, true));
-    g.drawText ("Reset everything to defaults?", text.removeFromTop (juce::roundToInt (24.0f * s)), juce::Justification::centredLeft);
+    g.drawText (title, text.removeFromTop (juce::roundToInt (24.0f * s)), juce::Justification::centredLeft);
     g.setColour (colours::textDim);
     g.setFont (uiFont (11.5f * s));
-    g.drawFittedText ("All bands, Mode, Intensity, 73 / PT, INPUT, IMPACT and OUTPUT go back to how a new GAB-2 EQ starts. This can't be undone.",
+    g.drawFittedText (body,
                       text.removeFromTop (juce::roundToInt (52.0f * s)), juce::Justification::topLeft, 3);
 }
 
@@ -918,19 +931,47 @@ Gab1Editor::Gab1Editor (Gab1Processor& p)
     resetButton.setTooltip ("Reset everything to defaults (asks first)");
     resetButton.onClick = [this]
     {
-        confirm.setVisible (true);
-        confirm.toFront (true);
-        confirm.grabKeyboardFocus();
+        confirm.ask ("Reset everything to defaults?",
+                     "All bands, Mode, Intensity, 73 / PT, INPUT, IMPACT and OUTPUT go back to how a new GAB-2 EQ starts. This can't be undone.",
+                     "Reset", [this]
+                     {
+                         proc.resetToDefaults();
+                         meter.setSource (false);
+                         setDisplayRange (proc.getDisplayRangeDb());
+                         timerCallback();
+                     });
     };
     addAndMakeVisible (resetButton);
-    confirm.onConfirm = [this]
+
+    // PRESET: the name box is the list; Save, Save as, Delete next to it (as in GAB-1 COMP)
+    presetsButton.setTooltip ("Pick a preset");
+    presetsButton.onClick = [this] { showPresetMenu(); };
+    saveButton.setTooltip ("Save over the current preset (asks for a name and folder if it's new)");
+    saveButton.onClick = [this]
     {
-        proc.resetToDefaults();
-        meter.setSource (false);
-        setDisplayRange (proc.getDisplayRangeDb());
-        timerCallback();
+        const auto f = proc.getPresetFile();
+        if (f.existsAsFile()) proc.savePreset (f);
+        else                  savePresetAs();
+        updateHeader();
     };
+    saveAsButton.setTooltip ("Save as a new preset (choose a name and folder)");
+    saveAsButton.onClick = [this] { savePresetAs(); };
+    deleteButton.setTooltip ("Delete the current preset (asks first)");
+    deleteButton.onClick = [this]
+    {
+        if (! proc.getPresetFile().existsAsFile()) return;
+        confirm.ask ("Delete preset \"" + proc.getPresetName() + "\"?",
+                     "The preset file goes to the Trash (Recycle Bin on Windows). The controls stay as they are.",
+                     "Delete", [this] { proc.deleteCurrentPreset(); updateHeader(); });
+    };
+    for (auto* b : { (juce::TextButton*) &presetsButton, &saveButton, &saveAsButton, &deleteButton })
+    {
+        b->setColour (juce::TextButton::buttonColourId, resetButton.findColour (juce::TextButton::buttonColourId));
+        b->setColour (juce::TextButton::textColourOffId, resetButton.findColour (juce::TextButton::textColourOffId));
+        addAndMakeVisible (*b);
+    }
     addChildComponent (confirm);
+    updateHeader();
 
     // Colour: Mode drop-down, picture of the selected gear, Intensity knob
     modeAttachment = std::make_unique<juce::ParameterAttachment> (*proc.apvts.getParameter (modeId),
@@ -1085,6 +1126,98 @@ void Gab1Editor::timerCallback()
     updateEqOnButton();   // follows the DAW's bypass too
     updateColourControls();
     updateClassicTicks();
+    updateHeader();
+}
+
+void Gab1Editor::updateHeader()
+{
+    const auto name = proc.getPresetName();
+    if (presetsButton.getButtonText() != name)
+        presetsButton.setButtonText (name);
+    const bool canDelete = proc.getPresetFile().existsAsFile();
+    if (deleteButton.isEnabled() != canDelete)
+        deleteButton.setEnabled (canDelete);
+}
+
+void Gab1Editor::afterPresetLoad()
+{
+    setDisplayRange (proc.getDisplayRangeDb());
+    timerCallback();
+}
+
+void Gab1Editor::showPresetMenu()
+{
+    juce::PopupMenu menu;
+    const auto files = proc.listPresets();
+    const auto current = proc.getPresetFile();
+    int id = 1;
+    for (const auto& f : files)
+        menu.addItem (id++, f.getFileNameWithoutExtension(), true, f == current);
+    if (files.isEmpty())
+        menu.addItem (-1, "No presets in this folder yet", false, false);
+    menu.addSeparator();
+    menu.addItem (1000, "Open a preset from another folder...");
+    menu.addItem (1001, "Show the presets folder");
+
+    juce::Component::SafePointer<Gab1Editor> safe (this);
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&presetsButton)
+                                                  .withMinimumWidth (presetsButton.getWidth()),
+                        [safe, files] (int result)
+                        {
+                            if (safe == nullptr || result == 0) return;
+                            if (result == 1000) { safe->openPresetFile(); return; }
+                            if (result == 1001)
+                            {
+                                auto folder = safe->proc.getPresetFolder();
+                                folder.createDirectory();
+                                folder.revealToUser();
+                                return;
+                            }
+                            if (result >= 1 && result <= files.size() && safe->proc.loadPreset (files[result - 1]))
+                                safe->afterPresetLoad();
+                            safe->updateHeader();
+                        });
+}
+
+void Gab1Editor::savePresetAs()
+{
+    auto folder = proc.getPresetFolder();
+    folder.createDirectory();
+    const auto name = proc.getPresetFile().existsAsFile() ? proc.getPresetName() + " copy" : juce::String ("My preset");
+    chooser = std::make_unique<juce::FileChooser> ("Save GAB-2 EQ preset",
+                                                   folder.getChildFile (name + Gab1Processor::presetExtension),
+                                                   juce::String ("*") + Gab1Processor::presetExtension);
+    juce::Component::SafePointer<Gab1Editor> safe (this);
+    chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
+                              | juce::FileBrowserComponent::warnAboutOverwriting,
+                          [safe] (const juce::FileChooser& fc)
+                          {
+                              if (safe == nullptr) return;
+                              const auto f = fc.getResult();
+                              if (f == juce::File()) return;
+                              if (safe->proc.savePreset (f))
+                                  safe->proc.setPresetFolder (f.getParentDirectory());
+                              safe->updateHeader();
+                          });
+}
+
+void Gab1Editor::openPresetFile()
+{
+    chooser = std::make_unique<juce::FileChooser> ("Open GAB-2 EQ preset", proc.getPresetFolder(),
+                                                   juce::String ("*") + Gab1Processor::presetExtension);
+    juce::Component::SafePointer<Gab1Editor> safe (this);
+    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                          [safe] (const juce::FileChooser& fc)
+                          {
+                              if (safe == nullptr) return;
+                              const auto f = fc.getResult();
+                              if (f.existsAsFile() && safe->proc.loadPreset (f))
+                              {
+                                  safe->proc.setPresetFolder (f.getParentDirectory());
+                                  safe->afterPresetLoad();
+                              }
+                              safe->updateHeader();
+                          });
 }
 
 void Gab1Editor::paint (juce::Graphics& g)
@@ -1097,22 +1230,14 @@ void Gab1Editor::paint (juce::Graphics& g)
     g.setColour (colours::text);
     g.setFont (titleFont (fs));
     g.drawText ("GAB-2 EQ", titleArea, juce::Justification::centredLeft);
-    {
-        // "BETA" tag right after the title (GAB-2 EQ Beta installs beside GAB-2 EQ)
-        const float titleW = juce::GlyphArrangement::getStringWidth (titleFont (fs), "GAB-2 EQ");
-        g.setColour (colours::textDim);
-        g.setFont (bylineFont (fs));
-        g.drawText ("BETA", titleArea.toFloat().withX ((float) titleArea.getX() + titleW + 8.0f * fs).withWidth (48.0f * fs), juce::Justification::centredLeft);
-    }
     g.setColour (colours::textDim);
     g.setFont (bylineFont (fs));
     g.drawText (bylineText, bylineArea, juce::Justification::centredLeft);
 
-    g.setFont (hintFont (fs));
-    g.drawText (hintText, hintArea, juce::Justification::centredLeft);
-
-    g.setFont (uiFont (10.5f * fs, true));
-    g.drawText ("DISPLAY", rangeLabelArea, juce::Justification::centredRight);
+    // PRESET and DISPLAY labels: the same type, each sized to its text
+    g.setFont (headerLabelFont (fs));
+    g.drawText ("PRESET", presetsTitle.withWidth (presetsTitle.getWidth() + 4), juce::Justification::centredLeft, false);
+    g.drawText ("DISPLAY", rangeLabelArea.withWidth (rangeLabelArea.getWidth() + 4), juce::Justification::centredLeft, false);
 
     // MODE column (left) and IMPACT / OUTPUT (right): no boxes, straight on the background
     g.setColour (colours::textDim);
@@ -1140,18 +1265,12 @@ void Gab1Editor::resized()
     headerArea = area.removeFromTop (px (34.0f));
     area.removeFromTop (px (6.0f));
 
-    // Range buttons at the right of the header
-    auto header = headerArea.reduced (px (2.0f), px (5.0f));
-    // (54 px each: about 13% narrower than the old 62 px, so four fit)
-    for (int i = (int) rangeButtons.size() - 1; i >= 0; --i)
-    {
-        rangeButtons[(size_t) i].setBounds (header.removeFromRight (px (54.0f)));
-        header.removeFromRight (px (i > 0 ? 4.0f : 8.0f));
-    }
-    rangeLabelArea = header.removeFromRight (px (56.0f));
-    header.removeFromRight (px (18.0f));
-    eqOnButton.setBounds (header.removeFromRight (px (92.0f)));
-    eqOnButton.textScale = fs;
+    // Header, four groups: RESET | PRESET ... Delete | DISPLAY ... +/-24 dB | EQ ON, with equal gaps
+    // between them. All buttons are as tall as before and lined up.
+    const auto header = headerArea.reduced (px (2.0f), px (5.0f));
+    const int btnY = header.getY(), btnH = header.getHeight();
+    const int sp = px (4.0f);                    // between buttons inside a group
+    const int labelGap = px (8.0f);              // label to its first button
 
     // Left: the title with the byline under it
     {
@@ -1161,18 +1280,50 @@ void Gab1Editor::resized()
         bylineArea = juce::Rectangle<int> (left.getX(), titleArea.getBottom() - px (2.0f), bylineW, px (13.0f));
     }
 
-    // RESET: as tall as the other header buttons and lined up with them, centred between the
-    // end of the title block ("...Design") and the start of the hints ("Drag: ..."), which share
-    // the space up to EQ ON in equal gaps
+    // EQ ON: its right edge where the rounded top-right corner of the graph box below ends
+    // (the graph box has the header's right edge and an 8 px corner)
+    const int eqOnW = px (92.0f);
+    eqOnButton.setBounds (headerArea.getRight() - 8 - eqOnW, btnY, eqOnW, btnH);
+    eqOnButton.textScale = fs;
+
+    // RESET: where it was in 2.3 (centred between "...Design" and the old hint text), 15 px further left
+    const int resetW = px (66.0f);
     {
-        const int resetW = px (66.0f);
+        const int oldEqOnX = header.getRight() - 4 * px (54.0f) - 3 * px (4.0f) - px (8.0f) - px (56.0f) - px (18.0f) - px (92.0f);
         const int from = juce::jmax (titleArea.getRight(), bylineArea.getRight());
-        const int to = eqOnButton.getX() - px (10.0f);
-        const int hintW = juce::roundToInt (juce::GlyphArrangement::getStringWidth (hintFont (fs), hintText)) + 2;
-        const int gapEach = juce::jmax (px (8.0f), (to - from - resetW - hintW) / 3);
-        resetButton.setBounds (from + gapEach, eqOnButton.getY(), resetW, eqOnButton.getHeight());
-        hintArea = juce::Rectangle<int> (resetButton.getRight() + gapEach, headerArea.getY(), 0, headerArea.getHeight())
-                       .withRight (juce::jmax (resetButton.getRight() + gapEach, to));
+        const int oldHintW = juce::roundToInt (juce::GlyphArrangement::getStringWidth (gab1::uiFont (11.0f * fs),
+                                 "Drag: freq & gain    Wheel: Q    Double-click: on/off    Shift: fine")) + 2;
+        const int oldGap = juce::jmax (px (8.0f), (oldEqOnX - px (10.0f) - from - resetW - oldHintW) / 3);
+        resetButton.setBounds (from + oldGap - px (15.0f), btnY, resetW, btnH);
+    }
+
+    // Group widths (labels sized to their real text, so they're never cut off)
+    const int wPreset = juce::roundToInt (juce::GlyphArrangement::getStringWidth (headerLabelFont (fs), "PRESET")) + 1;
+    const int wDisplay = juce::roundToInt (juce::GlyphArrangement::getStringWidth (headerLabelFont (fs), "DISPLAY")) + 1;
+    const int nameW = px (126.0f);               // GAB-1 COMP's 90 px, 40% wider (no LOOK-AHEAD here)
+    const int saveW = px (44.0f), saveAsW = px (66.0f), deleteW = px (48.0f), rangeW = px (54.0f);
+    const int presetGroupW = wPreset + labelGap + nameW + sp + saveW + sp + saveAsW + sp + deleteW;
+    const int displayGroupW = wDisplay + labelGap + 4 * rangeW + 3 * sp;
+    const int free = eqOnButton.getX() - resetButton.getRight() - presetGroupW - displayGroupW;
+    const int groupGap = juce::jmax (px (8.0f), free / 3);
+
+    int x = resetButton.getRight() + groupGap;
+    presetsTitle = { x, btnY, wPreset, btnH };
+    x += wPreset + labelGap;
+    presetsButton.setBounds (x, btnY, nameW, btnH);   x += nameW + sp;
+    saveButton.setBounds (x, btnY, saveW, btnH);      x += saveW + sp;
+    saveAsButton.setBounds (x, btnY, saveAsW, btnH);  x += saveAsW + sp;
+    deleteButton.setBounds (x, btnY, deleteW, btnH);  x += deleteW;
+
+    // DISPLAY: centred so the gaps on both sides are equal (rounding goes evenly)
+    x = eqOnButton.getX() - groupGap - displayGroupW - (free - 3 * groupGap) / 2;
+    x = juce::jmax (x, deleteButton.getRight() + groupGap);
+    rangeLabelArea = { x, btnY, wDisplay, btnH };
+    x += wDisplay + labelGap;
+    for (auto& b : rangeButtons)
+    {
+        b.setBounds (x, btnY, rangeW, btnH);
+        x += rangeW + sp;
     }
     confirm.textScale = fs;
     confirm.setBounds (getLocalBounds());
