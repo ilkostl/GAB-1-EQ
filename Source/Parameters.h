@@ -26,11 +26,11 @@ constexpr float minThresholdDb = -60.0f, maxThresholdDb = 0.0f;
 constexpr float maxRatio = 20.0f;
 constexpr double infiniteRatio = 1000.0;   // what the infinity button uses
 constexpr float maxKneeDb = 12.0f;
-constexpr float minHpf = 20.0f, maxHpf = 500.0f;  // 20 Hz = off
+constexpr float minHpf = 20.0f, maxHpf = 2000.0f;  // 20 Hz = off (mirror of the low-pass: 200 Hz to 20 kHz)
 constexpr float minLpf = 200.0f, maxLpf = 20000.0f;  // 20 kHz = off
 constexpr float minFilterGapOctaves = 1.0f;     // high-pass and low-pass never get closer than this
 constexpr float maxAttackMs = 600.0f;
-constexpr float maxMakeupDb = 24.0f;
+constexpr float maxMakeupDb = 48.0f;
 
 inline bool hpfIsOff (float hz) { return hz <= minHpf + 0.5f; }
 inline bool lpfIsOff (float hz) { return hz >= maxLpf - 500.0f; }
@@ -78,6 +78,7 @@ inline juce::String formatMsOnly (float ms)
 inline juce::String formatHpf (float hz)
 {
     if (hpfIsOff (hz)) return "Off";
+    if (hz >= 1000.0f) return juce::String (hz / 1000.0f, 2) + " kHz";
     return juce::String (juce::roundToInt (hz)) + " Hz";
 }
 

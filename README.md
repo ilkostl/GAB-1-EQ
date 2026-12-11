@@ -16,12 +16,12 @@ A plain, mainstream, all-round compressor in the same family as GAB-1 EQ. One cl
 | Attack | 0.1 to 600 ms (always shown in ms) | 10 ms |
 | Release | 10 ms to 2 s | 150 ms |
 | AUTO (release) | on/off | off |
-| Sidechain high-pass | Off, 20 to 500 Hz | Off |
+| Sidechain high-pass | Off, 20 Hz to 2 kHz (200 Hz at 12 o'clock) | Off |
 | Sidechain low-pass | 200 Hz to 20 kHz (20 kHz = Off) | Off |
 | EXT (sidechain input) | on/off | off |
 | LISTEN | on/off | off |
 | RESET | everything back to defaults (asks first) | |
-| Makeup | 0 to +24 dB | 0 dB |
+| Makeup | 0 to +48 dB | 0 dB |
 | Mix (dry/wet) | 0 to 100 % | 100 % |
 | COMP ON / OFF | same switch as the DAW's bypass | on |
 

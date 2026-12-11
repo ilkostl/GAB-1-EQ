@@ -388,6 +388,23 @@ int main (int argc, char** argv)
         resetToDefaults (p);
     }
 
+    std::printf ("\n-- Ranges --\n");
+    {
+        auto* mk = p.apvts.getParameter (makeupId);
+        auto* hp = p.apvts.getParameter (scHpfId);
+        check ("Makeup goes to +48 dB", std::abs (mk->convertFrom0to1 (1.0f) - 48.0f) < 0.01f);
+        check ("High-pass goes to 2 kHz", std::abs (hp->convertFrom0to1 (1.0f) - 2000.0f) < 0.5f);
+        check ("High-pass at 12 o'clock = 200 Hz", std::abs (hp->convertFrom0to1 (0.5f) - 200.0f) < 1.0f);
+        resetToDefaults (p);
+        setParam (p, ratioId, 1.0f); setParam (p, makeupId, 48.0f);
+        p.prepareToPlay (fs, 512);
+        std::vector<float> in;
+        const auto out = run (p, sine (1000, 0.001), 48000, 512, {}, &in);
+        const double g = peakDb (out, 24000, 48000) - peakDb (in, 24000, 48000);
+        check ("Makeup +48 dB -> exactly +48 dB", std::abs (g - 48.0) < 0.05, juce::String (g, 2));
+        resetToDefaults (p);
+    }
+
     std::printf ("\n-- Value text --\n");
     {
         auto* att = p.apvts.getParameter (attackId);
