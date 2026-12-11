@@ -254,6 +254,117 @@ int main (int argc, char** argv)
         check ("Plugin reports zero latency (nothing to compensate)", p.getLatencySamples() == 0);
     }
 
+    std::printf ("\n-- Look-ahead --\n");
+    {
+        auto setLook = [&] (int index) { setParam (p, lookAheadId, (float) index); p.prepareToPlay (fs, 512); };
+
+        resetToDefaults (p);
+        check ("Look-ahead default is None, zero latency", p.getLookAheadIndex() == 0 && p.getLatencySamples() == 0);
+        check ("Look-ahead choices read None, 2, 5, 7, 10 ms",
+               p.apvts.getParameter (lookAheadId)->getText (1.0f, 20) == "10 ms" && lookAheadName (0) == "None" && lookAheadName (1) == "2 ms");
+        setLook (2);
+        check ("5 ms look-ahead reports 240 samples to the DAW at 48 kHz", p.getLatencySamples() == 240,
+               juce::String (p.getLatencySamples()));
+        setLook (4);
+        check ("10 ms look-ahead reports 480 samples", p.getLatencySamples() == 480);
+
+        // Below threshold: output is the input, exactly 5 ms later
+        resetToDefaults (p); setLook (2);
+        std::vector<float> in;
+        auto quiet = run (p, sine (440, 0.01), 9600, 512, {}, &in);
+        double d = 0;
+        for (size_t i = 240; i < in.size(); ++i) d = std::max (d, (double) std::abs (quiet[i] - in[i - 240]));
+        check ("Below threshold with 5 ms: output = input delayed by exactly 240", d < 1e-7, juce::String (d));
+
+        // Dry paths get the same delay (MIX 0% and COMP OFF line up with the wet path)
+        auto drums = [] (int n) { const int ph = n % 12000; return (ph < 2400 ? 0.8 : 0.05) * std::sin (2.0 * pi * 180.0 * n / fs) * std::exp (-ph / 4000.0); };
+        auto setupMix = [&] (float mixPct, bool off)
+        {
+            resetToDefaults (p);
+            setParam (p, thresholdId, -30.0f); setParam (p, ratioId, 6.0f); setParam (p, attackId, 0.5f);
+            setParam (p, mixId, mixPct); setParam (p, bypassId, off ? 1.0f : 0.0f);
+            setLook (3);
+        };
+        const int L = 336;   // 7 ms
+        setupMix (100.0f, false); const auto wet = run (p, drums, 48000, 512, {}, &in);
+        setupMix (0.0f, false);   const auto dry = run (p, drums, 48000);
+        setupMix (50.0f, false);  const auto half = run (p, drums, 48000);
+        setupMix (100.0f, true);  const auto byp = run (p, drums, 48000);
+        double dd = 0, db = 0, dh = 0;
+        for (size_t i = (size_t) L; i < in.size(); ++i)
+        {
+            dd = std::max (dd, (double) std::abs (dry[i] - in[i - (size_t) L]));
+            db = std::max (db, (double) std::abs (byp[i] - in[i - (size_t) L]));
+            dh = std::max (dh, (double) std::abs (half[i] - 0.5 * (in[i - (size_t) L] + wet[i])));
+        }
+        check ("7 ms: Mix 0% = input delayed by 7 ms", dd < 1e-7, juce::String (dd));
+        check ("7 ms: COMP OFF = input delayed by 7 ms (stays in line)", db < 1e-7, juce::String (db));
+        check ("7 ms: Mix 50% = dry + wet, sample-aligned", dh < 1e-6, juce::String (dh));
+
+        // DAW's own bypass also keeps the delay
+        {
+            resetToDefaults (p); setLook (2);
+            juce::AudioBuffer<float> buf (2, 1024); juce::MidiBuffer midi;
+            for (int i = 0; i < 1024; ++i) { buf.setSample (0, i, (float) std::sin (i * 0.05)); buf.setSample (1, i, (float) std::sin (i * 0.05)); }
+            p.processBlockBypassed (buf, midi);
+            double e = 0;
+            for (int i = 240; i < 1024; ++i) e = std::max (e, std::abs (buf.getSample (0, i) - std::sin ((i - 240) * 0.05)));
+            check ("DAW bypass also delays by the look-ahead", e < 1e-6, juce::String (e));
+        }
+
+        // A sudden loud hit: look-ahead stops the front edge from poking through
+        auto step = [] (int n) { return (n < 24000 ? 0.01 : 0.9) * std::sin (2.0 * pi * 1000.0 * n / fs); };
+        auto overshoot = [&] (int index, int shift)
+        {
+            resetToDefaults (p);
+            setParam (p, thresholdId, -20.0f); setParam (p, ratioId, 20.0f); setParam (p, attackId, 2.0f); setParam (p, releaseId, 100.0f);
+            setParam (p, kneeId, 0.0f);
+            setLook (index);
+            const auto out = run (p, step, 48000);
+            return peakDb (out, (size_t) (24000 + shift), (size_t) (24000 + shift + 480));
+        };
+        const double noLook = overshoot (0, 0), withLook = overshoot (4, 480);
+        check ("Loud hit, 2 ms attack: 10 ms look-ahead catches the front edge", withLook < noLook - 6.0,
+               "none " + juce::String (noLook, 1) + " dB, 10 ms " + juce::String (withLook, 1) + " dB");
+
+        // A 1 ms click: look-ahead holds the reduction until the click has passed
+        auto click = [] (int n) { return (n >= 24000 && n < 24048) ? 0.9 : 0.0; };
+        auto clickPeak = [&] (int index, int shift)
+        {
+            resetToDefaults (p);
+            setParam (p, thresholdId, -20.0f); setParam (p, ratioInfId, 1.0f);
+            setParam (p, attackId, 0.5f); setParam (p, releaseId, 10.0f); setParam (p, kneeId, 0.0f);
+            setLook (index);
+            const auto out = run (p, click, 48000);
+            return peakDb (out, (size_t) (24000 + shift), (size_t) (24000 + shift + 96));
+        };
+        const double clickNo = clickPeak (0, 0), click5 = clickPeak (2, 240);
+        check ("1 ms click, infinity ratio: 5 ms look-ahead keeps it near threshold", click5 < -17.0 && click5 < clickNo - 6.0,
+               "none " + juce::String (clickNo, 1) + " dB, 5 ms " + juce::String (click5, 1) + " dB");
+
+        // Switching look-ahead while playing: crossfades, no click
+        resetToDefaults (p); setLook (0);
+        const auto sw = run (p, sine (100, 0.5), 48000, 512, [&] (int pos) { if (pos == 24064) setParam (p, lookAheadId, 4.0f); });
+        double maxStep = 0;
+        for (size_t i = 1; i < sw.size(); ++i) maxStep = std::max (maxStep, (double) std::abs (sw[i] - sw[i - 1]));
+        const double sineStep = 0.5 * 2.0 * pi * 100.0 / fs;
+        check ("Changing look-ahead while playing: no click", maxStep < sineStep * 1.5,
+               juce::String (maxStep, 5) + " vs normal " + juce::String (sineStep, 5));
+
+        // Same result at any buffer size with look-ahead
+        auto withBlock = [&] (int bs)
+        {
+            resetToDefaults (p);
+            setParam (p, thresholdId, -24.0f); setParam (p, ratioId, 4.0f);
+            setLook (3);
+            return run (p, drums, 48000, bs);
+        };
+        check ("7 ms look-ahead: same at 64 / 512 / 1000 buffers",
+               maxDiff (withBlock (64), withBlock (512)) < 1e-6 && maxDiff (withBlock (1000), withBlock (512)) < 1e-6);
+
+        resetToDefaults (p);
+    }
+
     std::printf ("\n-- Sidechain high-pass --\n");
     {
         auto grWith = [&] (float hpf)
@@ -434,6 +545,74 @@ int main (int argc, char** argv)
         check ("All settings come back after save/restore", same);
     }
 
+    std::printf ("\n-- Presets --\n");
+    {
+        const auto folder = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("gabcomp-preset-test");
+        folder.deleteRecursively();
+        folder.createDirectory();
+        p.setPresetFolder (folder);
+
+        resetToDefaults (p);
+        check ("New plugin shows preset name Default", p.getPresetName() == "Default" && p.getPresetFile() == juce::File());
+
+        setParam (p, thresholdId, -31.5f); setParam (p, ratioId, 6.0f); setParam (p, attackId, 3.0f);
+        setParam (p, autoRelId, 1.0f); setParam (p, scHpfId, 150.0f); setParam (p, makeupId, 7.5f); setParam (p, mixId, 70.0f);
+        const auto vocal = folder.getChildFile ("Vocal smooth");
+        check ("Save writes the preset file (.gabcomp added)", p.savePreset (vocal) && folder.getChildFile ("Vocal smooth.gabcomp").existsAsFile());
+        check ("After saving, the name box shows the preset name", p.getPresetName() == "Vocal smooth");
+
+        setParam (p, thresholdId, -10.0f); setParam (p, ratioId, 2.0f); setParam (p, autoRelId, 0.0f); setParam (p, mixId, 100.0f);
+        p.savePreset (folder.getChildFile ("Bass tight"));
+        p.savePreset (folder.getChildFile ("Drums 10"));
+        p.savePreset (folder.getChildFile ("Drums 2"));
+
+        const auto list = p.listPresets();
+        juce::StringArray names;
+        for (auto& f : list) names.add (f.getFileNameWithoutExtension());
+        check ("Preset list is sorted by name", names.joinIntoString (",") == "Bass tight,Drums 2,Drums 10,Vocal smooth", names.joinIntoString (","));
+
+        // Loading brings every sound control back, but leaves COMP ON and LOOK-AHEAD alone
+        setParam (p, bypassId, 1.0f); setParam (p, lookAheadId, 2.0f);
+        check ("Load reads the file", p.loadPreset (folder.getChildFile ("Vocal smooth.gabcomp")));
+        auto val = [&] (const juce::String& id) { auto* prm = p.apvts.getParameter (id); return prm->convertFrom0to1 (prm->getValue()); };
+        check ("Load restores the controls", std::abs (val (thresholdId) + 31.5f) < 0.06f && std::abs (val (ratioId) - 6.0f) < 0.02f
+                                             && std::abs (val (attackId) - 3.0f) < 0.05f && val (autoRelId) > 0.5f
+                                             && std::abs (val (scHpfId) - 150.0f) < 1.0f && std::abs (val (makeupId) - 7.5f) < 0.06f
+                                             && std::abs (val (mixId) - 70.0f) < 0.6f);
+        check ("Load leaves COMP ON/OFF and LOOK-AHEAD as they were", val (bypassId) > 0.5f && p.getLookAheadIndex() == 2);
+        check ("Name box follows the loaded preset", p.getPresetName() == "Vocal smooth");
+
+        // The name is kept with the DAW session
+        juce::MemoryBlock state;
+        p.getStateInformation (state);
+        CompProcessor p2;
+        p2.setStateInformation (state.getData(), (int) state.getSize());
+        check ("Preset name is saved with the DAW session", p2.getPresetName() == "Vocal smooth"
+                                                            && p2.getPresetFile() == folder.getChildFile ("Vocal smooth.gabcomp"));
+
+        // A preset file missing a control (older version): that control goes to its default
+        {
+            juce::XmlElement xml ("GAB1COMPPreset");
+            auto* e = xml.createNewChildElement ("PARAM"); e->setAttribute ("id", thresholdId); e->setAttribute ("value", -40.0);
+            xml.writeTo (folder.getChildFile ("Old.gabcomp"));
+            p.loadPreset (folder.getChildFile ("Old.gabcomp"));
+            check ("Older preset: missing controls go to default", std::abs (val (thresholdId) + 40.0f) < 0.06f && std::abs (val (ratioId) - 4.0f) < 0.02f);
+        }
+        check ("Not a preset file: refused, nothing changes", ! p.loadPreset (folder.getChildFile ("nothing.gabcomp")) && p.getPresetName() == "Old");
+
+        // Delete: file goes away, controls stay, name box says Untitled
+        p.loadPreset (folder.getChildFile ("Bass tight.gabcomp"));
+        const float thrBefore = val (thresholdId);
+        check ("Delete removes the preset file", p.deleteCurrentPreset() && ! folder.getChildFile ("Bass tight.gabcomp").exists());
+        check ("After delete: controls unchanged, name Untitled", val (thresholdId) == thrBefore && p.getPresetName() == "Untitled");
+        check ("Delete with no preset file: does nothing", ! p.deleteCurrentPreset());
+
+        p.resetToDefaults();
+        check ("RESET: name back to Default", p.getPresetName() == "Default");
+        setParam (p, bypassId, 0.0f);
+        resetToDefaults (p);
+    }
+
     // UI snapshots
     if (argc > 1)
     {
@@ -486,6 +665,21 @@ int main (int argc, char** argv)
         snapshot ("comp-auto.png", 1000);
         ed->showConfirmForTest();
         snapshot ("comp-reset.png", 800);
+        ed->closeConfirmForTest();
+        ed->tickForTest (1);
+
+        // A loaded preset and 5 ms look-ahead in the header, then the Delete question
+        {
+            const auto folder = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("gabcomp-preset-test");
+            p.savePreset (folder.getChildFile ("Drum bus glue"));
+            setParam (p, lookAheadId, 2.0f);
+            play (60);
+            ed->tickForTest (1);
+            snapshot ("comp-presets.png", 800);
+            ed->askDeleteForTest();
+            snapshot ("comp-delete.png", 800);
+            setParam (p, lookAheadId, 0.0f);
+        }
         ed->fillMetersForTest();
         snapshot ("comp-meters-full.png", 1000);
         editor.reset();

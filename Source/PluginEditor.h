@@ -48,8 +48,14 @@ public:
     bool keyPressed (const juce::KeyPress&) override;
     void mouseDown (const juce::MouseEvent&) override { cancel(); }
 
+    // Shows the question; the same overlay is used for RESET and for deleting a preset
+    void ask (const juce::String& title, const juce::String& body, const juce::String& confirmText,
+              std::function<void()> action);
+
     std::function<void()> onConfirm;
     juce::TextButton resetButton { "Reset" }, cancelButton { "Cancel" };
+    juce::String title { "Reset everything to defaults?" },
+                 body { "All controls go back to how a new GAB-1 COMP starts. This can't be undone." };
     float textScale = 1.0f;
 
 private:
@@ -58,6 +64,27 @@ private:
 };
 
 //==============================================================================
+// Drop-down style button: text on the left, a clean chevron on the right
+class DropButton : public juce::TextButton
+{
+public:
+    using juce::TextButton::TextButton;
+    void paintButton (juce::Graphics& g, bool over, bool down) override
+    {
+        getLookAndFeel().drawButtonBackground (g, *this, findColour (buttonColourId), over, down);
+        auto r = getLocalBounds().toFloat();
+        const float h = r.getHeight();
+        g.setColour (findColour (textColourOffId));
+        g.setFont (getLookAndFeel().getTextButtonFont (*this, getHeight()));
+        g.drawFittedText (getButtonText(), r.withTrimmedLeft (h * 0.38f).withTrimmedRight (h * 1.05f).toNearestInt(),
+                          juce::Justification::centredLeft, 1, 0.78f);
+        const float cx = r.getRight() - h * 0.62f, cy = r.getCentreY() + h * 0.02f, w = h * 0.17f;
+        juce::Path t;
+        t.addTriangle (cx - w, cy - w * 0.6f, cx + w, cy - w * 0.6f, cx, cy + w * 0.8f);
+        g.fillPath (t);
+    }
+};
+
 class CompEditor : public juce::AudioProcessorEditor, private juce::Timer
 {
 public:
@@ -70,6 +97,8 @@ public:
     // For the test program: run the display updates without waiting for the timer
     void fillMetersForTest() { inMeter.showForTest (0.0f); outMeter.showForTest (0.0f); grMeter.showForTest (24.0f); }
     void showConfirmForTest() { confirm.setVisible (true); confirm.toFront (true); }
+    void closeConfirmForTest() { confirm.setVisible (false); }
+    void askDeleteForTest() { if (deleteButton.onClick) deleteButton.onClick(); }
     void tickForTest (int frames) { for (int i = 0; i < frames; ++i) timerCallback(); }
 
 private:
@@ -95,8 +124,14 @@ private:
                     juce::Colour colour, float arcOrigin = 0.0f);
     void updateOnButton();
     void updateReleaseState();
+    void updateHeader();
+    void showPresetMenu();
+    void showLookAheadMenu();
+    void savePresetAs();
+    void openPresetFile();
 
     CompProcessor& proc;
+    std::unique_ptr<juce::FileChooser> chooser;
     gabcomp::CompLookAndFeel lookAndFeel;
 
     gabcomp::TransferGraph transfer;
@@ -107,6 +142,9 @@ private:
     std::array<Panel, 4> panels;
 
     juce::TextButton resetButton { "RESET" };
+    DropButton presetsButton { "Default" }, lookAheadButton { "None" };
+    juce::TextButton saveButton { "Save" }, saveAsButton { "Save as..." }, deleteButton { "Delete" };
+    juce::Rectangle<int> presetsTitle, lookTitle;
     ConfirmOverlay confirm;
     SwitchButton onButton { gabcomp::colours::curve, true };
     SwitchButton autoButton { gabcomp::accent::release, false };

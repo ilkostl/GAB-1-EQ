@@ -1,6 +1,7 @@
 // GAB-1 COMP - the compressor maths: gain curve with knee, timing, sidechain filter
 
 #pragma once
+#include <vector>
 
 #include <cmath>
 #include <algorithm>
@@ -199,4 +200,74 @@ struct LowPassState
 inline double gainToDb (double g) noexcept   { return 20.0 * std::log10 (std::max (g, 1.0e-10)); }
 inline double dbToGain (double db) noexcept  { return std::pow (10.0, db / 20.0); }
 
+
+// LOOK-AHEAD: the audio waits in this delay line while the detector already hears it.
+// When the delay changes, the old and new taps crossfade (about 10 ms), so there is no click.
+class LookAheadDelay
+{
+public:
+    void prepare (int maxDelaySamples, int channels, double sampleRate)
+    {
+        size = maxDelaySamples + 2;
+        buffers.assign ((size_t) channels, std::vector<double> ((size_t) size, 0.0));
+        fadeStep = 1.0 / std::max (1.0, 0.010 * sampleRate);
+        write = 0; delay = oldDelay = 0; fade = 1.0;
+    }
+    void reset()
+    {
+        for (auto& b : buffers) std::fill (b.begin(), b.end(), 0.0);
+        write = 0; oldDelay = delay; fade = 1.0;
+    }
+    void setDelay (int d)
+    {
+        d = std::clamp (d, 0, size - 2);
+        if (d == delay) return;
+        oldDelay = delay; delay = d; fade = 0.0;
+    }
+    int getDelay() const { return delay; }
+
+    // Call once per sample: store each channel's input, then read the delayed values
+    void push (int ch, double x) { buffers[(size_t) ch][(size_t) write] = x; }
+    double read (int ch) const
+    {
+        const auto& b = buffers[(size_t) ch];
+        const double now = b[(size_t) ((write - delay + size) % size)];
+        if (fade >= 1.0) return now;
+        const double before = b[(size_t) ((write - oldDelay + size) % size)];
+        return before + fade * (now - before);
+    }
+    void advance()
+    {
+        write = (write + 1) % size;
+        if (fade < 1.0) fade = std::min (1.0, fade + fadeStep);
+    }
+
+private:
+    std::vector<std::vector<double>> buffers;
+    int size = 2, write = 0, delay = 0, oldDelay = 0;
+    double fade = 1.0, fadeStep = 0.01;
+};
+
+// Highest value over the last `window` samples (so with LOOK-AHEAD the gain reduction
+// holds until the loud part has actually passed through the delay)
+class RunningMax
+{
+public:
+    void prepare (int maxWindow) { cap = maxWindow + 2; vals.assign ((size_t) cap, 0.0); idx.assign ((size_t) cap, 0); reset(); }
+    void reset() { head = tail = 0; count = 0; n = 0; }
+    double process (double v, int window)
+    {
+        while (count > 0 && vals[(size_t) back()] <= v) { tail = back(); --count; }
+        vals[(size_t) tail] = v; idx[(size_t) tail] = n; tail = (tail + 1) % cap; ++count;
+        while (count > 0 && idx[(size_t) head] < n - window) { head = (head + 1) % cap; --count; }
+        ++n;
+        return vals[(size_t) head];
+    }
+private:
+    int back() const { return (tail - 1 + cap) % cap; }
+    std::vector<double> vals;
+    std::vector<long long> idx;
+    int cap = 2, head = 0, tail = 0, count = 0;
+    long long n = 0;
+};
 } // namespace gabcomp

@@ -40,6 +40,25 @@ CompProcessor::CompProcessor()
     scListenRaw  = apvts.getRawParameterValue (scListenId);
     scLpfRaw     = apvts.getRawParameterValue (scLpfId);
     ratioInfRaw  = apvts.getRawParameterValue (ratioInfId);
+    lookAheadRaw = apvts.getRawParameterValue (lookAheadId);
+    apvts.addParameterListener (lookAheadId, this);
+}
+
+CompProcessor::~CompProcessor()
+{
+    apvts.removeParameterListener (lookAheadId, this);
+    cancelPendingUpdate();
+}
+
+int CompProcessor::lookAheadSamples() const
+{
+    return (int) std::lround (lookAheadMs[(size_t) getLookAheadIndex()] * 0.001 * sampleRate);
+}
+
+// The DAW is told about the new delay on the message thread (some DAWs only take it in after stop/play)
+void CompProcessor::handleAsyncUpdate()
+{
+    setLatencySamples (lookAheadSamples());
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout CompProcessor::createParameterLayout()
@@ -101,6 +120,12 @@ juce::AudioProcessorValueTreeState::ParameterLayout CompProcessor::createParamet
     layout.add (std::make_unique<AudioParameterBool> (ParameterID { bypassId, 1 }, "Bypass", false));
     layout.add (std::make_unique<AudioParameterBool> (ParameterID { scExtId, 1 }, "Sidechain External", false));
     layout.add (std::make_unique<AudioParameterBool> (ParameterID { scListenId, 1 }, "Sidechain Listen", false));
+
+    StringArray lookNames;
+    for (int i = 0; i < (int) lookAheadMs.size(); ++i)
+        lookNames.add (lookAheadName (i));
+    layout.add (std::make_unique<AudioParameterChoice> (ParameterID { lookAheadId, 1 }, "Look-ahead", lookNames, 0,
+                    AudioParameterChoiceAttributes().withAutomatable (false)));
     return layout;
 }
 
@@ -123,7 +148,15 @@ bool CompProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 void CompProcessor::prepareToPlay (double newSampleRate, int)
 {
     sampleRate = newSampleRate;
-    setLatencySamples (wetLatencySamples);
+    const int maxLook = (int) std::ceil (maxLookAheadMs * 0.001 * sampleRate);
+    audioDelay.prepare (maxLook, maxChannels, sampleRate);
+    heardDelay.prepare (maxLook, maxChannels, sampleRate);
+    grHold.prepare (maxLook);
+    audioDelay.setDelay (lookAheadSamples());
+    heardDelay.setDelay (lookAheadSamples());
+    audioDelay.reset();
+    heardDelay.reset();
+    setLatencySamples (lookAheadSamples());
 
     for (auto* s : { &threshold, &ratio, &knee, &logAttack, &logRelease, &autoMix, &logHpf, &logLpf, &makeup, &mix, &onMix, &extMix, &listenMix })
         s->prepare (sampleRate, smoothingTimeConstant);
@@ -150,6 +183,9 @@ void CompProcessor::reset()
     scNoSignal = false;
     manualEnv.reset();
     autoEnv.reset();
+    audioDelay.reset();
+    heardDelay.reset();
+    grHold.reset();
 }
 
 void CompProcessor::readTargets (bool snap)
@@ -202,6 +238,10 @@ void CompProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
 
     readTargets (false);
 
+    const int look = lookAheadSamples();
+    audioDelay.setDelay (look);
+    heardDelay.setDelay (look);
+
     float* data[maxChannels] = {};
     for (int ch = 0; ch < numCh; ++ch)
         data[ch] = mainBuf.getWritePointer (ch);
@@ -242,6 +282,7 @@ void CompProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
         for (int ch = 0; ch < numCh; ++ch)
         {
             const double x = data[ch][i];
+            audioDelay.push (ch, x);
             inPeak = std::max (inPeak, std::abs (x));
             maxInCh[ch] = std::max (maxInCh[ch], (float) std::abs (x));
             hpIn[ch] = lpState[(size_t) ch].process (hpfState[(size_t) ch].process (x, hpf), lpf);
@@ -256,7 +297,8 @@ void CompProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
         const double peak = peakIn + em * (peakSc - peakIn);
 
         const double levelDb = gainToDb (peak);
-        const double target = gainReductionDb (levelDb, thr, rat, kn);
+        // With LOOK-AHEAD the reduction holds until the loud part has come out of the delay
+        const double target = grHold.process (gainReductionDb (levelDb, thr, rat, kn), look);
 
         // Both release styles always run, so switching AUTO crossfades smoothly
         const double grManual = manualEnv.process (target, attackCoeff, releaseCoeff);
@@ -268,14 +310,15 @@ void CompProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
         double outPeak = 0.0;
         for (int ch = 0; ch < numCh; ++ch)
         {
-            // Dry path: delayed by wetLatencySamples (0), so dry and wet stay aligned
-            const double dry = data[ch][i];
+            // Dry path: the same delayed audio as the wet path, so they always line up
+            const double dry = audioDelay.read (ch);
             const double wet = dry * gain;
             const double mixed = dry + mx * (wet - dry);
             double y = mixed;
 
             // LISTEN: hear what the detector hears instead
-            const double heard = hpIn[ch] + em * ((scCh > 0 ? hpSc[juce::jmin (ch, scCh - 1)] : 0.0) - hpIn[ch]);
+            heardDelay.push (ch, hpIn[ch] + em * ((scCh > 0 ? hpSc[juce::jmin (ch, scCh - 1)] : 0.0) - hpIn[ch]));
+            const double heard = heardDelay.read (ch);
             y += lm * (heard - y);
 
             y = dry + on * (y - dry);   // COMP ON/OFF crossfade
@@ -283,6 +326,9 @@ void CompProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
             outPeak = std::max (outPeak, std::abs (y));
             maxOutCh[ch] = std::max (maxOutCh[ch], (float) std::abs (y));
         }
+
+        audioDelay.advance();
+        heardDelay.advance();
 
         maxGr  = std::max (maxGr, (float) (gr * on));
         maxIn  = std::max (maxIn, (float) inPeak);
@@ -303,8 +349,142 @@ void CompProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
     meterDetector.push ((float) gainToDb (maxDet));
 }
 
+// If the DAW bypasses the plugin by itself, the audio still goes through the
+// LOOK-AHEAD delay, so the track stays lined up with everything else.
+void CompProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+{
+    auto mainBuf = getBusBuffer (buffer, true, 0);
+    const int numCh = juce::jmin (mainBuf.getNumChannels(), maxChannels);
+    audioDelay.setDelay (lookAheadSamples());
+    for (int i = 0; i < buffer.getNumSamples(); ++i)
+    {
+        for (int ch = 0; ch < numCh; ++ch)
+            audioDelay.push (ch, mainBuf.getSample (ch, i));
+        for (int ch = 0; ch < numCh; ++ch)
+            mainBuf.setSample (ch, i, (float) audioDelay.read (ch));
+        audioDelay.advance();
+    }
+}
+
+//==============================================================================
+// Presets
+namespace
+{
+    const juce::Identifier presetNameProp ("presetName"), presetFileProp ("presetFile");
+    bool isPresetParam (const juce::String& id) { return id != bypassId && id != lookAheadId; }
+}
+
+juce::PropertiesFile& CompProcessor::settings()
+{
+    if (settingsFile == nullptr)
+    {
+        juce::PropertiesFile::Options o;
+        o.applicationName = "GAB-1 COMP";
+        o.filenameSuffix = "settings";
+        o.folderName = "Elteko Sound Design";
+        o.osxLibrarySubFolder = "Application Support";
+        settingsFile = std::make_unique<juce::PropertiesFile> (o);
+    }
+    return *settingsFile;
+}
+
+juce::File CompProcessor::getPresetFolder()
+{
+    const auto fallback = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("GAB-1 COMP Presets");
+    const juce::File folder (settings().getValue ("presetFolder", fallback.getFullPathName()));
+    return folder.isDirectory() ? folder : fallback;
+}
+
+void CompProcessor::setPresetFolder (const juce::File& folder)
+{
+    settings().setValue ("presetFolder", folder.getFullPathName());
+    settings().saveIfNeeded();
+}
+
+juce::Array<juce::File> CompProcessor::listPresets()
+{
+    auto files = getPresetFolder().findChildFiles (juce::File::findFiles, false, juce::String ("*") + presetExtension);
+    std::sort (files.begin(), files.end(), [] (const juce::File& a, const juce::File& b)
+               { return a.getFileNameWithoutExtension().compareNatural (b.getFileNameWithoutExtension()) < 0; });
+    return files;
+}
+
+void CompProcessor::setPresetInfo (const juce::String& name, const juce::File& file)
+{
+    apvts.state.setProperty (presetNameProp, name, nullptr);
+    apvts.state.setProperty (presetFileProp, file.getFullPathName(), nullptr);
+}
+
+juce::String CompProcessor::getPresetName() const
+{
+    const auto n = apvts.state.getProperty (presetNameProp).toString();
+    return n.isEmpty() ? juce::String ("Default") : n;
+}
+
+juce::File CompProcessor::getPresetFile() const
+{
+    const auto path = apvts.state.getProperty (presetFileProp).toString();
+    return juce::File::isAbsolutePath (path) ? juce::File (path) : juce::File();
+}
+
+bool CompProcessor::savePreset (const juce::File& target)
+{
+    const auto file = target.withFileExtension (presetExtension);
+    juce::XmlElement xml ("GAB1COMPPreset");
+    xml.setAttribute ("version", 1);
+    for (auto* prm : getParameters())
+        if (auto* r = dynamic_cast<juce::RangedAudioParameter*> (prm))
+            if (isPresetParam (r->getParameterID()))
+            {
+                auto* e = xml.createNewChildElement ("PARAM");
+                e->setAttribute ("id", r->getParameterID());
+                e->setAttribute ("value", (double) r->convertFrom0to1 (r->getValue()));
+            }
+
+    file.getParentDirectory().createDirectory();
+    if (! xml.writeTo (file))
+        return false;
+    setPresetInfo (file.getFileNameWithoutExtension(), file);
+    return true;
+}
+
+bool CompProcessor::loadPreset (const juce::File& file)
+{
+    auto xml = juce::XmlDocument::parse (file);
+    if (xml == nullptr || ! xml->hasTagName ("GAB1COMPPreset"))
+        return false;
+
+    for (auto* prm : getParameters())
+        if (auto* r = dynamic_cast<juce::RangedAudioParameter*> (prm))
+            if (isPresetParam (r->getParameterID()))
+            {
+                float v = r->getDefaultValue();   // anything missing from an older preset: default
+                for (auto* e : xml->getChildWithTagNameIterator ("PARAM"))
+                    if (e->getStringAttribute ("id") == r->getParameterID())
+                        v = r->convertTo0to1 ((float) e->getDoubleAttribute ("value"));
+                r->beginChangeGesture();
+                r->setValueNotifyingHost (v);
+                r->endChangeGesture();
+            }
+
+    setPresetInfo (file.getFileNameWithoutExtension(), file);
+    return true;
+}
+
+bool CompProcessor::deleteCurrentPreset()
+{
+    const auto file = getPresetFile();
+    if (! file.existsAsFile())
+        return false;
+    if (! file.moveToTrash() && ! file.deleteFile())
+        return false;
+    setPresetInfo ("Untitled", {});
+    return true;
+}
+
 void CompProcessor::resetToDefaults()
 {
+    setPresetInfo ({}, {});
     for (auto* prm : getParameters())
         if (auto* r = dynamic_cast<juce::RangedAudioParameter*> (prm))
         {

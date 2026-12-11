@@ -84,6 +84,19 @@ ConfirmOverlay::ConfirmOverlay()
     addAndMakeVisible (cancelButton);
 }
 
+void ConfirmOverlay::ask (const juce::String& t, const juce::String& b, const juce::String& confirmText,
+                          std::function<void()> action)
+{
+    title = t;
+    body = b;
+    resetButton.setButtonText (confirmText);
+    onConfirm = std::move (action);
+    setVisible (true);
+    toFront (true);
+    grabKeyboardFocus();
+    repaint();
+}
+
 bool ConfirmOverlay::keyPressed (const juce::KeyPress& k)
 {
     if (k == juce::KeyPress::escapeKey) { cancel(); return true; }
@@ -113,10 +126,10 @@ void ConfirmOverlay::paint (juce::Graphics& g)
     auto text = panel.reduced (juce::roundToInt (18.0f * s));
     g.setColour (colours::text);
     g.setFont (uiFont (15.0f * s, true));
-    g.drawText ("Reset everything to defaults?", text.removeFromTop (juce::roundToInt (24.0f * s)), juce::Justification::centredLeft);
+    g.drawText (title, text.removeFromTop (juce::roundToInt (24.0f * s)), juce::Justification::centredLeft);
     g.setColour (colours::textDim);
     g.setFont (uiFont (11.5f * s));
-    g.drawFittedText ("All controls go back to how a new GAB-1 COMP starts. This can't be undone.",
+    g.drawFittedText (body,
                       text.removeFromTop (juce::roundToInt (52.0f * s)), juce::Justification::topLeft, 3);
 }
 
@@ -201,13 +214,46 @@ CompEditor::CompEditor (CompProcessor& p)
     resetButton.setTooltip ("Reset everything to defaults (asks first)");
     resetButton.onClick = [this]
     {
-        confirm.setVisible (true);
-        confirm.toFront (true);
-        confirm.grabKeyboardFocus();
+        confirm.ask ("Reset everything to defaults?",
+                     "All controls go back to how a new GAB-1 COMP starts. This can't be undone.",
+                     "Reset", [this] { proc.resetToDefaults(); });
     };
     addAndMakeVisible (resetButton);
-    confirm.onConfirm = [this] { proc.resetToDefaults(); };
+
+    // PRESET: the name box is the list; Save, Save as, Delete next to it
+    presetsButton.setTooltip ("Pick a preset");
+    presetsButton.onClick = [this] { showPresetMenu(); };
+    saveButton.setTooltip ("Save over the current preset (asks for a name and folder if it's new)");
+    saveButton.onClick = [this]
+    {
+        const auto f = proc.getPresetFile();
+        if (f.existsAsFile()) proc.savePreset (f);
+        else                  savePresetAs();
+        updateHeader();
+    };
+    saveAsButton.setTooltip ("Save as a new preset (choose a name and folder)");
+    saveAsButton.onClick = [this] { savePresetAs(); };
+    deleteButton.setTooltip ("Delete the current preset (asks first)");
+    deleteButton.onClick = [this]
+    {
+        const auto f = proc.getPresetFile();
+        if (! f.existsAsFile()) return;
+        confirm.ask ("Delete preset \"" + proc.getPresetName() + "\"?",
+                     "The preset file goes to the Trash (Recycle Bin on Windows). The controls stay as they are.",
+                     "Delete", [this] { proc.deleteCurrentPreset(); updateHeader(); });
+    };
+
+    // LOOK-AHEAD: None, 2, 5, 7, 10 ms
+    lookAheadButton.setTooltip ("Look-ahead: the compressor hears the audio a few ms early. Adds that much delay, so keep it on None while tracking or playing live");
+    lookAheadButton.onClick = [this] { showLookAheadMenu(); };
+    for (auto* b : { (juce::TextButton*) &presetsButton, (juce::TextButton*) &lookAheadButton, &saveButton, &saveAsButton, &deleteButton })
+    {
+        b->setColour (juce::TextButton::buttonColourId, resetButton.findColour (juce::TextButton::buttonColourId));
+        b->setColour (juce::TextButton::textColourOffId, resetButton.findColour (juce::TextButton::textColourOffId));
+        addAndMakeVisible (*b);
+    }
     addChildComponent (confirm);
+    updateHeader();
 
     updateOnButton();
     updateReleaseState();
@@ -286,6 +332,114 @@ void CompEditor::updateReleaseState()
     }
 }
 
+void CompEditor::updateHeader()
+{
+    const auto name = proc.getPresetName();
+    if (presetsButton.getButtonText() != name)
+        presetsButton.setButtonText (name);
+    const auto look = lookAheadName (proc.getLookAheadIndex());
+    if (lookAheadButton.getButtonText() != look)
+        lookAheadButton.setButtonText (look);
+    const bool canDelete = proc.getPresetFile().existsAsFile();
+    if (deleteButton.isEnabled() != canDelete)
+        deleteButton.setEnabled (canDelete);
+}
+
+void CompEditor::showPresetMenu()
+{
+    juce::PopupMenu menu;
+    const auto files = proc.listPresets();
+    const auto current = proc.getPresetFile();
+    int id = 1;
+    for (const auto& f : files)
+        menu.addItem (id++, f.getFileNameWithoutExtension(), true, f == current);
+    if (files.isEmpty())
+        menu.addItem (-1, "No presets in this folder yet", false, false);
+    menu.addSeparator();
+    menu.addItem (1000, "Open a preset from another folder...");
+    menu.addItem (1001, "Show the presets folder");
+
+    juce::Component::SafePointer<CompEditor> safe (this);
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&presetsButton)
+                                                  .withMinimumWidth (presetsButton.getWidth()),
+                        [safe, files] (int result)
+                        {
+                            if (safe == nullptr || result == 0) return;
+                            if (result == 1000) { safe->openPresetFile(); return; }
+                            if (result == 1001)
+                            {
+                                auto folder = safe->proc.getPresetFolder();
+                                folder.createDirectory();
+                                folder.revealToUser();
+                                return;
+                            }
+                            if (result >= 1 && result <= files.size())
+                                safe->proc.loadPreset (files[result - 1]);
+                            safe->updateHeader();
+                        });
+}
+
+void CompEditor::savePresetAs()
+{
+    auto folder = proc.getPresetFolder();
+    folder.createDirectory();
+    const auto name = proc.getPresetFile().existsAsFile() ? proc.getPresetName() + " copy" : juce::String ("My preset");
+    chooser = std::make_unique<juce::FileChooser> ("Save GAB-1 COMP preset",
+                                                   folder.getChildFile (name + CompProcessor::presetExtension),
+                                                   juce::String ("*") + CompProcessor::presetExtension);
+    juce::Component::SafePointer<CompEditor> safe (this);
+    chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
+                              | juce::FileBrowserComponent::warnAboutOverwriting,
+                          [safe] (const juce::FileChooser& fc)
+                          {
+                              if (safe == nullptr) return;
+                              const auto f = fc.getResult();
+                              if (f == juce::File()) return;
+                              if (safe->proc.savePreset (f))
+                                  safe->proc.setPresetFolder (f.getParentDirectory());
+                              safe->updateHeader();
+                          });
+}
+
+void CompEditor::openPresetFile()
+{
+    chooser = std::make_unique<juce::FileChooser> ("Open GAB-1 COMP preset", proc.getPresetFolder(),
+                                                   juce::String ("*") + CompProcessor::presetExtension);
+    juce::Component::SafePointer<CompEditor> safe (this);
+    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                          [safe] (const juce::FileChooser& fc)
+                          {
+                              if (safe == nullptr) return;
+                              const auto f = fc.getResult();
+                              if (f.existsAsFile() && safe->proc.loadPreset (f))
+                                  safe->proc.setPresetFolder (f.getParentDirectory());
+                              safe->updateHeader();
+                          });
+}
+
+void CompEditor::showLookAheadMenu()
+{
+    juce::PopupMenu menu;
+    const int current = proc.getLookAheadIndex();
+    for (int i = 0; i < (int) lookAheadMs.size(); ++i)
+        menu.addItem (i + 1, lookAheadName (i), true, i == current);
+
+    juce::Component::SafePointer<CompEditor> safe (this);
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&lookAheadButton)
+                                                  .withMinimumWidth (lookAheadButton.getWidth()),
+                        [safe] (int result)
+                        {
+                            if (safe == nullptr || result == 0) return;
+                            if (auto* prm = safe->proc.apvts.getParameter (lookAheadId))
+                            {
+                                prm->beginChangeGesture();
+                                prm->setValueNotifyingHost (prm->convertTo0to1 ((float) (result - 1)));
+                                prm->endChangeGesture();
+                            }
+                            safe->updateHeader();
+                        });
+}
+
 void CompEditor::timerCallback()
 {
     const double now = juce::Time::getMillisecondCounterHiRes();
@@ -306,6 +460,7 @@ void CompEditor::timerCallback()
 
     updateOnButton();      // follows the DAW's bypass too
     updateReleaseState();
+    updateHeader();
 }
 
 void CompEditor::paint (juce::Graphics& g)
@@ -318,11 +473,11 @@ void CompEditor::paint (juce::Graphics& g)
     g.setFont (uiFont (22.0f * fs, true));
     g.drawText ("GAB-1 COMP", titleArea, juce::Justification::centredLeft);
     g.setColour (colours::textDim);
+    g.setFont (uiFont (11.0f * fs, true));
+    g.drawText ("PRESET", presetsTitle, juce::Justification::centredLeft);
+    g.drawText ("LOOK-AHEAD", lookTitle, juce::Justification::centredRight);
     g.setFont (uiFont (10.5f * fs));
     g.drawText ("by Elteko Sound Design", bylineArea, juce::Justification::centredLeft);
-    g.setFont (uiFont (11.0f * fs));
-    g.drawText ("Double-click: default    Shift-drag: fine    Click a value: type it",
-                hintArea, juce::Justification::centred);
 
     // Meter panel behind IN / GR / OUT
     const auto meterPanel = inMeter.getBounds().getUnion (outMeter.getBounds()).expanded (meterInset).toFloat().reduced (0.5f);
@@ -412,6 +567,16 @@ void CompEditor::resized()
         const int resetW = px (66.0f);
         resetButton.setBounds ((titleEnd + transferRight - resetW) / 2, btnY, resetW, btnH);
 
+        // everything sits inside the width of the GAIN REDUCTION box
+        const int sp = px (4.0f);
+        const int grLeft = area.getX() + px (290.0f) + gap, grRight = grLeft + px (472.0f);
+        presetsTitle = { grLeft, btnY, px (44.0f), btnH };
+        presetsButton.setBounds (presetsTitle.getRight() + sp, btnY, px (90.0f), btnH);
+        saveButton.setBounds (presetsButton.getRight() + sp, btnY, px (44.0f), btnH);
+        saveAsButton.setBounds (saveButton.getRight() + sp, btnY, px (66.0f), btnH);
+        deleteButton.setBounds (saveAsButton.getRight() + sp, btnY, px (48.0f), btnH);
+        lookAheadButton.setBounds (grRight - px (60.0f), btnY, px (60.0f), btnH);
+        lookTitle = { lookAheadButton.getX() - sp - px (68.0f), btnY, px (68.0f), btnH };
         const int hintFrom = resetButton.getRight(), hintTo = onButton.getX();
         hintArea = { hintFrom + px (10.0f), headerArea.getY(), juce::jmax (0, hintTo - hintFrom - px (20.0f)), headerArea.getHeight() };
         confirm.textScale = fs;

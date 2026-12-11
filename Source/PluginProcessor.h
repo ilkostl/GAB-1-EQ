@@ -29,11 +29,13 @@ private:
     std::atomic<float> value { empty };
 };
 
-class CompProcessor : public juce::AudioProcessor
+class CompProcessor : public juce::AudioProcessor,
+                      private juce::AsyncUpdater,
+                      private juce::AudioProcessorValueTreeState::Listener
 {
 public:
     CompProcessor();
-    ~CompProcessor() override = default;
+    ~CompProcessor() override;
 
     //==============================================================================
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
@@ -41,7 +43,9 @@ public:
     void reset() override;
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
     void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    void processBlockBypassed (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
     using AudioProcessor::processBlock;
+    using AudioProcessor::processBlockBypassed;
 
     //==============================================================================
     juce::AudioProcessorEditor* createEditor() override;
@@ -68,14 +72,29 @@ public:
     // Every control back to how a new GAB-1 COMP starts
     void resetToDefaults();
 
+    //==============================================================================
+    // PRESETS: one small file per preset (.gabcomp) in a folder you choose.
+    // A preset holds the sound controls; COMP ON and LOOK-AHEAD stay as they are,
+    // so loading a preset never switches the compressor off or adds delay.
+    static constexpr const char* presetExtension = ".gabcomp";
+    juce::File getPresetFolder();
+    void setPresetFolder (const juce::File&);
+    juce::Array<juce::File> listPresets();
+    bool savePreset (const juce::File&);
+    bool loadPreset (const juce::File&);
+    bool deleteCurrentPreset();                 // moves the file to the Trash / Recycle Bin
+    juce::String getPresetName() const;         // "Default" until a preset is loaded or saved
+    juce::File getPresetFile() const;           // empty if the current settings aren't from a file
+
     // Compressor on/off (linked to the DAW's own bypass)
     bool isCompBypassed() const { return bypassRaw->load() > 0.5f; }
     juce::AudioProcessorParameter* getBypassParameter() const override { return bypassParam; }
 
-    // Delay of the compressed (wet) path, in samples. The dry path for MIX is
-    // delayed by the same amount so the two always line up. Currently 0: no
-    // look-ahead, no oversampling, so the plugin adds no latency at all.
-    static constexpr int wetLatencySamples = 0;
+    // LOOK-AHEAD: the audio is delayed by this many samples while the detector
+    // hears it early. The dry path (MIX, COMP OFF) gets exactly the same delay, and
+    // the delay is reported to the DAW so it can line everything up. None = 0.
+    int lookAheadSamples() const;
+    int getLookAheadIndex() const { return juce::jlimit (0, (int) gabcomp::lookAheadMs.size() - 1, (int) std::lround (lookAheadRaw->load())); }
 
     // Meter feeds for the display (highest value since the display last read)
     PeakHandoff meterGainReduction;  // dB, positive = reduction
@@ -88,6 +107,11 @@ public:
 
 private:
     void readTargets (bool snap);
+    void setPresetInfo (const juce::String& name, const juce::File& file);
+    juce::PropertiesFile& settings();
+    std::unique_ptr<juce::PropertiesFile> settingsFile;
+    void handleAsyncUpdate() override;
+    void parameterChanged (const juce::String&, float) override { triggerAsyncUpdate(); }
 
     static constexpr int maxChannels = 2;
 
@@ -105,7 +129,10 @@ private:
     std::atomic<float>* scListenRaw = nullptr;
     std::atomic<float>* scLpfRaw = nullptr;
     std::atomic<float>* ratioInfRaw = nullptr;
+    std::atomic<float>* lookAheadRaw = nullptr;
     juce::AudioProcessorParameter* bypassParam = nullptr;
+    gabcomp::LookAheadDelay audioDelay, heardDelay;
+    gabcomp::RunningMax grHold;
 
     gabcomp::Smoother threshold, ratio, knee, logAttack, logRelease, autoMix,
                       logHpf, logLpf, makeup, mix, onMix, extMix, listenMix;

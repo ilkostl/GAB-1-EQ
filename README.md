@@ -21,6 +21,8 @@ A plain, mainstream, all-round compressor in the same family as GAB-1 EQ. One cl
 | EXT (sidechain input) | on/off | off |
 | LISTEN | on/off | off |
 | RESET | everything back to defaults (asks first) | |
+| PRESET | name box = list of saved presets; Save, Save as..., Delete | Default |
+| LOOK-AHEAD | None, 2, 5, 7, 10 ms | None |
 | Makeup | 0 to +48 dB | 0 dB |
 | Mix (dry/wet) | 0 to 100 % | 100 % |
 | COMP ON / OFF | same switch as the DAW's bypass | on |
@@ -29,12 +31,14 @@ A plain, mainstream, all-round compressor in the same family as GAB-1 EQ. One cl
 - **Auto release:** adapts to the music. After short peaks it lets go quickly (about 50 ms), so it doesn't pump. Under longer, steady compression it lets go slowly (about 1 s), so sustained material stays smooth. The release knob is dimmed while AUTO is on.
 - **Sidechain low-pass:** like the high-pass, only the detector hears it. The two filters push each other so they never get closer than one octave.
 - **Times:** Attack always in ms; Release in ms up to 999 ms, then in seconds (1.00 s, 1.50 s...). Type "250", "250 ms" or "0.6 s".
-- **∞ : 1:** with no look-ahead, peaks shorter than the attack still get through, so use a fast attack when limiting.
+- **∞ : 1:** with LOOK-AHEAD on None, peaks shorter than the attack still get through, so use a fast attack (or some look-ahead) when limiting.
+- **LOOK-AHEAD:** the compressor hears the audio a few ms early, so it's already turning down when a loud hit arrives (cleaner peaks, a slightly softer front edge). The audio is delayed by that amount and the plugin tells the DAW, which lines the track up again. Keep it on None while tracking or playing live: then there is no delay at all. Some DAWs only pick up a changed delay after stop/play. Not saved in presets, not automatable.
+- **Presets:** click the name box to see the presets in your preset folder and pick one. **Save** writes over the current preset (for a new one it asks for a name and folder, like Save as). **Save as...** asks for a name and folder; that folder becomes your preset folder. **Delete** asks first and sends the file to the Trash / Recycle Bin. The list also has "Open a preset from another folder..." and "Show the presets folder". Default folder: Documents/GAB-1 COMP Presets. Files end in .gabcomp. A preset holds the sound controls; COMP ON and LOOK-AHEAD stay as they are when you load one. The preset name is saved with your DAW session.
 - **Sidechain high-pass:** only the detector hears this filter, never your audio. Raise it so kick and bass don't make the whole mix duck.
 - **NO SIGNAL:** if EXT is on and nothing has arrived on the sidechain input for about 4 s, EXT turns orange and NO SIGNAL shows in the SIDECHAIN title (routing problem in the DAW, not the plugin).
 - **EXT:** the compressor listens to the plugin's sidechain input (another track routed to it in your DAW) instead of its own signal, e.g. a kick ducking a bass. The high-pass works on it too. With nothing routed in, EXT means no compression. Not available in the standalone app.
 - **LISTEN:** you hear what the compressor listens to (after the high-pass, own signal or sidechain), handy for setting the filter.
-- **Mix:** parallel compression. The compressor adds no delay (no look-ahead, no oversampling), so the dry and compressed signals are always sample-aligned. The dry path is set up to be delayed by the same amount if that ever changes. A test confirms a 50 % mix equals the exact average of dry and wet, sample for sample.
+- **Mix:** parallel compression. The dry signal always gets exactly the same delay as the compressed one (none, or the look-ahead), so they are sample-aligned. A test confirms a 50 % mix equals the exact average of dry and wet, sample for sample.
 - **Stereo-linked:** both channels always get the same gain, so the stereo image never shifts.
 
 ## Display
@@ -52,7 +56,8 @@ Double-click a knob to reset it, hold Shift while dragging for fine moves, click
 
 - No clicks or zipper noise: every setting glides smoothly (two-stage smoother). With knobs slammed end to end while playing, click energy stays below -90 dB.
 - Ratio 1:1, Mix 0 % and COMP OFF all give back the input exactly.
-- Same sound at any buffer size. Zero latency. Mono and stereo, any sample rate.
+- Same sound at any buffer size. Zero latency with LOOK-AHEAD on None. Mono and stereo, any sample rate.
+- Changing LOOK-AHEAD while playing crossfades, so it doesn't click.
 
 ## Getting it
 

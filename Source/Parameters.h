@@ -3,6 +3,7 @@
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
+#include <array>
 
 namespace gabcomp
 {
@@ -21,6 +22,16 @@ inline const juce::String scExtId     = "sc_ext";
 inline const juce::String scListenId  = "sc_listen";
 inline const juce::String scLpfId     = "sc_lpf";
 inline const juce::String ratioInfId  = "ratio_inf";
+inline const juce::String lookAheadId = "lookahead";
+
+// LOOK-AHEAD choices (ms). 0 = None: no delay at all, safe for tracking and live playing.
+constexpr std::array<int, 5> lookAheadMs { 0, 2, 5, 7, 10 };
+constexpr int maxLookAheadMs = 10;
+inline juce::String lookAheadName (int index)
+{
+    const int ms = lookAheadMs[(size_t) juce::jlimit (0, (int) lookAheadMs.size() - 1, index)];
+    return ms == 0 ? juce::String ("None") : juce::String (ms) + " ms";
+}
 
 constexpr float minThresholdDb = -60.0f, maxThresholdDb = 0.0f;
 constexpr float maxRatio = 20.0f;
