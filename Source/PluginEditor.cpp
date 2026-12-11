@@ -474,8 +474,8 @@ void CompEditor::paint (juce::Graphics& g)
     g.drawText ("GAB-1 COMP", titleArea, juce::Justification::centredLeft);
     g.setColour (colours::textDim);
     g.setFont (uiFont (11.0f * fs, true));
-    g.drawText ("PRESET", presetsTitle, juce::Justification::centredLeft);
-    g.drawText ("LOOK-AHEAD", lookTitle, juce::Justification::centredRight);
+    g.drawText ("PRESET", presetsTitle.withWidth (presetsTitle.getWidth() + 4), juce::Justification::centredLeft, false);
+    g.drawText ("LOOK-AHEAD", lookTitle.withLeft (lookTitle.getX() - 4), juce::Justification::centredRight, false);
     g.setFont (uiFont (10.5f * fs));
     g.drawText ("by Elteko Sound Design", bylineArea, juce::Justification::centredLeft);
 
@@ -570,13 +570,21 @@ void CompEditor::resized()
         // everything sits inside the width of the GAIN REDUCTION box
         const int sp = px (4.0f);
         const int grLeft = area.getX() + px (290.0f) + gap, grRight = grLeft + px (472.0f);
-        presetsTitle = { grLeft, btnY, px (44.0f), btnH };
-        presetsButton.setBounds (presetsTitle.getRight() + sp, btnY, px (90.0f), btnH);
+        // Labels sized to their real text width, so they're never cut off on any computer.
+        // The row starts and ends where the rounded corners of the GAIN REDUCTION box end (7 px radius).
+        const auto labelFont = uiFont (11.0f * fs, true);
+        const int wPreset = juce::roundToInt (juce::GlyphArrangement::getStringWidth (labelFont, "PRESET")) + 1;
+        const int wLook   = juce::roundToInt (juce::GlyphArrangement::getStringWidth (labelFont, "LOOK-AHEAD")) + 1;
+        const int cornerInset = 7;
+        // Label-to-button gap: the average of the old PRESET gap and the old LOOK-AHEAD gap
+        const int labelGap = ((px (44.0f) + sp - wPreset) + sp) / 2;
+        presetsTitle = { grLeft + cornerInset, btnY, wPreset, btnH };
+        presetsButton.setBounds (presetsTitle.getRight() + labelGap, btnY, px (90.0f), btnH);
         saveButton.setBounds (presetsButton.getRight() + sp, btnY, px (44.0f), btnH);
         saveAsButton.setBounds (saveButton.getRight() + sp, btnY, px (66.0f), btnH);
         deleteButton.setBounds (saveAsButton.getRight() + sp, btnY, px (48.0f), btnH);
-        lookAheadButton.setBounds (grRight - px (60.0f), btnY, px (60.0f), btnH);
-        lookTitle = { lookAheadButton.getX() - sp - px (68.0f), btnY, px (68.0f), btnH };
+        lookAheadButton.setBounds (grRight - cornerInset - px (60.0f), btnY, px (60.0f), btnH);
+        lookTitle = { lookAheadButton.getX() - labelGap - wLook, btnY, wLook, btnH };
         const int hintFrom = resetButton.getRight(), hintTo = onButton.getX();
         hintArea = { hintFrom + px (10.0f), headerArea.getY(), juce::jmax (0, hintTo - hintFrom - px (20.0f)), headerArea.getHeight() };
         confirm.textScale = fs;
