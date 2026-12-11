@@ -392,9 +392,11 @@ int main (int argc, char** argv)
     {
         auto* att = p.apvts.getParameter (attackId);
         auto* rel = p.apvts.getParameter (releaseId);
-        const auto a = att->getText (att->convertTo0to1 (600.0f), 32), r = rel->getText (rel->convertTo0to1 (600.0f), 32);
+        const auto a = att->getText (att->convertTo0to1 (600.0f), 32);
+        const auto r1 = rel->getText (rel->convertTo0to1 (900.0f), 32), r2 = rel->getText (rel->convertTo0to1 (1500.0f), 32);
         check ("Attack 600 shows in ms", a == "600 ms", a);
-        check ("Release 600 shows in seconds", r == "0.60 s", r);
+        check ("Release 900 shows in ms (as before)", r1 == "900 ms", r1);
+        check ("Release 1500 shows in seconds", r2 == "1.50 s", r2);
         check ("Typing 0.6 s into Attack -> 600 ms", std::abs (att->convertFrom0to1 (att->getValueForText ("0.6 s")) - 600.0f) < 1.0f);
     }
 

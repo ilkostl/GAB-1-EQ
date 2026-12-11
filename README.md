@@ -28,7 +28,7 @@ A plain, mainstream, all-round compressor in the same family as GAB-1 EQ. One cl
 - **Knee:** spreads the change from no compression to the full ratio over the knee width, centred on the threshold. At 12 dB, compression starts gently 6 dB below the threshold.
 - **Auto release:** adapts to the music. After short peaks it lets go quickly (about 50 ms), so it doesn't pump. Under longer, steady compression it lets go slowly (about 1 s), so sustained material stays smooth. The release knob is dimmed while AUTO is on.
 - **Sidechain low-pass:** like the high-pass, only the detector hears it. The two filters push each other so they never get closer than one octave.
-- **Times:** Attack always in ms; Release in ms below 500 ms, then in seconds (0.50 s, 0.60 s...). Type "250", "250 ms" or "0.6 s".
+- **Times:** Attack always in ms; Release in ms up to 999 ms, then in seconds (1.00 s, 1.50 s...). Type "250", "250 ms" or "0.6 s".
 - **∞ : 1:** with no look-ahead, peaks shorter than the attack still get through, so use a fast attack when limiting.
 - **Sidechain high-pass:** only the detector hears this filter, never your audio. Raise it so kick and bass don't make the whole mix duck.
 - **NO SIGNAL:** if EXT is on and nothing has arrived on the sidechain input for about 4 s, EXT turns orange and NO SIGNAL shows in the SIDECHAIN title (routing problem in the DAW, not the plugin).
