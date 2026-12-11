@@ -318,8 +318,74 @@ int main (int argc, char** argv)
         setParam (p, thresholdId, -30.0f);
         CompProcessor::BusesLayout mono;
         mono.inputBuses.add (juce::AudioChannelSet::mono());
+        mono.inputBuses.add (juce::AudioChannelSet::disabled());
         mono.outputBuses.add (juce::AudioChannelSet::mono());
         check ("Mono supported", p.checkBusesLayoutSupported (mono));
+    }
+
+    std::printf ("\n-- Sidechain input (EXT) and LISTEN --\n");
+    {
+        resetToDefaults (p);
+        CompProcessor::BusesLayout withSc;
+        withSc.inputBuses.add (juce::AudioChannelSet::stereo());
+        withSc.inputBuses.add (juce::AudioChannelSet::stereo());
+        withSc.outputBuses.add (juce::AudioChannelSet::stereo());
+        check ("Stereo sidechain input accepted", p.setBusesLayout (withSc));
+
+        // Main: quiet 1 kHz (-40 dB, under the threshold). Sidechain: loud 100 Hz for 1 s, then silence.
+        auto runSc = [&] (bool ext, bool listen, float hpf, std::function<double (int)> mainSig, std::function<double (int)> scSig, int total)
+        {
+            setParam (p, thresholdId, -30.0f); setParam (p, ratioId, 10.0f); setParam (p, kneeId, 0.0f);
+            setParam (p, attackId, 1.0f); setParam (p, releaseId, 100.0f); setParam (p, scHpfId, hpf);
+            setParam (p, scExtId, ext ? 1.0f : 0.0f); setParam (p, scListenId, listen ? 1.0f : 0.0f);
+            p.prepareToPlay (fs, 512);
+            std::vector<float> out ((size_t) total);
+            juce::AudioBuffer<float> buf (4, 512);
+            juce::MidiBuffer midi;
+            for (int pos = 0; pos < total; pos += 512)
+            {
+                for (int i = 0; i < 512; ++i)
+                {
+                    buf.setSample (0, i, (float) mainSig (pos + i)); buf.setSample (1, i, (float) mainSig (pos + i));
+                    buf.setSample (2, i, (float) scSig (pos + i));   buf.setSample (3, i, (float) scSig (pos + i));
+                }
+                p.processBlock (buf, midi);
+                for (int i = 0; i < 512 && pos + i < total; ++i) out[(size_t) (pos + i)] = buf.getSample (0, i);
+            }
+            return out;
+        };
+        auto quiet = [] (int n) { return 0.01 * std::sin (2.0 * pi * 1000.0 * n / fs); };
+        auto kick  = [] (int n) { return (n < 48000 ? 0.5 : 0.0) * std::sin (2.0 * pi * 100.0 * n / fs); };
+
+        const auto ext = runSc (true, false, 20.0f, quiet, kick, 96000);
+        const double during = peakDb (ext, 24000, 48000), after = peakDb (ext, 84000, 96000);
+        check ("EXT: loud sidechain turns the quiet track down (ducking)", during < -40.0 - 15.0, juce::String (during, 1) + " dBFS");
+        check ("EXT: sidechain silent -> track back to normal", std::abs (after + 40.0) < 0.5, juce::String (after, 1) + " dBFS");
+
+        const auto intern = runSc (false, false, 20.0f, quiet, kick, 48000);
+        check ("EXT off: the sidechain input is ignored", std::abs (peakDb (intern, 24000, 48000) + 40.0) < 0.2);
+
+        const auto ext200 = runSc (true, false, 300.0f, quiet, kick, 48000);
+        check ("EXT + high-pass 300 Hz: 100 Hz kick ducks much less", peakDb (ext200, 24000, 48000) > during + 10.0,
+               juce::String (peakDb (ext200, 24000, 48000), 1) + " dBFS");
+
+        auto loud = [] (int n) { return 0.5 * std::sin (2.0 * pi * 1000.0 * n / fs); };
+        auto bass = [] (int n) { return 0.5 * std::sin (2.0 * pi * 50.0 * n / fs); };
+        auto none = [] (int) { return 0.0; };
+        const auto l1 = runSc (false, true, 20.0f, loud, none, 48000);
+        check ("LISTEN, filter off: you hear the track, not compressed", std::abs (peakDb (l1, 24000, 48000) - gainToDb (0.5)) < 0.2);
+        const auto l2 = runSc (false, true, 500.0f, bass, none, 48000);
+        check ("LISTEN, filter 500 Hz: 50 Hz bass mostly gone", peakDb (l2, 24000, 48000) < gainToDb (0.5) - 30.0,
+               juce::String (peakDb (l2, 24000, 48000), 1) + " dBFS");
+        const auto l3 = runSc (true, true, 20.0f, quiet, kick, 48000);
+        check ("LISTEN + EXT: you hear the sidechain input", std::abs (peakDb (l3, 24000, 48000) - gainToDb (0.5)) < 0.3);
+
+        CompProcessor::BusesLayout noSc;
+        noSc.inputBuses.add (juce::AudioChannelSet::stereo());
+        noSc.inputBuses.add (juce::AudioChannelSet::disabled());
+        noSc.outputBuses.add (juce::AudioChannelSet::stereo());
+        p.setBusesLayout (noSc);
+        resetToDefaults (p);
     }
 
     std::printf ("\n-- Save / restore --\n");
@@ -368,7 +434,7 @@ int main (int argc, char** argv)
 
         auto snapshot = [&] (const juce::String& name, int w)
         {
-            editor->setSize (w, w * 640 / 1000);
+            editor->setSize (w, w * 527 / 1000);
             auto image = editor->createComponentSnapshot (editor->getLocalBounds(), true, 1.5f);
             const auto file = juce::File (juce::String (argv[1])).getChildFile (name);
             file.deleteFile();
@@ -378,10 +444,14 @@ int main (int argc, char** argv)
         };
 
         play (300);
-        snapshot ("comp-default.png", 1000);
+        snapshot ("comp-default.png", 800);
         setParam (p, autoRelId, 1.0f); setParam (p, kneeId, 0.0f); setParam (p, ratioId, 10.0f);
         play (200);
-        snapshot ("comp-auto.png", 820);
+        snapshot ("comp-auto.png", 1000);
+        ed->showConfirmForTest();
+        snapshot ("comp-reset.png", 800);
+        ed->fillMetersForTest();
+        snapshot ("comp-meters-full.png", 1000);
         editor.reset();
     }
 

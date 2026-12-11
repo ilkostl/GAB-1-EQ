@@ -63,10 +63,13 @@ public:
         setColour (Label::textColourId, colours::text);
     }
 
-    juce::Font getLabelFont (juce::Label&) override                   { return uiFont (12.0f); }
+    // Same text-size rules as GAB-2 EQ: below the base window size the text shrinks with the window
+    float valueFontScale = 1.0f;   // knob value text
+    float smallScale = 1.0f;       // button labels
+    juce::Font getLabelFont (juce::Label&) override                   { return uiFont (12.0f * valueFontScale); }
     juce::Font getComboBoxFont (juce::ComboBox&) override             { return uiFont (12.0f); }
     juce::Font getPopupMenuFont() override                            { return uiFont (13.0f); }
-    juce::Font getTextButtonFont (juce::TextButton&, int) override    { return uiFont (12.0f, true); }
+    juce::Font getTextButtonFont (juce::TextButton&, int) override    { return uiFont (12.0f * smallScale, true); }
 
     void drawButtonBackground (juce::Graphics& g, juce::Button& button, const juce::Colour& background,
                                bool highlighted, bool down) override

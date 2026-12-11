@@ -6,7 +6,13 @@ using namespace gabcomp;
 
 namespace
 {
-    constexpr int baseWidth = 1000, baseHeight = 640;
+    constexpr int baseWidth = 1000, baseHeight = 527;
+    constexpr float minWindowScale = 0.8f;            // 800 x 444: also the size it opens at
+    // Text follows GAB-2 EQ's rules, calibrated so that at the opening size every font matches the
+    // EQ's opening size (its text is 0.8045 of full size there)
+    constexpr float fontRefWidth = 800.0f / 0.8045f;
+    float fixedScaleFor (float ws) { return juce::jmin (1.0f, ws); }
+    float textScaleFor (float ws)  { return ws < 1.0f ? ws : 1.0f + 0.25f * (ws - 1.0f); }
     const juce::Colour offPanel { 0xff2c3038 };
 }
 
@@ -43,8 +49,56 @@ void SwitchButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
     }
 
     g.setColour (ink);
-    g.setFont (uiFont (12.0f, true));
+    g.setFont (uiFont (12.0f * textScale, true));
     g.drawText (getButtonText(), textArea, juce::Justification::centred);
+}
+
+//==============================================================================
+ConfirmOverlay::ConfirmOverlay()
+{
+    setWantsKeyboardFocus (true);
+    resetButton.setColour (juce::TextButton::buttonColourId, juce::Colour (0xffc8504a));
+    resetButton.setColour (juce::TextButton::textColourOffId, colours::text);
+    resetButton.onClick = [this] { setVisible (false); if (onConfirm) onConfirm(); };
+    cancelButton.onClick = [this] { cancel(); };
+    addAndMakeVisible (resetButton);
+    addAndMakeVisible (cancelButton);
+}
+
+bool ConfirmOverlay::keyPressed (const juce::KeyPress& k)
+{
+    if (k == juce::KeyPress::escapeKey) { cancel(); return true; }
+    if (k == juce::KeyPress::returnKey) { resetButton.triggerClick(); return true; }
+    return false;
+}
+
+void ConfirmOverlay::resized()
+{
+    const float s = textScale;
+    panel = getLocalBounds().withSizeKeepingCentre (juce::roundToInt (380.0f * s), juce::roundToInt (150.0f * s));
+    auto row = panel.reduced (juce::roundToInt (18.0f * s)).removeFromBottom (juce::roundToInt (28.0f * s));
+    const int w = juce::roundToInt (100.0f * s);
+    resetButton.setBounds (row.removeFromRight (w));
+    row.removeFromRight (juce::roundToInt (10.0f * s));
+    cancelButton.setBounds (row.removeFromRight (w));
+}
+
+void ConfirmOverlay::paint (juce::Graphics& g)
+{
+    const float s = textScale;
+    g.fillAll (juce::Colours::black.withAlpha (0.55f));
+    g.setColour (colours::panelLight);
+    g.fillRoundedRectangle (panel.toFloat(), 8.0f);
+    g.setColour (colours::gridStrong);
+    g.drawRoundedRectangle (panel.toFloat(), 8.0f, 1.0f);
+    auto text = panel.reduced (juce::roundToInt (18.0f * s));
+    g.setColour (colours::text);
+    g.setFont (uiFont (15.0f * s, true));
+    g.drawText ("Reset everything to defaults?", text.removeFromTop (juce::roundToInt (24.0f * s)), juce::Justification::centredLeft);
+    g.setColour (colours::textDim);
+    g.setFont (uiFont (11.5f * s));
+    g.drawFittedText ("All controls go back to how a new GAB-1 COMP starts. This can't be undone.",
+                      text.removeFromTop (juce::roundToInt (52.0f * s)), juce::Justification::topLeft, 3);
 }
 
 //==============================================================================
@@ -76,6 +130,14 @@ CompEditor::CompEditor (CompProcessor& p)
     autoButton.setButtonText ("AUTO");
     autoButton.setTooltip ("Auto release: adapts to the music (fast after short peaks, slower under steady compression)");
     addAndMakeVisible (autoButton);
+    extButton.setButtonText ("EXT");
+    extButton.setTooltip ("EXT: the compressor listens to the sidechain input (another track routed to it in your DAW) instead of its own signal");
+    listenButton.setButtonText ("LISTEN");
+    listenButton.setTooltip ("Hear what the compressor is listening to (after the high-pass)");
+    addAndMakeVisible (extButton);
+    addAndMakeVisible (listenButton);
+    extAttachment = std::make_unique<APVTS::ButtonAttachment> (proc.apvts, scExtId, extButton);
+    listenAttachment = std::make_unique<APVTS::ButtonAttachment> (proc.apvts, scListenId, listenButton);
     autoAttachment = std::make_unique<APVTS::ButtonAttachment> (proc.apvts, autoRelId, autoButton);
 
     // Compressor on/off (the same switch as the DAW's bypass)
@@ -91,14 +153,27 @@ CompEditor::CompEditor (CompProcessor& p)
         updateOnButton();
     };
     addAndMakeVisible (onButton);
+    // RESET (asks first)
+    resetButton.setTooltip ("Reset everything to defaults (asks first)");
+    resetButton.onClick = [this]
+    {
+        confirm.setVisible (true);
+        confirm.toFront (true);
+        confirm.grabKeyboardFocus();
+    };
+    addAndMakeVisible (resetButton);
+    confirm.onConfirm = [this] { proc.resetToDefaults(); };
+    addChildComponent (confirm);
+
     updateOnButton();
     updateReleaseState();
 
     setResizable (true, true);
-    setResizeLimits (800, 512, 1700, 1088);
+    setResizeLimits (juce::roundToInt (baseWidth * minWindowScale), juce::roundToInt (baseHeight * minWindowScale),
+                     juce::roundToInt (baseWidth * 1.7f), juce::roundToInt (baseHeight * 1.7f));
     if (auto* c = getConstrainer())
         c->setFixedAspectRatio ((double) baseWidth / baseHeight);
-    setSize (baseWidth, baseHeight);
+    setSize (juce::roundToInt (baseWidth * minWindowScale), juce::roundToInt (baseHeight * minWindowScale));
 
     lastTick = juce::Time::getMillisecondCounterHiRes();
     startTimerHz (60);
@@ -176,20 +251,20 @@ void CompEditor::paint (juce::Graphics& g)
 {
     g.fillAll (colours::background);
 
-    // Header
-    auto header = headerArea.reduced (14, 0);
+    // Header: same type sizes as GAB-2 EQ
+    const float fs = uiScale;
     g.setColour (colours::text);
-    g.setFont (uiFont (22.0f, true));
-    g.drawText ("GAB-1 COMP", header.removeFromLeft (148), juce::Justification::centredLeft);
+    g.setFont (uiFont (22.0f * fs, true));
+    g.drawText ("GAB-1 COMP", titleArea, juce::Justification::centredLeft);
     g.setColour (colours::textDim);
-    g.setFont (uiFont (11.0f));
-    g.drawText ("ELTEKO SOUND DESIGN", header.removeFromLeft (150), juce::Justification::centredLeft);
-
+    g.setFont (uiFont (10.5f * fs));
+    g.drawText ("by Elteko Sound Design", bylineArea, juce::Justification::centredLeft);
+    g.setFont (uiFont (11.0f * fs));
     g.drawText ("Double-click: default    Shift-drag: fine    Click a value: type it",
                 hintArea, juce::Justification::centred);
 
     // Meter panel behind IN / GR / OUT
-    const auto meterPanel = inMeter.getBounds().getUnion (outMeter.getBounds()).expanded (8).toFloat().reduced (0.5f);
+    const auto meterPanel = inMeter.getBounds().getUnion (outMeter.getBounds()).expanded (meterInset).toFloat().reduced (0.5f);
     g.setColour (colours::panel);
     g.fillRoundedRectangle (meterPanel, 7.0f);
 
@@ -200,13 +275,12 @@ void CompEditor::paint (juce::Graphics& g)
         g.fillRoundedRectangle (panel.bounds.toFloat().reduced (0.5f), 7.0f);
 
         g.setColour (colours::text.withAlpha (0.85f));
-        g.setFont (uiFont (11.5f, true));
+        g.setFont (uiFont (10.5f * fs, true));
         g.drawText (panel.title, panel.titleArea, juce::Justification::centred);
         g.setColour (colours::grid);
-        g.drawHorizontalLine (panel.titleArea.getBottom() + 2, (float) panel.bounds.getX() + 14.0f,
-                              (float) panel.bounds.getRight() - 14.0f);
+        g.drawHorizontalLine (panel.titleArea.getBottom() + 1, (float) panel.bounds.getX() + 12.0f,
+                              (float) panel.bounds.getRight() - 12.0f);
 
-        g.setFont (uiFont (10.5f, true));
         for (auto* slot : panel.slots)
         {
             const bool dim = (slot == &release) && releaseDimmed;
@@ -218,22 +292,52 @@ void CompEditor::paint (juce::Graphics& g)
 
 void CompEditor::resized()
 {
-    const float scale = (float) getWidth() / (float) baseWidth;
-    auto area = getLocalBounds().reduced (12);
+    const float s = (float) getWidth() / (float) baseWidth;          // layout scale
+    const float ws = (float) getWidth() / fontRefWidth;              // text scale basis
+    const float fs = uiScale = fixedScaleFor (ws);
+    lookAndFeel.smallScale = fs;
+    lookAndFeel.valueFontScale = textScaleFor (ws);
+    onButton.textScale = fs;
+    autoButton.textScale = fs;
+    extButton.textScale = fs;
+    listenButton.textScale = fs;
+    auto px = [s] (float v) { return juce::roundToInt (v * s); };
 
-    headerArea = area.removeFromTop (34);
-    area.removeFromTop (8);
+    const int gap = px (8.0f);          // the gap GAB-2 EQ keeps between its band strips
+    auto area = getLocalBounds().reduced (px (12.0f));
 
-    auto header = headerArea.reduced (2, 5);
-    onButton.setBounds (header.removeFromRight (juce::roundToInt (104 * juce::jmin (1.0f, scale))));
-    hintArea = header.withTrimmedLeft (300).withTrimmedRight (16);
+    headerArea = area.removeFromTop (px (34.0f));
+    area.removeFromTop (gap);
 
-    // Top: transfer curve | gain reduction history | meters
-    auto top = area.removeFromTop (juce::roundToInt (area.getHeight() * 0.52f));
-    area.removeFromTop (10);
+    // COMP ON and RESET sit exactly midway between the top edge of the window and the top edge of the boxes
+    const int boxesTop = area.getY();
+    const int btnH = px (24.0f);
+    const int btnY = (boxesTop - btnH) / 2;
+    onButton.setBounds (getWidth() - px (12.0f) - px (104.0f), btnY, px (104.0f), btnH);
+    {
+        auto left = headerArea.withTrimmedLeft (px (14.0f));
+        titleArea = { left.getX(), left.getY() - px (6.0f), px (150.0f), px (26.0f) };
+        const int bylineW = juce::roundToInt (juce::GlyphArrangement::getStringWidth (uiFont (10.5f * fs), "by Elteko Sound Design")) + 2;
+        bylineArea = { left.getX(), titleArea.getBottom() - px (2.0f), bylineW, px (13.0f) };
 
-    const int gap = 10;
-    auto meters = top.removeFromRight (juce::roundToInt (196 * scale)).reduced (8);
+        // RESET: centred between the end of the "GAB-1 COMP" text and the right edge of the TRANSFER box
+        const int titleEnd = titleArea.getX() + juce::roundToInt (juce::GlyphArrangement::getStringWidth (uiFont (22.0f * fs, true), "GAB-1 COMP"));
+        const int transferRight = area.getX() + px (290.0f);   // the transfer box is square, as tall as the top row
+        const int resetW = px (66.0f);
+        resetButton.setBounds ((titleEnd + transferRight - resetW) / 2, btnY, resetW, btnH);
+
+        const int hintFrom = resetButton.getRight(), hintTo = onButton.getX();
+        hintArea = { hintFrom + px (10.0f), headerArea.getY(), juce::jmax (0, hintTo - hintFrom - px (20.0f)), headerArea.getHeight() };
+        confirm.textScale = fs;
+        confirm.setBounds (getLocalBounds());
+    }
+
+    // Top: transfer curve | gain reduction history | meters (same size as before)
+    auto top = area.removeFromTop (px (290.0f));
+    area.removeFromTop (gap);
+
+    meterInset = juce::jmax (4, px (8.0f));
+    auto meters = top.removeFromRight (px (196.0f)).reduced (meterInset);
     top.removeFromRight (gap);
     transfer.setBounds (top.removeFromLeft (top.getHeight()));
     top.removeFromLeft (gap);
@@ -244,45 +348,51 @@ void CompEditor::resized()
     outMeter.setBounds (meters.removeFromRight (levelW));
     grMeter.setBounds (meters.reduced (4, 0));
 
-    // Bottom: control panels, width by number of knobs
-    const int totalSlots = 8;
-    const int panelGap = 8;
-    const int slotWidth = (area.getWidth() - panelGap * ((int) panels.size() - 1)) / totalSlots;
+    // Bottom: control panels, another 20% shorter. AUTO sits in the TIMING title row; the SIDECHAIN
+    // box is two slots wide: the filter knob and the EXT / LISTEN buttons beside it
+    const int slotsPerPanel[4] = { 3, 2, 2, 2 };
+    const int totalSlots = 9;
+    const int slotWidth = (area.getWidth() - gap * 3) / totalSlots;
+    const int knobSize = juce::roundToInt (0.8f * (float) ((area.getWidth() - gap * 3) / 8 - 34));
+    const int textH = juce::roundToInt (16.0f * lookAndFeel.valueFontScale) + 2;
 
     for (size_t i = 0; i < panels.size(); ++i)
     {
         auto& panel = panels[i];
-        const int w = (i == panels.size() - 1) ? area.getWidth() : slotWidth * (int) panel.slots.size();
+        const int w = (i == panels.size() - 1) ? area.getWidth() : slotWidth * slotsPerPanel[i];
         panel.bounds = area.removeFromLeft (w);
-        area.removeFromLeft (panelGap);
+        area.removeFromLeft (gap);
 
-        auto inner = panel.bounds.reduced (8);
-        panel.titleArea = inner.removeFromTop (18);
-        inner.removeFromTop (8);
+        auto inner = panel.bounds.reduced (px (6.0f));
+        panel.titleArea = inner.removeFromTop (px (16.0f));
+        inner.removeFromTop (px (6.5f));   // captions sit a few pixels below the divider line
 
-        // Room under every knob for the AUTO button, so all knobs line up
-        auto buttonRow = inner.removeFromBottom (26);
-        inner.removeFromBottom (4);
+        // Small buttons along the bottom of the box (AUTO under RELEASE; EXT and LISTEN under the knob)
+        const int btnW = px (52.0f), btnH = px (20.0f);
+        auto knobsArea = inner;
+        auto buttonRow = knobsArea.removeFromBottom (btnH + px (3.0f)).withTrimmedBottom (px (3.0f));
 
-        const int colW = inner.getWidth() / (int) panel.slots.size();
+        if (i == 2)
+        {
+            const int cx = buttonRow.getCentreX(), half = px (12.0f);   // gap: 3x the old one, plus 5 px
+            extButton.setBounds (cx - half - btnW, buttonRow.getY(), btnW, btnH);
+            listenButton.setBounds (cx + half, buttonRow.getY(), btnW, btnH);
+        }
+
+        const int colW = knobsArea.getWidth() / (int) panel.slots.size();
         for (auto* slot : panel.slots)
         {
-            auto col = inner.removeFromLeft (colW);
-            slot->captionArea = col.removeFromTop (14);
-            col.removeFromTop (4);
+            auto col = knobsArea.removeFromLeft (colW);
+            slot->captionArea = col.removeFromTop (px (14.0f));
+            col.removeFromTop (px (6.0f));     // knobs a little further below their captions
 
-            // Knob plus its value just below it, kept together near the caption
-            const int textH = 18;
-            const int size = juce::jlimit (48, juce::roundToInt (104 * scale), juce::jmin (col.getWidth() - 16, slotWidth - 34, col.getHeight() - textH));
-            const int x = col.getCentreX() - (size + 20) / 2;
-            const int y = col.getY() + (col.getHeight() - size - textH) / 2;
-            slot->knob.setBounds (x, y, size + 20, size + textH);
+            const int size = juce::jmin (knobSize, col.getHeight() - textH);
+            const int bw = size + 20;
+            slot->knob.setBounds (col.getCentreX() - bw / 2, col.getY(), bw, size + textH);
+            slot->knob.setTextBoxStyle (juce::Slider::TextBoxBelow, false, bw + 10, textH);
 
             if (slot == &release)
-            {
-                const auto b = buttonRow.withX (col.getX()).withWidth (col.getWidth());
-                autoButton.setBounds (b.withSizeKeepingCentre (juce::jmin (76, b.getWidth() - 10), 24));
-            }
+                autoButton.setBounds (col.getCentreX() - btnW / 2, buttonRow.getY(), btnW, btnH);
         }
     }
 }

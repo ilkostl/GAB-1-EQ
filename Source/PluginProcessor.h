@@ -65,6 +65,9 @@ public:
     //==============================================================================
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 
+    // Every control back to how a new GAB-1 COMP starts
+    void resetToDefaults();
+
     // Compressor on/off (linked to the DAW's own bypass)
     bool isCompBypassed() const { return bypassRaw->load() > 0.5f; }
     juce::AudioProcessorParameter* getBypassParameter() const override { return bypassParam; }
@@ -97,13 +100,15 @@ private:
     std::atomic<float>* makeupRaw = nullptr;
     std::atomic<float>* mixRaw = nullptr;
     std::atomic<float>* bypassRaw = nullptr;
+    std::atomic<float>* scExtRaw = nullptr;
+    std::atomic<float>* scListenRaw = nullptr;
     juce::AudioProcessorParameter* bypassParam = nullptr;
 
     gabcomp::Smoother threshold, ratio, knee, logAttack, logRelease, autoMix,
-                      logHpf, makeup, mix, onMix;
+                      logHpf, makeup, mix, onMix, extMix, listenMix;
 
     gabcomp::HighPass hpf;
-    std::array<gabcomp::HighPassState, maxChannels> hpfState;
+    std::array<gabcomp::HighPassState, maxChannels> hpfState, scHpfState;
     gabcomp::Envelope manualEnv;
     gabcomp::AutoRelease autoEnv;
 

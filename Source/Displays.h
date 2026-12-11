@@ -75,6 +75,7 @@ public:
     // Raw value from the audio thread for this frame; smoothing happens here
     void update (float rawDb, double frameSeconds);
     float getDisplayed() const { return displayed; }
+    void showForTest (float v) { displayed = peakHold = readout = v; repaint(); }
 
 private:
     Kind kind;

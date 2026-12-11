@@ -17,6 +17,8 @@ inline const juce::String scHpfId     = "sc_hpf";
 inline const juce::String makeupId    = "makeup";
 inline const juce::String mixId       = "mix";
 inline const juce::String bypassId    = "bypass";
+inline const juce::String scExtId     = "sc_ext";
+inline const juce::String scListenId  = "sc_listen";
 
 constexpr float minThresholdDb = -60.0f, maxThresholdDb = 0.0f;
 constexpr float maxRatio = 10.0f;

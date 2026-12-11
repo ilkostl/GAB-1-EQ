@@ -20,7 +20,8 @@ namespace
 CompProcessor::CompProcessor()
     : AudioProcessor (BusesProperties()
                           .withInput  ("Input",  juce::AudioChannelSet::stereo(), true)
-                          .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
+                          .withOutput ("Output", juce::AudioChannelSet::stereo(), true)
+                          .withInput  ("Sidechain", juce::AudioChannelSet::stereo(), false)),
       apvts (*this, nullptr, "GAB1COMP", createParameterLayout())
 {
     thresholdRaw = apvts.getRawParameterValue (thresholdId);
@@ -34,6 +35,8 @@ CompProcessor::CompProcessor()
     mixRaw       = apvts.getRawParameterValue (mixId);
     bypassRaw    = apvts.getRawParameterValue (bypassId);
     bypassParam  = apvts.getParameter (bypassId);
+    scExtRaw     = apvts.getRawParameterValue (scExtId);
+    scListenRaw  = apvts.getRawParameterValue (scListenId);
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout CompProcessor::createParameterLayout()
@@ -82,6 +85,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout CompProcessor::createParamet
                     attr ([] (float v) { return String (roundToInt (v)) + "%"; })));
 
     layout.add (std::make_unique<AudioParameterBool> (ParameterID { bypassId, 1 }, "Bypass", false));
+    layout.add (std::make_unique<AudioParameterBool> (ParameterID { scExtId, 1 }, "Sidechain External", false));
+    layout.add (std::make_unique<AudioParameterBool> (ParameterID { scListenId, 1 }, "Sidechain Listen", false));
     return layout;
 }
 
@@ -93,7 +98,12 @@ bool CompProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
     if (out != juce::AudioChannelSet::mono() && out != juce::AudioChannelSet::stereo())
         return false;
 
-    return out == layouts.getMainInputChannelSet();
+    if (out != layouts.getMainInputChannelSet())
+        return false;
+
+    // Sidechain input: off, mono or stereo
+    const auto sc = layouts.inputBuses.size() > 1 ? layouts.inputBuses[1] : juce::AudioChannelSet::disabled();
+    return sc.isDisabled() || sc == juce::AudioChannelSet::mono() || sc == juce::AudioChannelSet::stereo();
 }
 
 void CompProcessor::prepareToPlay (double newSampleRate, int)
@@ -101,7 +111,7 @@ void CompProcessor::prepareToPlay (double newSampleRate, int)
     sampleRate = newSampleRate;
     setLatencySamples (wetLatencySamples);
 
-    for (auto* s : { &threshold, &ratio, &knee, &logAttack, &logRelease, &autoMix, &logHpf, &makeup, &mix, &onMix })
+    for (auto* s : { &threshold, &ratio, &knee, &logAttack, &logRelease, &autoMix, &logHpf, &makeup, &mix, &onMix, &extMix, &listenMix })
         s->prepare (sampleRate, smoothingTimeConstant);
 
     fastRelCoeff = timeCoeff (AutoRelease::fastRelease, sampleRate);
@@ -115,6 +125,8 @@ void CompProcessor::prepareToPlay (double newSampleRate, int)
 void CompProcessor::reset()
 {
     for (auto& s : hpfState)
+        s.reset();
+    for (auto& s : scHpfState)
         s.reset();
     manualEnv.reset();
     autoEnv.reset();
@@ -134,28 +146,37 @@ void CompProcessor::readTargets (bool snap)
     set (makeup,     makeupRaw->load());
     set (mix,        mixRaw->load() * 0.01);
     set (onMix,      bypassRaw->load() > 0.5f ? 0.0 : 1.0);
+    set (extMix,     scExtRaw->load() > 0.5f ? 1.0 : 0.0);
+    set (listenMix,  scListenRaw->load() > 0.5f ? 1.0 : 0.0);
 }
 
 void CompProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
     juce::ScopedNoDenormals noDenormals;
 
-    const int numIn  = getTotalNumInputChannels();
-    const int numOut = getTotalNumOutputChannels();
     const int numSamples = buffer.getNumSamples();
 
-    for (int ch = numIn; ch < numOut; ++ch)
-        buffer.clear (ch, 0, numSamples);
-
-    const int numCh = juce::jmin (numIn, buffer.getNumChannels(), maxChannels);
+    // Main audio (bus 0) and the optional sidechain input (bus 1)
+    auto mainBuf = getBusBuffer (buffer, true, 0);
+    const int numCh = juce::jmin (mainBuf.getNumChannels(), maxChannels);
     if (numCh == 0 || numSamples == 0)
         return;
+
+    int scCh = 0;
+    const float* sc[maxChannels] = {};
+    if (getBusCount (true) > 1 && getBus (true, 1)->isEnabled())
+    {
+        auto scBuf = getBusBuffer (buffer, true, 1);
+        scCh = juce::jmin (scBuf.getNumChannels(), maxChannels);
+        for (int ch = 0; ch < scCh; ++ch)
+            sc[ch] = scBuf.getReadPointer (ch);
+    }
 
     readTargets (false);
 
     float* data[maxChannels] = {};
     for (int ch = 0; ch < numCh; ++ch)
-        data[ch] = buffer.getWritePointer (ch);
+        data[ch] = mainBuf.getWritePointer (ch);
 
     // Time constants: recalculated only while their knob is moving
     double attackCoeff  = timeCoeff (std::exp (logAttack.current()), sampleRate);
@@ -178,15 +199,27 @@ void CompProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
         const double mx  = mix.next();
         const double on  = onMix.next();
 
+        const double em  = extMix.next();
+        const double lm  = listenMix.next();
+
         // Detector: stereo-linked peak (both channels get the same gain, so the
-        // stereo image never shifts), after the sidechain high-pass
-        double peak = 0.0, inPeak = 0.0;
+        // stereo image never shifts), after the sidechain high-pass. EXT: it
+        // listens to the sidechain input (another track) instead.
+        double hpIn[maxChannels] = {}, hpSc[maxChannels] = {};
+        double peakIn = 0.0, peakSc = 0.0, inPeak = 0.0;
         for (int ch = 0; ch < numCh; ++ch)
         {
             const double x = data[ch][i];
             inPeak = std::max (inPeak, std::abs (x));
-            peak = std::max (peak, std::abs (hpfState[(size_t) ch].process (x, hpf)));
+            hpIn[ch] = hpfState[(size_t) ch].process (x, hpf);
+            peakIn = std::max (peakIn, std::abs (hpIn[ch]));
         }
+        for (int ch = 0; ch < scCh; ++ch)
+        {
+            hpSc[ch] = scHpfState[(size_t) ch].process (sc[ch][i], hpf);
+            peakSc = std::max (peakSc, std::abs (hpSc[ch]));
+        }
+        const double peak = peakIn + em * (peakSc - peakIn);
 
         const double levelDb = gainToDb (peak);
         const double target = gainReductionDb (levelDb, thr, rat, kn);
@@ -205,7 +238,13 @@ void CompProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
             const double dry = data[ch][i];
             const double wet = dry * gain;
             const double mixed = dry + mx * (wet - dry);
-            const double y = dry + on * (mixed - dry);   // COMP ON/OFF crossfade
+            double y = mixed;
+
+            // LISTEN: hear what the detector hears instead
+            const double heard = hpIn[ch] + em * ((scCh > 0 ? hpSc[juce::jmin (ch, scCh - 1)] : 0.0) - hpIn[ch]);
+            y += lm * (heard - y);
+
+            y = dry + on * (y - dry);   // COMP ON/OFF crossfade
             data[ch][i] = (float) y;
             outPeak = std::max (outPeak, std::abs (y));
         }
@@ -220,6 +259,17 @@ void CompProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
     meterInput.push ((float) gainToDb (maxIn));
     meterOutput.push ((float) gainToDb (maxOut));
     meterDetector.push ((float) gainToDb (maxDet));
+}
+
+void CompProcessor::resetToDefaults()
+{
+    for (auto* prm : getParameters())
+        if (auto* r = dynamic_cast<juce::RangedAudioParameter*> (prm))
+        {
+            r->beginChangeGesture();
+            r->setValueNotifyingHost (r->getDefaultValue());
+            r->endChangeGesture();
+        }
 }
 
 //==============================================================================

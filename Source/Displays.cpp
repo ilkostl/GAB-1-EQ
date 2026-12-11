@@ -168,7 +168,7 @@ void GrHistory::paint (juce::Graphics& g)
     }
 
     // Scale lines
-    g.setFont (uiFont (9.5f));
+    g.setFont (uiFont (9.0f));
     for (float db : { 1.0f, 3.0f, 6.0f, 10.0f, 20.0f })
     {
         const float y = yOfGr (db);
@@ -283,70 +283,67 @@ void Meter::paint (juce::Graphics& g)
     g.drawText (number, numberArea, Justification::centred);
 
     area.removeFromBottom (4.0f);
-    const float barWidth = isGr ? jmin (34.0f, area.getWidth() - 24.0f) : jmin (14.0f, area.getWidth() - 4.0f);
-    const auto bar = (isGr ? area.withTrimmedLeft (22.0f) : area).withSizeKeepingCentre (barWidth, area.getHeight());
+    const float barWidth = isGr ? jmin (24.0f, area.getWidth() - 24.0f) : jmin (16.0f, area.getWidth() - 4.0f);
+    const auto bar = area.withSizeKeepingCentre (barWidth, area.getHeight());
 
-    g.setColour (colours::background);
-    g.fillRoundedRectangle (bar, 3.0f);
+    // Slim column of small "lights" (same style as the GAB-2 EQ meter)
+    const int segments = juce::jmax (14, roundToInt (bar.getHeight() / 5.0f));
+    const float segH = bar.getHeight() / (float) segments;
+    g.setColour (colours::panel.darker (0.35f));
+    g.fillRoundedRectangle (bar.expanded (1.0f), 2.0f);
+
+    for (int i = 0; i < segments; ++i)
+    {
+        Rectangle<float> r;
+        Colour c;
+        bool lit;
+
+        if (isGr)
+        {
+            // From the top down: yellow, then orange, then red when it's working hard
+            r = Rectangle<float> (bar.getX(), bar.getY() + (float) i * segH, bar.getWidth(), segH);
+            const float mid = ((float) i + 0.5f) / (float) segments;
+            const float db = grScaleMaxDb * mid * mid;
+            c = db >= 12.0f ? Colour (0xffff5a4e) : db >= 6.0f ? Colour (0xffff9f43) : Colour (0xfff2c14e);
+            lit = grToProportion (displayed) * (float) segments >= (float) i + 0.5f;
+        }
+        else
+        {
+            r = Rectangle<float> (bar.getX(), bar.getBottom() - (float) (i + 1) * segH, bar.getWidth(), segH);
+            const float mid = levelFloorDb + (-levelFloorDb) * ((float) i + 0.5f) / (float) segments;
+            c = mid >= -3.0f ? Colour (0xffff5a4e) : mid >= -12.0f ? Colour (0xfff2c14e) : Colour (0xff5ad17a);
+            lit = levelToProportion (displayed) * (float) segments >= (float) i + 0.5f;
+        }
+
+        r = r.reduced (0.0f, jmin (0.8f, segH * 0.18f));
+        g.setColour (lit ? c : c.withAlpha (0.10f));
+        g.fillRect (r);
+    }
 
     if (isGr)
     {
-        // Scale numbers on the left
-        g.setFont (uiFont (9.5f));
+        g.setFont (uiFont (9.0f));
         for (float db : { 1.0f, 2.0f, 3.0f, 6.0f, 10.0f, 15.0f, 20.0f })
         {
             const float y = bar.getY() + grToProportion (db) * bar.getHeight();
-            g.setColour (colours::grid);
-            g.drawHorizontalLine (roundToInt (y), bar.getX(), bar.getRight());
             g.setColour (colours::textDim);
-            g.drawText (String (roundToInt (db)), Rectangle<float> (20.0f, 12.0f).withCentre ({ bar.getX() - 12.0f, y }),
+            g.drawText (String (roundToInt (db)), Rectangle<float> (18.0f, 12.0f).withCentre ({ bar.getX() - 11.0f, y }),
                         Justification::centred);
-        }
-
-        const float h = grToProportion (displayed) * bar.getHeight();
-        if (h > 0.5f)
-        {
-            const auto fill = bar.withHeight (h);
-            g.setGradientFill (ColourGradient (colour.brighter (0.15f), 0.0f, bar.getY(),
-                                               colour.darker (0.2f), 0.0f, bar.getBottom(), false));
-            g.fillRoundedRectangle (fill, 3.0f);
         }
 
         if (peakHold > 0.1f)
         {
             const float y = bar.getY() + grToProportion (peakHold) * bar.getHeight();
-            g.setColour (colours::curve.withAlpha (0.9f));
-            g.fillRect (Rectangle<float> (bar.getX(), y - 1.0f, bar.getWidth(), 2.0f));
+            g.setColour (colours::text.withAlpha (0.8f));
+            g.fillRect (Rectangle<float> (bar.getX(), y - 0.75f, bar.getWidth(), 1.5f));
         }
     }
-    else
+    else if (peakHold > levelFloorDb + 1.0f)
     {
-        const float h = levelToProportion (displayed) * bar.getHeight();
-        if (h > 0.5f)
-        {
-            const auto fill = bar.withTrimmedTop (bar.getHeight() - h);
-            const auto c = displayed > -0.1f ? Colour (0xffff6b6b) : displayed > -6.0f ? Colour (0xffffd43b) : colour;
-            g.setGradientFill (ColourGradient (c, 0.0f, bar.getY(), colour.darker (0.35f), 0.0f, bar.getBottom(), false));
-            g.fillRoundedRectangle (fill, 3.0f);
-        }
-
-        if (peakHold > levelFloorDb)
-        {
-            const float y = bar.getBottom() - levelToProportion (peakHold) * bar.getHeight();
-            g.setColour (colours::curve.withAlpha (0.8f));
-            g.fillRect (Rectangle<float> (bar.getX(), y - 1.0f, bar.getWidth(), 1.5f));
-        }
-
-        for (float db : { -6.0f, -12.0f, -24.0f, -36.0f, -48.0f })
-        {
-            g.setColour (colours::panel.withAlpha (0.8f));
-            g.drawHorizontalLine (roundToInt (bar.getBottom() - levelToProportion (db) * bar.getHeight()),
-                                  bar.getX(), bar.getRight());
-        }
+        const float y = bar.getBottom() - levelToProportion (peakHold) * bar.getHeight();
+        g.setColour (colours::text.withAlpha (0.8f));
+        g.fillRect (Rectangle<float> (bar.getX(), y - 0.75f, bar.getWidth(), 1.5f));
     }
-
-    g.setColour (Colours::black.withAlpha (0.45f));
-    g.drawRoundedRectangle (bar, 3.0f, 1.0f);
 }
 
 } // namespace gabcomp

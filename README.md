@@ -16,6 +16,9 @@ A plain, mainstream, all-round compressor in the same family as GAB-1 EQ. One cl
 | Release | 10 ms to 2 s | 150 ms |
 | AUTO (release) | on/off | off |
 | Sidechain high-pass | Off, 20 to 500 Hz | Off |
+| EXT (sidechain input) | on/off | off |
+| LISTEN | on/off | off |
+| RESET | everything back to defaults (asks first) | |
 | Makeup | 0 to +24 dB | 0 dB |
 | Mix (dry/wet) | 0 to 100 % | 100 % |
 | COMP ON / OFF | same switch as the DAW's bypass | on |
@@ -23,15 +26,19 @@ A plain, mainstream, all-round compressor in the same family as GAB-1 EQ. One cl
 - **Knee:** spreads the change from no compression to the full ratio over the knee width, centred on the threshold. At 12 dB, compression starts gently 6 dB below the threshold.
 - **Auto release:** adapts to the music. After short peaks it lets go quickly (about 50 ms), so it doesn't pump. Under longer, steady compression it lets go slowly (about 1 s), so sustained material stays smooth. The release knob is dimmed while AUTO is on.
 - **Sidechain high-pass:** only the detector hears this filter, never your audio. Raise it so kick and bass don't make the whole mix duck.
+- **EXT:** the compressor listens to the plugin's sidechain input (another track routed to it in your DAW) instead of its own signal, e.g. a kick ducking a bass. The high-pass works on it too. With nothing routed in, EXT means no compression. Not available in the standalone app.
+- **LISTEN:** you hear what the compressor listens to (after the high-pass, own signal or sidechain), handy for setting the filter.
 - **Mix:** parallel compression. The compressor adds no delay (no look-ahead, no oversampling), so the dry and compressed signals are always sample-aligned. The dry path is set up to be delayed by the same amount if that ever changes. A test confirms a 50 % mix equals the exact average of dry and wet, sample for sample.
 - **Stereo-linked:** both channels always get the same gain, so the stereo image never shifts.
 
 ## Display
 
-- **Gain reduction meter (GR):** large bar hanging from the top, with a square-root scale, so the first few dB have plenty of room. It rises at once and falls back smoothly. A white line holds the peak for 1.5 s, and the number shows the highest reduction of each quarter second, so it's steady enough to read.
+- **Gain reduction meter (GR):** LED column hanging from the top, yellow, then orange from 6 dB, red from 12 dB, with a square-root scale, so the first few dB have plenty of room. It rises at once and falls back smoothly. A white line holds the peak for 1.5 s, and the number shows the highest reduction of each quarter second, so it's steady enough to read.
 - **Gain reduction history:** the last 5 seconds, with the input level shown faintly from the bottom so you can see what triggers it.
 - **Transfer curve:** input level vs output level with the knee shaded. The dot shows where the signal is right now.
-- **IN / OUT meters** with peak hold.
+- **IN / OUT meters:** LED style like GAB-2 EQ: green, amber from -12 dB, red from -3 dB, with peak hold.
+
+Opens at 800 x 422 (fonts match GAB-2 EQ at its opening size); drag the corner to make it bigger.
 
 Double-click a knob to reset it, hold Shift while dragging for fine moves, click a value to type one.
 

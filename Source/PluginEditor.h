@@ -23,6 +23,8 @@ public:
 class SwitchButton : public juce::TextButton
 {
 public:
+    float textScale = 1.0f;
+
     SwitchButton (juce::Colour c, bool powerIcon) : colour (c), withIcon (powerIcon)
     {
         setClickingTogglesState (true);
@@ -33,6 +35,25 @@ public:
 private:
     juce::Colour colour;
     bool withIcon;
+};
+
+// "Reset everything?" question that covers the window (same as GAB-2 EQ)
+class ConfirmOverlay : public juce::Component
+{
+public:
+    ConfirmOverlay();
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    bool keyPressed (const juce::KeyPress&) override;
+    void mouseDown (const juce::MouseEvent&) override { cancel(); }
+
+    std::function<void()> onConfirm;
+    juce::TextButton resetButton { "Reset" }, cancelButton { "Cancel" };
+    float textScale = 1.0f;
+
+private:
+    void cancel() { setVisible (false); }
+    juce::Rectangle<int> panel;
 };
 
 //==============================================================================
@@ -46,6 +67,8 @@ public:
     void resized() override;
 
     // For the test program: run the display updates without waiting for the timer
+    void fillMetersForTest() { inMeter.showForTest (0.0f); outMeter.showForTest (0.0f); grMeter.showForTest (24.0f); }
+    void showConfirmForTest() { confirm.setVisible (true); confirm.toFront (true); }
     void tickForTest (int frames) { for (int i = 0; i < frames; ++i) timerCallback(); }
 
 private:
@@ -82,11 +105,17 @@ private:
     KnobSlot threshold, ratio, knee, attack, release, hpf, makeup, mix;
     std::array<Panel, 4> panels;
 
+    juce::TextButton resetButton { "RESET" };
+    ConfirmOverlay confirm;
     SwitchButton onButton { gabcomp::colours::curve, true };
     SwitchButton autoButton { gabcomp::accent::release, false };
-    std::unique_ptr<APVTS::ButtonAttachment> autoAttachment;
+    SwitchButton extButton { gabcomp::accent::sidechain, false };
+    SwitchButton listenButton { gabcomp::accent::sidechain, false };
+    std::unique_ptr<APVTS::ButtonAttachment> autoAttachment, extAttachment, listenAttachment;
 
-    juce::Rectangle<int> headerArea, hintArea;
+    juce::Rectangle<int> headerArea, hintArea, titleArea, bylineArea;
+    float uiScale = 1.0f;
+    int meterInset = 8;
     bool releaseDimmed = false;
     double lastTick = 0.0;
 
