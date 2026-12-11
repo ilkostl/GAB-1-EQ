@@ -388,6 +388,16 @@ int main (int argc, char** argv)
         resetToDefaults (p);
     }
 
+    std::printf ("\n-- Value text --\n");
+    {
+        auto* att = p.apvts.getParameter (attackId);
+        auto* rel = p.apvts.getParameter (releaseId);
+        const auto a = att->getText (att->convertTo0to1 (600.0f), 32), r = rel->getText (rel->convertTo0to1 (600.0f), 32);
+        check ("Attack 600 shows in ms", a == "600 ms", a);
+        check ("Release 600 shows in seconds", r == "0.60 s", r);
+        check ("Typing 0.6 s into Attack -> 600 ms", std::abs (att->convertFrom0to1 (att->getValueForText ("0.6 s")) - 600.0f) < 1.0f);
+    }
+
     std::printf ("\n-- Save / restore --\n");
     {
         resetToDefaults (p);

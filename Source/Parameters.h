@@ -67,6 +67,14 @@ inline juce::String formatMs (float ms)
     return juce::String (ms / 1000.0f, 2) + " s";    // 0.50 s and up
 }
 
+// Attack: always in ms, all the way up to 600 ms
+inline juce::String formatMsOnly (float ms)
+{
+    if (ms < 1.0f)  return juce::String (ms, 2) + " ms";
+    if (ms < 10.0f) return juce::String (ms, 1) + " ms";
+    return juce::String (juce::roundToInt (ms)) + " ms";
+}
+
 inline juce::String formatHpf (float hz)
 {
     if (hpfIsOff (hz)) return "Off";

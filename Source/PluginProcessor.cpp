@@ -75,7 +75,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout CompProcessor::createParamet
                     attr ([] (float v) { return v < 0.05f ? String ("Hard") : String (v, 1) + " dB"; })));
 
     layout.add (std::make_unique<AudioParameterFloat> (ParameterID { attackId, 1 }, "Attack",
-                    logRange (0.1f, maxAttackMs), 10.0f, attrMs ([] (float v) { return formatMs (v); })));
+                    logRange (0.1f, maxAttackMs), 10.0f, attrMs ([] (float v) { return formatMsOnly (v); })));
 
     layout.add (std::make_unique<AudioParameterFloat> (ParameterID { releaseId, 1 }, "Release",
                     logRange (10.0f, 2000.0f), 150.0f, attrMs ([] (float v) { return formatMs (v); })));
