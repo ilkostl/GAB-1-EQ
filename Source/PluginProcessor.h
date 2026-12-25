@@ -28,7 +28,7 @@ public:
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }
     void setCurrentProgram (int) override {}
-    const juce::String getProgramName (int) override { return "GAB-SAMPLER"; }
+    const juce::String getProgramName (int) override { return JucePlugin_Name; }
     void changeProgramName (int, const juce::String&) override {}
     void getStateInformation (juce::MemoryBlock& b) override { core.save (b); }
     void setStateInformation (const void* d, int n) override { core.load (d, n); }

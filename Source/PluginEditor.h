@@ -7,6 +7,7 @@ struct StandaloneLink
 {
     std::function<void()> settings;          // opens the audio settings
     std::function<juce::var()> status;       // { snd, sc, midi, mc, mt }
+    std::function<void (const juce::MidiMessage&)> play; // as if it came from a keyboard, for tests
     static StandaloneLink& get() { static StandaloneLink s; return s; }
 };
 
@@ -34,7 +35,9 @@ private:
     std::vector<juce::File> files;           // what the page may read: only what was picked or dropped
     std::map<juce::String, juce::MemoryBlock> parts; // samples on their way over from the page
     juce::String lastStatus;
+    bool pageOpen = false;
     juce::File testFolder;
+    juce::Array<juce::File> testPick;
 
     void receive (const juce::var&);
     void call (const juce::String& f, const juce::var& a, gab::Core::Done);

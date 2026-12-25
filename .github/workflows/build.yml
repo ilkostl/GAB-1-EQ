@@ -1,0 +1,125 @@
+# Builds the plugin on GitHub's free Mac and Windows machines and puts the finished downloads
+# (ready-made .zip files) on a GitHub release page. The visible name comes from CMakeLists.txt.
+
+name: Build the sampler plugin
+
+on:
+  push:
+    branches: [claude/project-thread-dzd2f8]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  # Makes the release page for this version (once); the builds add their files to it
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      name: ${{ steps.v.outputs.name }}
+      tag: ${{ steps.v.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        run: |
+          VERSION=$(sed -n 's/^project(GABSAMPLER VERSION \([0-9.]*\)).*/\1/p' CMakeLists.txt)
+          NAME=$(sed -n 's/^set(VISIBLE_NAME "\(.*\)").*/\1/p' CMakeLists.txt)
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          echo "tag=$(echo "$NAME" | tr 'A-Z ' 'a-z-')-v$VERSION" >> "$GITHUB_OUTPUT"
+      - name: Create release page
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NAME: ${{ steps.v.outputs.name }}
+          TAG: ${{ steps.v.outputs.tag }}
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 || \
+          gh release create "$TAG" --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "$NAME ${{ steps.v.outputs.version }} (test build)" \
+            --notes "$NAME, drum and instrument sampler by Elteko Sound Design. Mac: VST3 + AU + standalone app (Apple Silicon and Intel, macOS 11 or later), with an installer script. Windows: VST3 + standalone .exe (Windows 10 or later)."
+
+  build:
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The same universal Mac plugin, built on several kinds of GitHub Mac machines: backup routes for
+          # when one kind is busy. Whichever finishes puts the Mac .zip on the release page.
+          - { os: macos-latest,   system: Mac,     timeout: 50 }
+          - { os: macos-15,       system: Mac,     timeout: 50 }
+          - { os: macos-15-intel, system: Mac,     timeout: 80 }
+          - { os: macos-26-intel, system: Mac,     timeout: 80 }
+          - { os: windows-2022,   system: Windows, timeout: 70 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: ${{ matrix.timeout }}
+    env:
+      NAME: ${{ needs.prepare.outputs.name }}
+      ZIP: ${{ needs.prepare.outputs.name }}-${{ matrix.system }}.zip
+      BUILT: build/GABSAMPLER_artefacts/Release
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # Microsoft's part that shows the window; it is built into the plugin
+      - name: WebView2 (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Register-PackageSource -Provider NuGet -Name nugetRepository -Location https://www.nuget.org/api/v2 -Force
+          Install-Package Microsoft.Web.WebView2 -Scope CurrentUser -RequiredVersion 1.0.1901.177 -Source nugetRepository -Force
+
+      - name: Configure
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DGABSAMPLER_BUILD_TESTS=ON
+
+      - name: Build
+        run: cmake --build build --config Release --parallel 4
+
+      # Sound, notes, files, projects and presets, on the machine it was built on
+      - name: Test
+        shell: bash
+        run: |
+          T=$(find build/SamplerTests_artefacts -name 'SamplerTests*' -type f \( -perm -u+x -o -name '*.exe' \) | grep -v '\.pdb' | head -1)
+          "$T" 5
+
+      # Apple's own check of the finished plugin, the same one Logic runs
+      - name: Check the AU (Mac)
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p ~/Library/Audio/Plug-Ins/Components
+          rsync -a "$BUILT/AU/" ~/Library/Audio/Plug-Ins/Components/
+          codesign --force --deep --sign - ~/Library/Audio/Plug-Ins/Components/"$NAME".component
+          killall -9 AudioComponentRegistrar 2>/dev/null || true
+          sleep 3
+          auval -v aumu GbS1 Eltk
+
+      - name: Package (Mac)
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p "out/$NAME"
+          cp -R "$BUILT/VST3/$NAME.vst3" "$BUILT/AU/$NAME.component" "$BUILT/Standalone/$NAME.app" "out/$NAME/"
+          codesign --force --deep --sign - "out/$NAME/$NAME.vst3" "out/$NAME/$NAME.component" "out/$NAME/$NAME.app"
+          sed "s/@NAME@/$NAME/g" Packaging/install-mac.command > "out/$NAME/Install $NAME (Mac).command"
+          chmod +x "out/$NAME/"*.command
+          cd out && ditto -c -k --sequesterRsrc --keepParent "$NAME" "../$ZIP"
+
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force "out/$env:NAME" | Out-Null
+          Copy-Item -Recurse "$env:BUILT/VST3/$env:NAME.vst3" "out/$env:NAME/"
+          Copy-Item "$env:BUILT/Standalone/$env:NAME.exe" "out/$env:NAME/"
+          (Get-Content Packaging/install-windows.bat) -replace '@NAME@', $env:NAME | Set-Content -Encoding ascii "out/$env:NAME/Install $env:NAME (Windows).bat"
+          Compress-Archive -Path "out/$env:NAME" -DestinationPath "$env:ZIP"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.system }}-built-on-${{ matrix.os }}
+          path: out
+
+      - name: Add the .zip to the release page
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ needs.prepare.outputs.tag }}" "$ZIP" --clobber

@@ -17,7 +17,7 @@ GabEditor::GabEditor (GabSampler& p) : AudioProcessorEditor (p), proc (p), core 
                  .withResourceProvider ([me] (const String& u) { return me != nullptr ? me->resource (u) : std::nullopt; })
                  .withBackend (Web::Options::Backend::webview2)
                  .withWinWebView2Options (Web::Options::WinWebView2{}
-                                              .withUserDataFolder (File::getSpecialLocation (File::tempDirectory).getChildFile ("GAB-SAMPLER WebView"))
+                                              .withUserDataFolder (File::getSpecialLocation (File::tempDirectory).getChildFile ("Elteko Sampler WebView"))
                                               .withStatusBarDisabled()
                                               .withBackgroundColour (Colour (0xff0f1013)));
    #if JUCE_WINDOWS
@@ -54,14 +54,21 @@ void GabEditor::paint (Graphics& g)
     if (web != nullptr) return;
     g.setColour (Colours::white);
     g.setFont (FontOptions (16));
-    g.drawFittedText ("GAB-SAMPLER needs Microsoft's free WebView2 to show its window.\n\nIt is part of Windows 11 and of most Windows 10 computers. If it is missing, get the \"Evergreen Bootstrapper\" from\ndeveloper.microsoft.com/microsoft-edge/webview2\nand open this window again.\n\nThe sound works without it.", getLocalBounds().reduced (30), Justification::centred, 12);
+    g.drawFittedText (JucePlugin_Name " needs Microsoft's free WebView2 to show its window.\n\nIt is part of Windows 11 and of most Windows 10 computers. If it is missing, get the \"Evergreen Bootstrapper\" from\ndeveloper.microsoft.com/microsoft-edge/webview2\nand open this window again.\n\nThe sound works without it.", getLocalBounds().reduced (30), Justification::centred, 12);
 }
 
-void GabEditor::emit (const String& kind, const var& v) { if (web != nullptr) web->emitEventIfBrowserIsVisible ("gab", obj ({ { "k", kind }, { "v", v } })); }
+// both ways as one text in plain ASCII: JUCE cuts messages with other letters short on Linux
+void GabEditor::emit (const String& kind, const var& v)
+{
+    if (web == nullptr) return;
+    const auto f = JSON::FormatOptions().withSpacing (JSON::Spacing::none).withEncoding (JSON::Encoding::ascii);
+    web->emitEventIfBrowserIsVisible ("gab", JSON::toString (obj ({ { "k", kind }, { "v", v } }), f));
+}
 
 // what the page sends: messages for the engine in m, or a question f with the number it wants to be answered under
-void GabEditor::receive (const var& v)
+void GabEditor::receive (const var& text)
 {
+    const auto v = JSON::parse (text.toString());
     if (const auto* l = v["m"].getArray()) { for (const auto& m : *l) core.message (m); return; }
     const auto id = v["i"];
     call (v["f"].toString(), v["a"], [me = SafePointer<GabEditor> (this), id] (const var& r) { if (me != nullptr) me->emit ("done", obj ({ { "i", id }, { "r", r } })); });
@@ -72,6 +79,7 @@ void GabEditor::call (const String& f, const var& a, gab::Core::Done done)
     if (f == "hello")
     {
         lastStatus.clear();
+        pageOpen = true;
        #if JUCE_MAC
         if (auto* p = getPeer()) letDropsThrough (p->getNativeHandle());
        #endif
@@ -110,6 +118,9 @@ void GabEditor::call (const String& f, const var& a, gab::Core::Done done)
     else if (f == "size") { setSize (jlimit (760, 2600, (int) a["w"]), jlimit (500, 1800, (int) a["h"])); done (true); }
     else if (f == "settings") { if (const auto& s = StandaloneLink::get().settings) s(); done (true); }
     else if (f == "state" && testFolder != File()) done (JSON::parse (core.stateJson()));
+    else if (f == "midi" && testFolder != File()) { StandaloneLink::get().play (MidiMessage ((int) a[0], (int) a[1], (int) a[2])); done (true); }
+    else if (f == "dropped" && testFolder != File()) { StringArray l; for (const auto& n : *a["files"].getArray()) l.add (testFolder.getChildFile (n.toString()).getFullPathName()); filesDropped (l, a["x"], a["y"]); done (true); }
+    else if (f == "picked" && testFolder != File()) { testPick.clear(); for (const auto& n : *a.getArray()) testPick.add (testFolder.getChildFile (n.toString())); done (true); }
     else if (f == "log") { if (testFolder != File()) testFolder.getChildFile ("out.txt").appendText (a.toString() + "\n"); done (true); }
     else done (false);
 }
@@ -133,20 +144,23 @@ void GabEditor::list (const File& d, Array<var>& l)
 void GabEditor::pick (const String& kind, gab::Core::Done done)
 {
     static File last;
+    const auto answer = [this, done] (const Array<File>& l)
+    {
+        Array<var> r;
+        for (const auto& f : l) if (f.isDirectory()) list (f, r); else if (f.existsAsFile()) r.add (entry (f, {}));
+        done (r);
+    };
+    if (testFolder != File()) { answer (testPick); return; } // no window that nobody could close
     const bool dir = kind == "dir" || kind == "sfzdir";
     const String what = kind == "sfzfile" ? "*.sfz" : kind == "sf2file" ? "*.sf2;*.sf3" : dir ? "" : "*.wav;*.aif;*.aiff;*.aifc;*.flac;*.mp3;*.ogg;*.m4a";
     chooser = std::make_unique<FileChooser> (dir ? "Choose a folder" : "Choose", last.exists() ? last : File::getSpecialLocation (File::userMusicDirectory), what);
     const int flags = FileBrowserComponent::openMode | (dir ? FileBrowserComponent::canSelectDirectories : FileBrowserComponent::canSelectFiles) | (kind == "file" || kind == "multi" ? FileBrowserComponent::canSelectMultipleItems : 0);
-    chooser->launchAsync (flags, [me = SafePointer<GabEditor> (this), dir, done] (const FileChooser& c)
+    chooser->launchAsync (flags, [me = SafePointer<GabEditor> (this), dir, answer] (const FileChooser& c)
     {
         if (me == nullptr) return;
-        Array<var> r;
-        for (const auto& f : c.getResults())
-        {
-            last = dir ? f : f.getParentDirectory();
-            if (f.isDirectory()) me->list (f, r); else if (f.existsAsFile()) r.add (me->entry (f, {}));
-        }
-        done (r);
+        const auto l = c.getResults();
+        if (! l.isEmpty()) last = dir ? l[0] : l[0].getParentDirectory();
+        answer (l);
     });
 }
 
@@ -197,6 +211,6 @@ void GabEditor::timerCallback()
     s.getDynamicObject()->setProperty ("loading", core.stillLoading());
     const auto t = JSON::toString (s, true);
     if (t != lastStatus) { lastStatus = t; emit ("status", s); }
-    if (testFolder != File()) // a test of the finished app: see Tests/app.sh
+    if (testFolder != File() && pageOpen) // a test of the finished app: see Tests/window.sh
         if (const auto f = testFolder.getChildFile ("run.js"); f.existsAsFile() && web != nullptr) { const auto js = f.loadFileAsString(); f.deleteFile(); web->evaluateJavascript (js); }
 }

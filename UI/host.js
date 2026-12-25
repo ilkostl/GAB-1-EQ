@@ -3,10 +3,12 @@
 if(!Array.prototype.at)Object.defineProperty(Array.prototype,'at',{value(i){return this[i<0?this.length+i:i]}});
 window.structuredClone??=x=>x instanceof Set?new Set([...x].map(structuredClone)):Array.isArray(x)?x.map(structuredClone):x&&typeof x=='object'?Object.fromEntries(Object.entries(x).map(([k,v])=>[k,structuredClone(v)])):x;
 
+/* sent as one plain ASCII text: JUCE cuts messages with other letters short on Linux. No character that C++ would stop at */
+const toPlugin=o=>__JUCE__.backend.emitEvent('gab',JSON.stringify(o,(k,v)=>typeof v=='string'&&v.length<4096?v.replace(/\0|[\ud800-\udbff](?![\udc00-\udfff])/g,''):v).replace(/[^\x00-\x7f]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0')));
 const plug={n:0,wait:new Map(),info:null,st:{},
- ask(f,a=null){return new Promise(r=>{const i=++this.n;this.wait.set(i,r);__JUCE__.backend.emitEvent('gab',{i,f,a})})},
+ ask(f,a=null){return new Promise(r=>{const i=++this.n;this.wait.set(i,r);toPlugin({i,f,a})})},
  on:{}};
-__JUCE__.backend.addEventListener('gab',({k,v})=>{if(k=='done'){const f=plug.wait.get(v.i);plug.wait.delete(v.i);f&&f(v.r)}else plug.on[k]?.(v)});
+__JUCE__.backend.addEventListener('gab',t=>{const {k,v}=JSON.parse(t);if(k=='done'){const f=plug.wait.get(v.i);plug.wait.delete(v.i);f&&f(v.r)}else plug.on[k]?.(v)});
 
 /* storage: the session goes into the DAW's project, kits and MIDI links into the app's folder */
 const store={ok:true,
@@ -58,7 +60,7 @@ plug.on.drop=v=>drag('drop',v.x,v.y,v.files.map(diskFile));
 
 const host={ctx:{sampleRate:48000,state:'running'},mAcc:{},onreport(){},own:true,
  /* while a MIDI message is being shown on the page, what it would play is left out: the plugin has played it already */
- send(m){if(this.own||!/^(on|off|cc|sus|aft|bend|panic)$/.test(m.t))__JUCE__.backend.emitEvent('gab',{m:[m]})},
+ send(m){if(this.own||!/^(on|off|cc|sus|aft|bend|panic)$/.test(m.t))toPlugin({m:[m]})},
  outs(){return Array.from({length:16},(_,i)=>`${i*2+1}-${i*2+2}`).filter((_,i)=>!plug.st.outs||plug.st.outs.includes(i))},
  async start(){
   /* a plugin that is opened for the first time has nothing to draw yet but the start; from now on it is part of the project */

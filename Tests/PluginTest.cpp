@@ -176,7 +176,7 @@ static void stress (double seconds)
 
 int main (int argc, char** argv)
 {
-    const ScopedJuceInitialiser_GUI init; folder = File::getSpecialLocation (File::tempDirectory).getChildFile ("GAB-SAMPLER test " + String (Time::currentTimeMillis())); folder.createDirectory();
+    const ScopedJuceInitialiser_GUI init; folder = File::getSpecialLocation (File::tempDirectory).getChildFile ("Sampler test " + String (Time::currentTimeMillis())); folder.createDirectory();
    #if JUCE_WINDOWS
     _putenv_s ("GAB_SAMPLER_FOLDER", folder.getChildFile ("app").getFullPathName().toRawUTF8());
    #else

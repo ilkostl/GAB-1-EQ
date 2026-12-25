@@ -150,7 +150,7 @@ private:
     std::atomic<int> loading { 0 };
     std::map<juce::String, Pair> pairs;
     juce::AudioFormatManager formats;
-    struct Loader { juce::ThreadPool pool { juce::ThreadPoolOptions{}.withThreadName ("GAB-SAMPLER loader").withNumberOfThreads (juce::jlimit (2, 6, juce::SystemStats::getNumCpus() / 2)) }; };
+    struct Loader { juce::ThreadPool pool { juce::ThreadPoolOptions{}.withThreadName ("Sampler loader").withNumberOfThreads (juce::jlimit (2, 6, juce::SystemStats::getNumCpus() / 2)) }; };
     juce::SharedResourcePointer<Loader> loader;         // one for all copies of the plugin
     std::atomic<bool> closing { false };
     Src& source (const juce::String& id);

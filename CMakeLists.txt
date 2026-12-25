@@ -6,6 +6,11 @@ set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version")
 
 project(GABSAMPLER VERSION 0.1.0)
 
+# The name people see: in the window, in the DAW's list, on the app and on the downloads. Change it here and nowhere else.
+# GABSAMPLER, the bundle ID, the two codes and the folder in Core::folder() are never shown. They must stay as they are, because
+# saved projects and presets are found by them.
+set(VISIBLE_NAME "GAB-SOUNDCRATE")
+
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
@@ -38,7 +43,7 @@ juce_add_plugin(GABSAMPLER
     PLUGIN_MANUFACTURER_CODE Eltk
     PLUGIN_CODE GbS1
     FORMATS VST3 AU Standalone
-    PRODUCT_NAME "GAB-SAMPLER"
+    PRODUCT_NAME "${VISIBLE_NAME}"
     DESCRIPTION "Drum and instrument sampler"
     IS_SYNTH TRUE
     NEEDS_MIDI_INPUT TRUE
@@ -94,11 +99,11 @@ target_link_libraries(GABSAMPLER
         juce::juce_recommended_warning_flags)
 
 # Optional test program (runs the plugin without a DAW): -DGABSAMPLER_BUILD_TESTS=ON
-option(GABSAMPLER_BUILD_TESTS "Build the GAB-SAMPLER test program" OFF)
+option(GABSAMPLER_BUILD_TESTS "Build the test program" OFF)
 if(GABSAMPLER_BUILD_TESTS)
     juce_add_console_app(SamplerTests PRODUCT_NAME "SamplerTests" NEEDS_WEB_BROWSER TRUE NEEDS_WEBVIEW2 TRUE)
     target_sources(SamplerTests PRIVATE Tests/PluginTest.cpp ${GABSAMPLER_SOURCES})
     target_include_directories(SamplerTests PRIVATE Source)
-    target_compile_definitions(SamplerTests PRIVATE ${GABSAMPLER_DEFINITIONS} JucePlugin_Name="GAB-SAMPLER" JucePlugin_VersionString="${PROJECT_VERSION}" JUCE_MODAL_LOOPS_PERMITTED=1)
+    target_compile_definitions(SamplerTests PRIVATE ${GABSAMPLER_DEFINITIONS} JucePlugin_Name="${VISIBLE_NAME}" JucePlugin_VersionString="${PROJECT_VERSION}" JUCE_MODAL_LOOPS_PERMITTED=1)
     target_link_libraries(SamplerTests PRIVATE GABSAMPLER_Data juce::juce_audio_utils juce::juce_gui_extra juce::juce_recommended_config_flags)
 endif()

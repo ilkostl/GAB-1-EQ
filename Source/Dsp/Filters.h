@@ -1,5 +1,5 @@
 #pragma once
-// GAB-SAMPLER filters. Plain C++, no JUCE, so they can be used in other plugins too.
+// The sampler's filters. Plain C++, no JUCE, so they can be used in other plugins too.
 // The equalizer is GAB-1 EQ's (EqMath.h): trapezoidal state-variable filters, matched bell, shelves.
 // Line by line the same maths as engine.js of the web app; Tests/Parity compares the two.
 

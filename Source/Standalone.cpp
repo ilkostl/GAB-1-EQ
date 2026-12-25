@@ -23,12 +23,10 @@ public:
     App()
     {
         PropertiesFile::Options o;
-        o.applicationName = JucePlugin_Name;
+        o.applicationName = "App"; // the file beside the presets: not the visible name, which may change
         o.filenameSuffix = ".settings";
+        o.folderName = gab::Core::folder().getFullPathName();
         o.osxLibrarySubFolder = "Application Support";
-       #if JUCE_LINUX
-        o.folderName = "~/.config";
-       #endif
         settings.setStorageParameters (o);
     }
     const String getApplicationName() override { return JucePlugin_Name; }
@@ -43,7 +41,11 @@ public:
         holder->processor->addListener (this);
         StandaloneLink::get().settings = [] { if (auto* h = StandalonePluginHolder::getInstance()) h->showAudioSettingsDialog(); };
         StandaloneLink::get().status = [] { return status(); };
+        StandaloneLink::get().play = [] (const MidiMessage& m) { if (auto* h = StandalonePluginHolder::getInstance()) h->player.getMidiMessageCollector().addMessageToQueue (m.withTimeStamp (Time::getMillisecondCounterHiRes() * .001)); };
+        const auto* sampler = dynamic_cast<GabSampler*> (holder->processor.get());
+        const int w = sampler->core.width, h = sampler->core.height; // the window is made with JUCE's thicker title bar, which would add to them
         window = std::make_unique<Window> (getApplicationName(), std::move (holder));
+        if (auto* e = window->getAudioProcessor()->getActiveEditor()) e->setSize (jlimit (760, 2600, w), jlimit (500, 1800, h));
         window->setVisible (true);
         startTimer (5000);
     }

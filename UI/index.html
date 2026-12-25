@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>GAB-SAMPLER</title>
+<title>GAB-SOUNDCRATE</title>
 <style>
 
 :root{
@@ -471,8 +471,8 @@ html.moved,html.moved body{overflow:clip}
 .fxbox:nth-child(3) .lr label{color:var(--fx3)}
 .strip{gap:4px}
 .mstrip{justify-content:center;gap:3px;padding:6px}.mstrip .lbl{font-size:10.5px;color:var(--text)}
-.mk{position:relative;width:124px;height:124px;margin:1px 0 -14px;touch-action:none;cursor:ns-resize;outline:none;border-radius:50%}
-.mkb{position:absolute;inset:17px}.mkb svg{display:block;width:100%;height:100%}
+.mk{position:relative;width:112px;height:112px;margin:2px 0 -11px;touch-action:none;cursor:ns-resize;outline:none;border-radius:50%}
+.mkb{position:absolute;inset:7.5px}.mkb svg{display:block;width:100%;height:100%}
 .mring{position:absolute;inset:0;--m:0}
 .mring i{position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 225deg,#2dbf6c 0 189deg,#e6bd35 189deg 229.5deg,#e5484f 229.5deg 270deg,transparent 270deg);
  --seg:repeating-conic-gradient(from 225deg,#000 0 5.2deg,transparent 5.2deg 6.75deg);--rim:radial-gradient(closest-side,transparent calc(100% - 10px),#000 calc(100% - 9.3px) calc(100% - .7px),transparent)}
@@ -493,7 +493,11 @@ html.moved,html.moved body{overflow:clip}
 .hs .mc.bt:not(.pick) .mb.none{display:none}.hs .mc.fd .mb{left:38%}
 #hint.lrn{color:#e39089}
 .hs .mc .mb{font-size:8.5px;letter-spacing:-.15px;padding:2px 3px;gap:1px}.hs .mc .mb button{font-size:8px;padding:0}
-html,body{overflow:hidden;-webkit-user-select:none;user-select:none}#grip{position:fixed;right:0;bottom:0;width:18px;height:18px;z-index:99;cursor:nwse-resize;opacity:.45;touch-action:none;background:repeating-linear-gradient(135deg,transparent 0 3px,#8b93a3 3px 4px);clip-path:polygon(100% 25%,100% 100%,25% 100%)}#grip:hover{opacity:1}input{-webkit-user-select:text;user-select:text}#bpm[hidden],#tap[hidden],#hbpm[hidden]{display:none!important}
+/* version 19: strips and master box end on the same line, with or without a scroll bar */
+.strips:not(.hz){overflow-x:scroll}.strips:not(.hz):not(:has(>:nth-child(10)))::-webkit-scrollbar-track{background:none}
+.sarea:has(.hz),.master{margin-bottom:var(--bar,13px)}
+.mstrip>.lbl{position:relative;top:-4px}/* clear space between the label and the ring */
+html,body{overflow:hidden;-webkit-user-select:none;user-select:none}/* the plugin's name is longer than the web app's */.head .title{font-size:18.5px;letter-spacing:.3px;position:relative;top:-3px}.head .title small{position:absolute;left:1px;top:21px;margin:0;font-size:9px;line-height:9px}.head .combo{width:156px}#grip{position:fixed;right:0;bottom:0;width:18px;height:18px;z-index:99;cursor:nwse-resize;opacity:.45;touch-action:none;background:repeating-linear-gradient(135deg,transparent 0 3px,#8b93a3 3px 4px);clip-path:polygon(100% 25%,100% 100%,25% 100%)}#grip:hover{opacity:1}input{-webkit-user-select:text;user-select:text}#bpm[hidden],#tap[hidden],#hbpm[hidden]{display:none!important}
 </style>
 </head>
 <body>
@@ -502,7 +506,7 @@ html,body{overflow:hidden;-webkit-user-select:none;user-select:none}#grip{positi
 <div class="scroll">
 <div class="plugin">
   <div class="head">
-    <div class="title">GAB-SAMPLER<small title="Version">0.1.0</small></div>
+    <div class="title">GAB-SOUNDCRATE<small title="Version">0.1.0</small></div>
     <div class="mode"><button data-lay="drum">DRUM LAYOUT</button><button data-lay="inst">INSTRUMENT LAYOUT</button></div>
     <div class="grp"><span class="lbl" id="kitlbl">KIT</span><span class="combo"><select id="kit" aria-label="Kit"></select></span><button class="btn" id="ksave">SAVE</button><button class="btn" id="ksaveas">SAVE AS</button><button class="btn" id="kdel">DELETE</button></div>
     <div class="grp"><button class="btn" id="reset" title="Put everything back to the start">RESET</button></div>
@@ -1151,10 +1155,12 @@ const hats=g=>L('sm',2,'M32 3V24')+stand(32,27)+hat(g?19.4:22.3)+hat(g?25:23.7,-
 if(!Array.prototype.at)Object.defineProperty(Array.prototype,'at',{value(i){return this[i<0?this.length+i:i]}});
 window.structuredClone??=x=>x instanceof Set?new Set([...x].map(structuredClone)):Array.isArray(x)?x.map(structuredClone):x&&typeof x=='object'?Object.fromEntries(Object.entries(x).map(([k,v])=>[k,structuredClone(v)])):x;
 
+/* sent as one plain ASCII text: JUCE cuts messages with other letters short on Linux. No character that C++ would stop at */
+const toPlugin=o=>__JUCE__.backend.emitEvent('gab',JSON.stringify(o,(k,v)=>typeof v=='string'&&v.length<4096?v.replace(/\0|[\ud800-\udbff](?![\udc00-\udfff])/g,''):v).replace(/[^\x00-\x7f]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0')));
 const plug={n:0,wait:new Map(),info:null,st:{},
- ask(f,a=null){return new Promise(r=>{const i=++this.n;this.wait.set(i,r);__JUCE__.backend.emitEvent('gab',{i,f,a})})},
+ ask(f,a=null){return new Promise(r=>{const i=++this.n;this.wait.set(i,r);toPlugin({i,f,a})})},
  on:{}};
-__JUCE__.backend.addEventListener('gab',({k,v})=>{if(k=='done'){const f=plug.wait.get(v.i);plug.wait.delete(v.i);f&&f(v.r)}else plug.on[k]?.(v)});
+__JUCE__.backend.addEventListener('gab',t=>{const {k,v}=JSON.parse(t);if(k=='done'){const f=plug.wait.get(v.i);plug.wait.delete(v.i);f&&f(v.r)}else plug.on[k]?.(v)});
 
 /* storage: the session goes into the DAW's project, kits and MIDI links into the app's folder */
 const store={ok:true,
@@ -1206,7 +1212,7 @@ plug.on.drop=v=>drag('drop',v.x,v.y,v.files.map(diskFile));
 
 const host={ctx:{sampleRate:48000,state:'running'},mAcc:{},onreport(){},own:true,
  /* while a MIDI message is being shown on the page, what it would play is left out: the plugin has played it already */
- send(m){if(this.own||!/^(on|off|cc|sus|aft|bend|panic)$/.test(m.t))__JUCE__.backend.emitEvent('gab',{m:[m]})},
+ send(m){if(this.own||!/^(on|off|cc|sus|aft|bend|panic)$/.test(m.t))toPlugin({m:[m]})},
  outs(){return Array.from({length:16},(_,i)=>`${i*2+1}-${i*2+2}`).filter((_,i)=>!plug.st.outs||plug.st.outs.includes(i))},
  async start(){
   /* a plugin that is opened for the first time has nothing to draw yet but the start; from now on it is part of the project */
@@ -1986,7 +1992,9 @@ async function loadAll(jobs){
  if(bad.length)toast(`Could not read ${bad.slice(0,3).join(', ')}${bad.length>3?` and ${bad.length-3} more`:''}.`);else if(jobs.length>3)toast(`${jobs.length} samples loaded.`);
  dirty();status();return bad.length<jobs.length}
 /* fills the window: scaled to its width or height, and where height is left over the main box, and with it the faders, gets longer */
-const PH=700,fit=()=>{const w=$('.wrap'),row=38;const z=Math.max(.6,Math.min(1.8,innerWidth/1140,innerHeight/(PH+row+12)));w.style.zoom=z;$('.plugin').style.height=Math.max(PH,Math.min(1000,innerHeight/z-row-12))+'px'};
+const PH=700,fit=()=>{const w=$('.wrap'),row=38;const z=Math.max(.6,Math.min(1.8,innerWidth/1140,innerHeight/(PH+row+12)));w.style.zoom=z;$('.plugin').style.height=Math.max(PH,Math.min(1000,innerHeight/z-row-12))+'px';
+ /* the scroll bar under the drum strips always keeps its place, and the master box ends where the strips end */
+ const s=document.createElement('div');s.className='strips';s.style.cssText='position:absolute;visibility:hidden;width:200px;height:100px;overflow:scroll';s.innerHTML='<i style="flex:1"></i>';$('.sarea').append(s);w.style.setProperty('--bar',(s.getBoundingClientRect().bottom-s.firstChild.getBoundingClientRect().bottom)/z+'px');s.remove()};
 addEventListener('resize',fit);
 (async()=>{
  await store.open();

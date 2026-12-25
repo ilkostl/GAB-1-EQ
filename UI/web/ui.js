@@ -752,7 +752,9 @@ async function loadAll(jobs){
  if(bad.length)toast(`Could not read ${bad.slice(0,3).join(', ')}${bad.length>3?` and ${bad.length-3} more`:''}.`);else if(jobs.length>3)toast(`${jobs.length} samples loaded.`);
  dirty();status();return bad.length<jobs.length}
 /* fills the window: scaled to its width or height, and where height is left over the main box, and with it the faders, gets longer */
-const PH=700,fit=()=>{const w=$('.wrap'),row=38;const z=Math.max(.6,Math.min(1.8,innerWidth/1140,innerHeight/(PH+row+12)));w.style.zoom=z;$('.plugin').style.height=Math.max(PH,Math.min(1000,innerHeight/z-row-12))+'px'};
+const PH=700,fit=()=>{const w=$('.wrap'),row=38;const z=Math.max(.6,Math.min(1.8,innerWidth/1140,innerHeight/(PH+row+12)));w.style.zoom=z;$('.plugin').style.height=Math.max(PH,Math.min(1000,innerHeight/z-row-12))+'px';
+ /* the scroll bar under the drum strips always keeps its place, and the master box ends where the strips end */
+ const s=document.createElement('div');s.className='strips';s.style.cssText='position:absolute;visibility:hidden;width:200px;height:100px;overflow:scroll';s.innerHTML='<i style="flex:1"></i>';$('.sarea').append(s);w.style.setProperty('--bar',(s.getBoundingClientRect().bottom-s.firstChild.getBoundingClientRect().bottom)/z+'px');s.remove()};
 addEventListener('resize',fit);
 (async()=>{
  await store.open();

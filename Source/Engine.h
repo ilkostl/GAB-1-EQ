@@ -1,5 +1,5 @@
 #pragma once
-// GAB-SAMPLER's sound engine: engine.js of the web app carried over to C++, function by function, in the same order.
+// The sampler's sound engine: engine.js of the web app carried over to C++, function by function, in the same order.
 // Plain C++, no JUCE. Nothing in here allocates or frees memory once it runs: strips, zones and samples are built elsewhere and
 // handed over as shared pointers, and whoever built them keeps one pointer until the engine has let go of its own (see EngineHost).
 

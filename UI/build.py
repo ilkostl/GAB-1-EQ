@@ -7,9 +7,10 @@ d=pathlib.Path(__file__).parent
 if len(sys.argv)>1:
     for f in pathlib.Path(sys.argv[1]).iterdir():
         if f.is_file(): shutil.copyfile(f,d/'web'/f.name)
-version=re.search(r'^project\(GABSAMPLER VERSION ([0-9.]+)\)',(d.parent/'CMakeLists.txt').read_text(),re.M).group(1)
+cmake=(d.parent/'CMakeLists.txt').read_text()
+version=re.search(r'^project\(GABSAMPLER VERSION ([0-9.]+)\)',cmake,re.M)[1];name=re.search(r'^set\(VISIBLE_NAME "(.+)"\)',cmake,re.M)[1]
 CHANGES={
-'body.html':[('@VERSION@',version)],
+'body.html':[('@VERSION@',version),('GAB-SAMPLER<small',name+'<small')],
 'ui.js':[
  # Safari before 16.4 does not know "not after": the same two searches without it
  (r"const hits=[...n.matchAll(/(?<![A-Za-z])([A-Ga-g])([#sb]?)(-[12](?!\d)|-?\d)(?!\d)/g)];",
@@ -38,9 +39,9 @@ out=f'''<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>GAB-SAMPLER</title>
+<title>{name}</title>
 <style>
-{read('style.css')}html,body{{overflow:hidden;-webkit-user-select:none;user-select:none}}#grip{{position:fixed;right:0;bottom:0;width:18px;height:18px;z-index:99;cursor:nwse-resize;opacity:.45;touch-action:none;background:repeating-linear-gradient(135deg,transparent 0 3px,#8b93a3 3px 4px);clip-path:polygon(100% 25%,100% 100%,25% 100%)}}#grip:hover{{opacity:1}}input{{-webkit-user-select:text;user-select:text}}#bpm[hidden],#tap[hidden],#hbpm[hidden]{{display:none!important}}
+{read('style.css')}html,body{{overflow:hidden;-webkit-user-select:none;user-select:none}}/* the plugin's name is longer than the web app's */.head .title{{font-size:18.5px;letter-spacing:.3px;position:relative;top:-3px}}.head .title small{{position:absolute;left:1px;top:21px;margin:0;font-size:9px;line-height:9px}}.head .combo{{width:156px}}#grip{{position:fixed;right:0;bottom:0;width:18px;height:18px;z-index:99;cursor:nwse-resize;opacity:.45;touch-action:none;background:repeating-linear-gradient(135deg,transparent 0 3px,#8b93a3 3px 4px);clip-path:polygon(100% 25%,100% 100%,25% 100%)}}#grip:hover{{opacity:1}}input{{-webkit-user-select:text;user-select:text}}#bpm[hidden],#tap[hidden],#hbpm[hidden]{{display:none!important}}
 </style>
 </head>
 <body>

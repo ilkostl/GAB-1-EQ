@@ -23,9 +23,9 @@ File Core::folder()
     if (const auto t = SystemStats::getEnvironmentVariable ("GAB_SAMPLER_FOLDER", {}); t.isNotEmpty()) return File (t);
     const auto base = File::getSpecialLocation (File::userApplicationDataDirectory);
    #if JUCE_MAC
-    return base.getChildFile ("Application Support/GAB-SAMPLER");
+    return base.getChildFile ("Application Support/Elteko Sound Design/Sampler");
    #else
-    return base.getChildFile ("GAB-SAMPLER");
+    return base.getChildFile ("Elteko Sound Design/Sampler");
    #endif
 }
 
