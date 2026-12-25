@@ -1,5 +1,5 @@
 /* The page in its real window: this runs inside the standalone app (see window.sh). STEP comes from window.sh:
-   1 a new copy, 2 after the page was opened again, 3 after the app was started again */
+   1 a new copy, 2 after the page was opened again, 3 after the app was started again, 4 (open-window.py) only the page, for machines without a sound card */
 (async()=>{
 const B=__JUCE__.backend,open=new Map();let n=9e6;B.addEventListener('gab',t=>{const {k,v}=JSON.parse(t);if(k=='done')open.get(v.i)?.(v.r)});
 const ask=(f,a=null)=>new Promise(r=>{open.set(++n,r);B.emitEvent('gab',JSON.stringify({i:n,f,a}).replace(/[^\x00-\x7f]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0')))}),W=t=>new Promise(r=>setTimeout(r,t)),$=q=>document.querySelector(q),$$=q=>[...document.querySelectorAll(q)];
@@ -45,6 +45,14 @@ if(STEP==1){
  await midi(0xb0,22,0);await midi(0x90,64,110);await ok(await level(0)<.02,'the fader at the bottom is silent');await midi(0x80,64,0);await midi(0xb0,22,95);
  await click('#mixbtn');await ok(shown('#mix'),'the mixer opens');await key('Escape');await W(900);
  s=await state();window.__s=0;await log('strips known to the engine: '+(s.strips?Object.keys(s.strips).length:JSON.stringify(Object.keys(s))));await log('memory: '+T('#smem'))
+}else if(STEP==4){
+ await log(navigator.userAgent+', '+innerWidth+' x '+innerHeight+', '+T('#ssnd'));
+ await ok($$('.strip').length==11,'a new copy starts with 11 drum strips');await inside('drums');await straight('drums');const s=await state();await ok(s.lay=='drum'&&Object.keys(s.strips).length>=11,'the engine knows them');
+ await ask('dropped',{files:['a tone.wav'],x:mid($('.strip'))[0],y:mid($('.strip'))[1]});await W(1500);await click('[data-voice="0"]');await ok(/a tone/.test(T('#slots')),'a dropped sample is in the list');
+ await ask('picked',['b tone.wav']);await click('#slots [data-load="1"]');await W(1500);await ok(/b tone/.test(T('#slots')),'a picked one too');await key('Escape');
+ await click('#ksaveas');$('#askname').value='Test Kit \u00e4\u0436';$('#askname').dispatchEvent(new Event('input',{bubbles:true}));await click('#ask .btn');await W(700);await ok($('#kit').value=='=Test Kit \u00e4\u0436','kit saved: '+$('#kit').value);
+ await click('[data-lay=inst]');await inside('instruments');await ask('picked',['test.sf2']);await click('[data-voice="0"]');await click('#sf2open');await click('#picksf2');await W(1500);await ok($$('[data-f2]').length==3,'a SoundFont file is read');await key('Escape');await key('Escape');
+ await click('[data-slearn="0"]');await ok(T('[data-slearn="0"]').includes('DONE'),'MIDI LEARN starts');await click('[data-slearn="0"]');await click('[data-lay=drum]');await ask('size',{w:1200,h:700});await W(800);await ok(Math.abs(innerWidth-1200)<3,'the window can be resized: '+innerWidth+' x '+innerHeight);await straight('resized')
 }else{
  await log(innerWidth+' x '+innerHeight);
  await ok($$('.hs').length==3,'all three instruments are still there');await inside('instruments');await midi(0x90,64,110);await ok(await level(0)>.05,'the SFZ piano still plays');await midi(0x80,64,0);await midi(0x90,60,110);await ok(await level(1)>.05,'the SoundFont too');await midi(0x80,60,0);

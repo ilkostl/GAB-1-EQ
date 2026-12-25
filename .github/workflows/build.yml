@@ -11,6 +11,11 @@ on:
 permissions:
   contents: write
 
+# a newer push replaces a build that is still running, so an old one can never end up on the release page last
+concurrency:
+  group: sampler
+  cancel-in-progress: true
+
 jobs:
   # Makes the release page for this version (once); the builds add their files to it
   prepare:
@@ -81,6 +86,22 @@ jobs:
         run: |
           T=$(find build/SamplerTests_artefacts -name 'SamplerTests*' -type f \( -perm -u+x -o -name '*.exe' \) | grep -v '\.pdb' | head -1)
           "$T" 5
+
+      # The app is started and its window worked by a program; pictures of it are kept with the build
+      - name: Open the window
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            python Tests/open-window.py "$BUILT/Standalone/$NAME.exe" window-test
+          else
+            python3 Tests/open-window.py "$BUILT/Standalone/$NAME.app/Contents/MacOS/$NAME" window-test
+          fi
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: window-${{ matrix.os }}
+          path: window-test/picture-*.png
 
       # Apple's own check of the finished plugin, the same one Logic runs
       - name: Check the AU (Mac)

@@ -154,8 +154,8 @@ void GabEditor::pick (const String& kind, gab::Core::Done done)
     const bool dir = kind == "dir" || kind == "sfzdir";
     const String what = kind == "sfzfile" ? "*.sfz" : kind == "sf2file" ? "*.sf2;*.sf3" : dir ? "" : "*.wav;*.aif;*.aiff;*.aifc;*.flac;*.mp3;*.ogg;*.m4a";
     chooser = std::make_unique<FileChooser> (dir ? "Choose a folder" : "Choose", last.exists() ? last : File::getSpecialLocation (File::userMusicDirectory), what);
-    const int flags = FileBrowserComponent::openMode | (dir ? FileBrowserComponent::canSelectDirectories : FileBrowserComponent::canSelectFiles) | (kind == "file" || kind == "multi" ? FileBrowserComponent::canSelectMultipleItems : 0);
-    chooser->launchAsync (flags, [me = SafePointer<GabEditor> (this), dir, answer] (const FileChooser& c)
+    const int choose = FileBrowserComponent::openMode | (dir ? FileBrowserComponent::canSelectDirectories : FileBrowserComponent::canSelectFiles) | (kind == "file" || kind == "multi" ? FileBrowserComponent::canSelectMultipleItems : 0);
+    chooser->launchAsync (choose, [me = SafePointer<GabEditor> (this), dir, answer] (const FileChooser& c)
     {
         if (me == nullptr) return;
         const auto l = c.getResults();
