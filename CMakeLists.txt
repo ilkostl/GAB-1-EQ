@@ -2,9 +2,9 @@ cmake_minimum_required(VERSION 3.22)
 
 # Universal binary on Mac: runs natively on Apple Silicon and Intel
 set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "Mac architectures")
-set(CMAKE_OSX_DEPLOYMENT_TARGET "10.13" CACHE STRING "Minimum macOS version")
+set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version")
 
-project(GAB1EQ VERSION 1.4.0)
+project(GABSAMPLER VERSION 0.1.0)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -25,73 +25,80 @@ endif()
 # On by default on Mac (your user folder, no admin needed); off on Windows,
 # where the VST3 folder needs admin rights.
 if(APPLE)
-    set(GAB1_COPY_AFTER_BUILD TRUE)
+    enable_language(OBJCXX)
+    set(GABSAMPLER_COPY_AFTER_BUILD TRUE)
 else()
-    set(GAB1_COPY_AFTER_BUILD FALSE)
+    set(GABSAMPLER_COPY_AFTER_BUILD FALSE)
 endif()
 
-juce_add_plugin(GAB1EQ
+juce_add_plugin(GABSAMPLER
     COMPANY_NAME "Elteko Sound Design"
     COMPANY_WEBSITE ""
-    BUNDLE_ID com.eltekosound.gab1eq
+    BUNDLE_ID com.eltekosound.gabsampler
     PLUGIN_MANUFACTURER_CODE Eltk
-    PLUGIN_CODE Gab1
+    PLUGIN_CODE GbS1
     FORMATS VST3 AU Standalone
-    PRODUCT_NAME "GAB-1 EQ"
-    DESCRIPTION "Parametric EQ"
-    IS_SYNTH FALSE
-    NEEDS_MIDI_INPUT FALSE
+    PRODUCT_NAME "GAB-SAMPLER"
+    DESCRIPTION "Drum and instrument sampler"
+    IS_SYNTH TRUE
+    NEEDS_MIDI_INPUT TRUE
     NEEDS_MIDI_OUTPUT FALSE
     IS_MIDI_EFFECT FALSE
-    EDITOR_WANTS_KEYBOARD_FOCUS FALSE
-    VST3_CATEGORIES Fx EQ
-    AU_MAIN_TYPE kAudioUnitType_Effect
-    COPY_PLUGIN_AFTER_BUILD ${GAB1_COPY_AFTER_BUILD})
+    EDITOR_WANTS_KEYBOARD_FOCUS TRUE
+    NEEDS_WEB_BROWSER TRUE
+    NEEDS_WEBVIEW2 TRUE
+    VST3_CATEGORIES Instrument Sampler
+    AU_MAIN_TYPE kAudioUnitType_MusicDevice
+    MICROPHONE_PERMISSION_ENABLED FALSE
+    COPY_PLUGIN_AFTER_BUILD ${GABSAMPLER_COPY_AFTER_BUILD})
 
-target_sources(GAB1EQ PRIVATE
+# The page of the window, and what a new copy of the plugin starts with
+juce_add_binary_data(GABSAMPLER_Data SOURCES UI/index.html UI/default.json)
+
+set(GABSAMPLER_SOURCES
+    Source/Engine.cpp
+    Source/SampleData.cpp
+    Source/Core.cpp
     Source/PluginProcessor.cpp
-    Source/PluginEditor.cpp
-    Source/EqGraph.cpp)
-
-target_include_directories(GAB1EQ PRIVATE Source)
-
-target_compile_definitions(GAB1EQ PUBLIC
-    JUCE_WEB_BROWSER=0
-    JUCE_USE_CURL=0
-    JUCE_VST3_CAN_REPLACE_VST2=0)
-
-# Only used for test builds on headless Linux machines
-option(GAB1_HEADLESS_LINUX_CHECK "Build without ALSA/Xrandr etc. (compile check only)" OFF)
-if(GAB1_HEADLESS_LINUX_CHECK)
-    target_compile_definitions(GAB1EQ PUBLIC
-        JUCE_ALSA=0 JUCE_JACK=0
-        JUCE_USE_XRANDR=0 JUCE_USE_XINERAMA=0 JUCE_USE_XCURSOR=0 JUCE_USE_XSHM=0 JUCE_USE_XRENDER=0)
+    Source/PluginEditor.cpp)
+if(APPLE)
+    list(APPEND GABSAMPLER_SOURCES Source/MacDrops.mm)
 endif()
 
-target_link_libraries(GAB1EQ
+if(NOT MSVC) # the engine asks "exactly zero?" on purpose, like the web app it was carried over from
+    set_source_files_properties(${GABSAMPLER_SOURCES} PROPERTIES COMPILE_OPTIONS "-Wno-float-equal;-Wno-shadow")
+endif()
+
+target_sources(GABSAMPLER PRIVATE ${GABSAMPLER_SOURCES})
+target_sources(GABSAMPLER_Standalone PRIVATE Source/Standalone.cpp)
+target_include_directories(GABSAMPLER PRIVATE Source)
+target_include_directories(GABSAMPLER_Standalone PRIVATE Source)
+
+set(GABSAMPLER_DEFINITIONS
+    JUCE_WEB_BROWSER=1
+    JUCE_USE_WIN_WEBVIEW2_WITH_STATIC_LINKING=1
+    JUCE_USE_CURL=0
+    JUCE_USE_MP3AUDIOFORMAT=1
+    JUCE_VST3_CAN_REPLACE_VST2=0
+    JUCE_DISPLAY_SPLASH_SCREEN=0)
+target_compile_definitions(GABSAMPLER PUBLIC ${GABSAMPLER_DEFINITIONS} JUCE_USE_CUSTOM_PLUGIN_STANDALONE_APP=1)
+
+target_link_libraries(GABSAMPLER
     PRIVATE
+        GABSAMPLER_Data
         juce::juce_audio_utils
-        juce::juce_dsp
+        juce::juce_gui_extra
     PUBLIC
         juce::juce_recommended_config_flags
         juce::juce_recommended_lto_flags
         juce::juce_recommended_warning_flags)
 
-# Optional test program (runs the processor without a DAW): -DGAB1_BUILD_TESTS=ON
-option(GAB1_BUILD_TESTS "Build the GAB-1 EQ test program" OFF)
-if(GAB1_BUILD_TESTS)
-    juce_add_console_app(Gab1Tests PRODUCT_NAME "Gab1Tests")
-    target_sources(Gab1Tests PRIVATE
-        Tests/PluginTest.cpp
-        Source/PluginProcessor.cpp
-        Source/PluginEditor.cpp
-        Source/EqGraph.cpp)
-    target_include_directories(Gab1Tests PRIVATE Source)
-    target_compile_definitions(Gab1Tests PRIVATE
-        JucePlugin_Name="GAB-1 EQ" JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
-    if(GAB1_HEADLESS_LINUX_CHECK)
-        target_compile_definitions(Gab1Tests PRIVATE
-            JUCE_ALSA=0 JUCE_JACK=0 JUCE_USE_XRANDR=0 JUCE_USE_XINERAMA=0 JUCE_USE_XCURSOR=0)
-    endif()
-    target_link_libraries(Gab1Tests PRIVATE juce::juce_audio_utils juce::juce_dsp juce::juce_recommended_config_flags)
+# Optional test program (runs the plugin without a DAW): -DGABSAMPLER_BUILD_TESTS=ON
+option(GABSAMPLER_BUILD_TESTS "Build the GAB-SAMPLER test program" OFF)
+if(GABSAMPLER_BUILD_TESTS)
+    juce_add_console_app(SamplerTests PRODUCT_NAME "SamplerTests" NEEDS_WEB_BROWSER TRUE NEEDS_WEBVIEW2 TRUE)
+    target_sources(SamplerTests PRIVATE Tests/PluginTest.cpp ${GABSAMPLER_SOURCES})
+    target_include_directories(SamplerTests PRIVATE Source)
+    target_compile_definitions(SamplerTests PRIVATE ${GABSAMPLER_DEFINITIONS} JucePlugin_Name="GAB-SAMPLER" JucePlugin_VersionString="${PROJECT_VERSION}" JUCE_MODAL_LOOPS_PERMITTED=1)
+    target_link_libraries(SamplerTests PRIVATE GABSAMPLER_Data juce::juce_audio_utils juce::juce_gui_extra juce::juce_recommended_config_flags)
 endif()

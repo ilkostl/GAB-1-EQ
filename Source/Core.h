@@ -1,0 +1,170 @@
+#pragma once
+// Everything between the page (or a saved project) and the sound engine: what the strips are set to, the samples and their files,
+// kits, MIDI links, and the queue that carries changes to the audio thread. Works the same with the window open or closed.
+//
+// Threads: `lock` guards everything under "what is set" and "samples" and is never taken by the audio thread. The audio thread and
+// whoever else empties the queue hold `engineLock`; the audio thread only ever tries for it.
+
+#include "EngineJson.h"
+#include <atomic>
+#include <juce_audio_formats/juce_audio_formats.h>
+#include <juce_events/juce_events.h>
+#include <map>
+
+namespace gab
+{
+class Core : private juce::Timer
+{
+public:
+    using Done = std::function<void (juce::var)>;
+
+    Core();
+    ~Core() override;
+
+    //------------------------------------------------------------------------------------------------ audio
+    void prepare (double sampleRate);
+    // out: 2 * pairs channels, null where an output is switched off (never the first pair). bpm = 0: the host has no tempo
+    void process (float* const* out, int pairs, int n, const juce::MidiBuffer&, double bpm, bool offline);
+
+    //------------------------------------------------------------------------------------------------ the page, message thread only
+    void message (const juce::var& m);                  // one of the messages engine.js understands, and lay, learning, begin and end
+    void putSession (const juce::String&);              // what the page needs to draw everything again
+    juce::String getSession() const { const juce::ScopedLock l (lock); return session; }
+
+    // loading answers with { id, n, bytes }, or with { missing: path } or { bad: true }
+    void ensure (const juce::String& id, Done);         // a sample that was used before
+    void addFile (const juce::File&, Done);
+    void addBytes (const juce::String& name, const juce::MemoryBlock&, Done);
+
+    juce::var kits();
+    bool putKit (const juce::var&);
+    void deleteKit (const juce::String& key);
+    juce::var getLinks();
+    void putLinks (const juce::var&);
+
+    std::function<void (const juce::String&, const juce::var&)> toPage; // set while the window is open
+    std::function<void()> changed, reloaded;                            // the project has something new to save; another project came in
+
+    //------------------------------------------------------------------------------------------------ projects, any thread
+    void save (juce::MemoryBlock&) const;
+    void load (const void*, int);
+    void loadDefault (const juce::String& json) { setState (juce::JSON::parse (json)); }
+    juce::String stateJson() const { const juce::ScopedLock l (lock); return juce::JSON::toString (stateVar()); }
+
+    static juce::File folder();
+    int stillLoading() const { return loading.load(); }
+    double rate() const { return sr; }
+    double tempo() const { return hostBpm; }
+    std::atomic<int> width { 1140 }, height { 750 };    // of the window
+
+private:
+    //------------------------------------------------------------------------------------------------ queue to the audio thread
+    struct Cmd
+    {
+        enum T { sample, unload, strip, drop, fx, master, on, off, hit, slot, slotOff, sus, cc, aft, bend, panic } t = panic;
+        int id = -1, n = 0, v = 0, ch = 0;
+        double x = 0;
+        bool flag = false;
+        std::shared_ptr<const Sample> s;
+        std::shared_ptr<Strip> st;
+        std::shared_ptr<const StripP> p;
+        std::shared_ptr<const ZoneSet> z;
+        std::shared_ptr<const SfzX> sfz;
+        FxParams f;
+    };
+    static constexpr uint32_t QN = 4096;
+    std::vector<Cmd> q;
+    std::atomic<uint32_t> qr { 0 }, qw { 0 };
+    void push (Cmd&&);
+    void drain();                                       // with engineLock
+    void run (Cmd&);
+    bool drainMyself();
+
+    // Every object the engine gets is also kept here, and let go here once nobody else has it: the audio thread never frees memory
+    std::vector<std::shared_ptr<const void>> keep;
+    size_t keepNext = 256;
+    template <class X> std::shared_ptr<X> hold (std::shared_ptr<X> p) { if (p) keep.push_back (p); return p; }
+    void collect();
+
+    juce::SpinLock engineLock;
+    std::unique_ptr<Engine> engine;
+    std::atomic<bool> ready { false };                  // there is an engine
+    std::atomic<juce::uint32> lastBlock { 0 };
+    std::atomic<double> sr { 0 }, hostBpm { 0 };
+
+    //------------------------------------------------------------------------------------------------ and back
+    struct Peaks { int n = 0, id[128], voices = 0; float pk[128], master = 0; };
+    struct Raw { uint8_t d[3]; };
+    juce::AbstractFifo peakQ { 16 }, hitQ { 512 }, midiQ { 4096 };
+    std::vector<Peaks> peaks { 16 };
+    std::vector<Hit> hits { 512 };
+    std::vector<Raw> raw { 4096 };
+    int sinceReport = 0;
+    bool quiet = true;                                  // the page has been told that nothing sounds
+    juce::uint32 lastCollect = 0;
+    void midi (const juce::MidiMessage&);
+    void report();
+    void timerCallback() override;
+
+    //------------------------------------------------------------------------------------------------ what is set
+    mutable juce::CriticalSection lock;
+    struct StripM { int sid = 0; bool seen = true; juce::var p, z, x; };
+    std::map<juce::String, StripM> strips;              // by the page's own ids
+    std::map<int, juce::String> uids;
+    int nextSid = 0;
+    juce::var fx, links;
+    double masterG = 1;
+    juce::String session;
+    std::atomic<bool> layInst { false };
+    void sendStrip (const juce::String& uid, bool p, bool z, bool x);
+    void sendFx();
+    void sendAll();
+    void dropStrip (const juce::String& uid);
+    juce::var stateVar() const;
+    void setState (const juce::var&);
+
+    // Controllers that are linked to a knob or button. The page moves what they are linked to while it is there, otherwise control()
+    // does. The table lets the audio thread know which ones are not for the instruments. 1: control of a strip, 2: master
+    std::atomic<uint8_t> linked[2][16][128];
+    std::atomic<int> learning { 0 };                    // 1: the page waits for a controller, 2: or a key, 3: links are resting
+    int instCount = 1;
+    bool pageHere = false, pageReady = false, pageStale = false; // it has begun; it has sent everything; it still shows another project
+    juce::var closed;                                   // the session, opened up, while control() works on it
+    std::atomic<bool> closedDirty { false };
+    std::map<juce::String, double> pressed;
+    void readLinks();
+    void control (const Raw&);
+    void apply (const juce::String& id, const juce::var& link, int v, bool note);
+
+    //------------------------------------------------------------------------------------------------ samples
+    struct Src
+    {
+        int slot = -1;                                  // its number in the engine
+        juce::String path;
+        std::shared_ptr<const Sample> s;
+        bool wanted = false, running = false;
+        std::vector<Done> waiting;
+    };
+    std::map<juce::String, Src> src;
+    int nextSlot = 0;
+    std::atomic<int> loading { 0 };
+    std::map<juce::String, Pair> pairs;
+    juce::AudioFormatManager formats;
+    struct Loader { juce::ThreadPool pool { juce::ThreadPoolOptions{}.withThreadName ("GAB-SAMPLER loader").withNumberOfThreads (juce::jlimit (2, 6, juce::SystemStats::getNumCpus() / 2)) }; };
+    juce::SharedResourcePointer<Loader> loader;         // one for all copies of the plugin
+    std::atomic<bool> closing { false };
+    Src& source (const juce::String& id);
+    int slotOf (const juce::String& id) { return id.isEmpty() ? -1 : source (id).slot; }
+    void queue (const juce::String& id, Done);
+    void loadJob (const juce::String& id);
+    std::shared_ptr<const Sample> read (const juce::String& id, const juce::String& path, double rate);
+    juce::var meta (const juce::String& id, const Sample&) const;
+    void addPairs (ZoneSet&, const juce::var& z);
+    void loaded (const juce::String& id);
+    void unload (Src&);
+    void answer (Done, juce::var);
+    std::shared_ptr<bool> alive = std::make_shared<bool> (true);
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Core)
+};
+} // namespace gab

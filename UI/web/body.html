@@ -1,0 +1,46 @@
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="kg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3d434f"/><stop offset="1" stop-color="#15171c"/></linearGradient><linearGradient id="ig" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="48"><stop offset="0" stop-color="#f4f6f9"/><stop offset="1" stop-color="#c3cbd6"/></linearGradient></defs></svg>
+<div class="scroll">
+<div class="plugin">
+  <div class="head">
+    <div class="title">GAB-SAMPLER<small title="Version">@VERSION@</small></div>
+    <div class="mode"><button data-lay="drum">DRUM LAYOUT</button><button data-lay="inst">INSTRUMENT LAYOUT</button></div>
+    <div class="grp"><span class="lbl" id="kitlbl">KIT</span><span class="combo"><select id="kit" aria-label="Kit"></select></span><button class="btn" id="ksave">SAVE</button><button class="btn" id="ksaveas">SAVE AS</button><button class="btn" id="kdel">DELETE</button></div>
+    <div class="grp"><button class="btn" id="reset" title="Put everything back to the start">RESET</button></div>
+    <button class="btn" id="mixbtn" title="Open the mixer" hidden>MIXER</button>
+    <div class="spacer"></div>
+    <div class="grp"><span class="lbl" id="cntlbl">CHANNELS</span><span style="font-weight:700;white-space:nowrap" id="count"></span></div>
+  </div>
+  <div class="body">
+    <div class="sarea"><div class="strips" id="strips"></div><button class="addbar" id="addbar" hidden>+ CREATE NEW INSTRUMENT</button></div>
+    <div class="master">
+      <div class="fxbox" id="fxb0"></div>
+      <div class="fxbox" id="fxb1"></div>
+      <div class="fxbox" id="fxb2"></div>
+      <div class="mstrip" id="master"></div>
+    </div>
+  </div>
+  <div class="dim" id="dim" hidden></div>
+  <div class="pop" id="pop" role="dialog" aria-labelledby="ptitle" hidden>
+    <div class="ph"><span id="pic" style="cursor:pointer" title="Change the picture and name"></span><span class="t" id="ptitle"></span><span class="lbl" style="margin-left:14px" id="picklbl">CHANGE CHANNEL</span><span class="combo"><select id="picker" aria-label="Change channel"></select></span><button class="ld" id="folder">LOAD FOLDER</button><button class="ld" id="sfzopen">LOAD SFZ</button><button class="ld" id="sf2open">LOAD SF2</button><span class="hist" id="phist"></span><button class="x" aria-label="Close">✕</button></div>
+    <div class="keysbox"><div class="top" id="top"></div><div class="kb" id="kb"></div><div class="octs" id="octs"></div><div class="octb" id="octb"></div></div>
+    <div class="list" id="list"><table class="slots"><thead><tr id="thead"></tr></thead><tbody id="slots"></tbody></table><button class="addrow" id="addslot">+ ADD SAMPLE SLOT</button></div>
+    <div class="hitrow" id="hitrow"><div class="rrbox" id="rrbox"></div><div class="rrbox hcbox" id="hcbox"></div></div>
+    <div class="pfoot" id="foot"></div>
+  </div>
+  <div class="mix" id="mix" role="dialog" aria-labelledby="mxtitle" hidden></div>
+  <div class="dim top" id="dim2" hidden></div>
+  <div class="gal" id="gal" role="dialog" aria-labelledby="gtitle" hidden><div class="ph"><span class="t" id="gtitle"></span><button class="x" aria-label="Close">✕</button></div><label class="gname" id="gname"><span class="lbl">NAME</span><input type="text" maxlength="24" autocomplete="off" spellcheck="false"><span class="lbl">OR PICK A PICTURE AND NAME</span></label><div class="grid" id="ggrid"></div></div>
+  <div class="gal ask" id="sureq" role="alertdialog" aria-labelledby="stitle" aria-describedby="stext" hidden><div class="ph"><span class="t" id="stitle">RESET EVERYTHING?</span><button type="button" class="x" aria-label="Close">✕</button></div><p id="stext">All channels, instruments, effects and the master go back to the start. Changes you have not saved as a kit or preset are lost. Saved kits, presets and MIDI links stay.</p><div class="surebtns"><button class="btn red" id="sureyes">RESET EVERYTHING</button><button class="btn on" id="sureno">CANCEL</button></div></div>
+  <form class="gal ask" id="ask" role="dialog" aria-labelledby="atitle" hidden><div class="ph"><span class="t" id="atitle"></span><button type="button" class="x" aria-label="Close">✕</button></div><div class="gname"><input type="text" id="askname" maxlength="60" autocomplete="off" aria-label="Name"><button class="btn on">SAVE</button></div></form>
+  <div class="toast" id="toast" role="status" hidden></div>
+  <div class="map" id="map" role="dialog" aria-labelledby="mtitle" hidden></div>
+  <div class="map" id="eq" role="dialog" aria-labelledby="etitle" hidden></div>
+  <div class="map" id="dyn" role="dialog" aria-labelledby="dtitle" hidden></div>
+  <div class="map" id="sfz" role="dialog" aria-labelledby="stitle" hidden></div>
+  <div class="map" id="sf2" role="dialog" aria-labelledby="f2title" hidden></div>
+</div>
+<div class="player" id="player"></div>
+</div>
+<input type="file" id="sfzfile" accept=".sfz" hidden><input type="file" id="sf2file" accept=".sf2,.sf3" hidden><input type="file" id="sfzdir" webkitdirectory multiple hidden>
+<input type="file" id="dir" webkitdirectory multiple hidden><input type="file" id="multi" accept="audio/*,.wav,.aif,.aiff,.aifc,.flac,.mp3,.ogg,.m4a" multiple hidden>
+<input type="file" id="file" accept="audio/*,.wav,.aif,.aiff,.aifc,.flac,.mp3,.ogg,.m4a" multiple hidden>
