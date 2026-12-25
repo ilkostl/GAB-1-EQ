@@ -46,6 +46,12 @@ public:
         const int w = sampler->core.width, h = sampler->core.height; // the window is made with JUCE's thicker title bar, which would add to them
         window = std::make_unique<Window> (getApplicationName(), std::move (holder));
         if (auto* e = window->getAudioProcessor()->getActiveEditor()) e->setSize (jlimit (760, 2600, w), jlimit (500, 1800, h));
+        // without a sound card nothing would tell the sampler a sample rate, and it could not load samples
+        if (auto* h = StandalonePluginHolder::getInstance(); h != nullptr && h->deviceManager.getCurrentAudioDevice() == nullptr)
+        {
+            h->processor->setRateAndBufferSizeDetails (48000, 512);
+            h->processor->prepareToPlay (48000, 512);
+        }
         window->setVisible (true);
         startTimer (5000);
     }

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Starts the app, lets window.js work its window (step 4) and takes pictures of it. For machines without a sound card.
 usage: open-window.py app scratch-folder"""
-import math, os, pathlib, struct, subprocess, sys, time, wave
+import base64, math, os, pathlib, struct, subprocess, sys, time, wave
 
 here = pathlib.Path(__file__).parent
 app = pathlib.Path(sys.argv[1]).resolve()
@@ -70,5 +70,10 @@ picture(2)
 alive = p.poll() is None
 p.terminate()
 sys.stdout.buffer.write(text.encode())
+sys.stdout.flush()
+f = d / 'picture-2.png'
+if '--print' in sys.argv and f.exists(): # into the build's log, for whoever cannot download the pictures
+    b = base64.b64encode(f.read_bytes()).decode()
+    for i in range(0, len(b), 4000): print('PICTURE', b[i:i + 4000])
 if not alive: print('the app stopped:', p.returncode)
 sys.exit(0 if alive and 'all fine, END 4' in text else 1)

@@ -92,9 +92,9 @@ jobs:
         shell: bash
         run: |
           if [ "$RUNNER_OS" = Windows ]; then
-            python Tests/open-window.py "$BUILT/Standalone/$NAME.exe" window-test
+            python Tests/open-window.py "$BUILT/Standalone/$NAME.exe" window-test --print
           else
-            python3 Tests/open-window.py "$BUILT/Standalone/$NAME.app/Contents/MacOS/$NAME" window-test
+            python3 Tests/open-window.py "$BUILT/Standalone/$NAME.app/Contents/MacOS/$NAME" window-test --print
           fi
 
       - uses: actions/upload-artifact@v4
@@ -113,6 +113,15 @@ jobs:
           killall -9 AudioComponentRegistrar 2>/dev/null || true
           sleep 3
           auval -v aumu GbS1 Eltk
+
+      # A free checker by Tracktion that treats the VST3 like many different DAWs would
+      - name: Check the VST3 (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          curl -sSL -o pluginval.zip https://github.com/Tracktion/pluginval/releases/download/v1.0.3/pluginval_Windows.zip
+          unzip -q pluginval.zip -d checker
+          checker/pluginval.exe --strictness-level 8 --timeout-ms 120000 --validate "$BUILT/VST3/$NAME.vst3"
 
       - name: Package (Mac)
         if: runner.os == 'macOS'

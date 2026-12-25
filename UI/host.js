@@ -5,6 +5,10 @@ window.structuredClone??=x=>x instanceof Set?new Set([...x].map(structuredClone)
 
 /* sent as one plain ASCII text: JUCE cuts messages with other letters short on Linux. No character that C++ would stop at */
 const toPlugin=o=>__JUCE__.backend.emitEvent('gab',JSON.stringify(o,(k,v)=>typeof v=='string'&&v.length<4096?v.replace(/\0|[\ud800-\udbff](?![\udc00-\udfff])/g,''):v).replace(/[^\x00-\x7f]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0')));
+/* the page is scaled to the window. Older versions of macOS measure inside the scaled part as if it were not */
+{const a=document.createElement('div');a.style.cssText='zoom:2;position:absolute;width:10px;height:1px';document.body.append(a);const w=a.getBoundingClientRect().width;a.remove();
+ if(w<15){const o=Element.prototype.getBoundingClientRect;Element.prototype.getBoundingClientRect=function(){const r=o.call(this),z=+this.closest('.wrap')?.style.zoom||1;return z==1?r:new DOMRect(r.x*z,r.y*z,r.width*z,r.height*z)}}}
+
 const plug={n:0,wait:new Map(),info:null,st:{},
  ask(f,a=null){return new Promise(r=>{const i=++this.n;this.wait.set(i,r);toPlugin({i,f,a})})},
  on:{}};
