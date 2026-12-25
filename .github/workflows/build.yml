@@ -120,7 +120,7 @@ jobs:
         shell: bash
         run: |
           curl -sSL -o pluginval.zip https://github.com/Tracktion/pluginval/releases/download/v1.0.3/pluginval_Windows.zip
-          unzip -q pluginval.zip -d checker
+          7z x -ochecker pluginval.zip > /dev/null
           checker/pluginval.exe --strictness-level 8 --timeout-ms 120000 --validate "$BUILT/VST3/$NAME.vst3"
 
       - name: Package (Mac)
