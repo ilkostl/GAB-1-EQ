@@ -206,7 +206,7 @@ private:
     std::vector<std::shared_ptr<EffectSet>> sets; EffectSet* cur; FxParams fxWant[FXN]; double hostBpm = 0;
     float fL[BLK], fR[BLK], bL[BLK], bR[BLK];
     double lastLoop = 0; std::vector<char> late; std::vector<int> lateList; // samples that were taken away while a song that was left may still need them
-    int hu = 0, others = 0, newPad = 0; double padT = 1.5, pg0 = 1; bool soft = false; // hu: PANIC, samples until all is silent
+    int turn = 0, hu = 0, others = 0, newPad = 0; double padT = 1.5, pg0 = 1; bool soft = false; // hu: PANIC, samples until all is silent
     double lim = 1, time = 0, bend[17] {}, bendAny = 0, aft[17] {}, pa[128] {}, cc[17][128]; bool sus[17] {};
     int64_t eid = 0, age = 0; uint32_t rs = 0x9e3779b9u;
 

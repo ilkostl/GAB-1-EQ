@@ -93,33 +93,42 @@ private:
 // The octave above, the fifth above that and two octaves up, exactly in tune. The spectrum of a stretch of sound is taken four times in that time.
 // Every partial, a peak with what lies around it, is moved as a whole to its new place: by whole steps of the spectrum, and what is left over by
 // turning its phase on from picture to picture. Both sides together, so that left and right keep their relation. The work is spread over two blocks.
+// Two steps at a time, with the factors of each in a row, so that the inner loops take several values at once
 struct Fourier
 {
-    explicit Fourier (int size) : N (size), c ((size_t) size / 2), s ((size_t) size / 2), rev ((size_t) size)
+    explicit Fourier (int size) : N (size)
     {
         int q = 0; while ((1 << q) < N) ++q;
-        for (int i = 0; i < N / 2; ++i) { c[(size_t) i] = std::cos (kTau * i / N); s[(size_t) i] = std::sin (kTau * i / N); }
-        for (int i = 0; i < N; ++i) { int x = i, y = 0; for (int k = 0; k < q; ++k) { y = y << 1 | (x & 1); x >>= 1; } rev[(size_t) i] = y; }
-        // the same factors once more, stage after stage in a row, so that the inner loop can take several at a time
-        for (int L = 2; L <= N; L <<= 1) for (int k = 0, t = 0; k < L / 2; ++k, t += N / L) { row.push_back (c[(size_t) t]); }
-        for (int L = 2; L <= N; L <<= 1) for (int k = 0, t = 0; k < L / 2; ++k, t += N / L) { col.push_back (s[(size_t) t]); }
+        for (int i = 0; i < N; ++i) { int x = i, y = 0; for (int k = 0; k < q; ++k) { y = y << 1 | (x & 1); x >>= 1; } if (i < y) { change.push_back (i); change.push_back (y); } }
+        first = q & 1 ? 2 : 4;
+        for (int h = first; h < N; h *= 4) for (int j : { 1, 2, 3 }) for (int half = 0; half < 2; ++half) for (int k = 0; k < h; ++k) w.push_back (half ? std::sin (kTau * k * j / (4.0 * h)) : std::cos (kTau * k * j / (4.0 * h)));
     }
-    void run (double* a, double* b, bool inverse) const
+    void run (double* __restrict a, double* __restrict b, bool inverse) const
     {
-        for (int i = 1; i < N; ++i) if (const int j = rev[(size_t) i]; i < j) { std::swap (a[i], a[j]); std::swap (b[i], b[j]); }
-        const double g = inverse ? 1 : -1; const double *u = row.data(), *v = col.data();
-        for (int L = 2; L <= N; L <<= 1)
+        for (size_t i = 0; i < change.size(); i += 2) { const int x = change[i], y = change[i + 1]; const double p = a[x], q = b[x]; a[x] = a[y]; b[x] = b[y]; a[y] = p; b[y] = q; }
+        // the way back is the way there with the two halves changed over
+        if (inverse) std::swap (a, b);
+        if (first == 2) for (int i = 0; i < N; i += 2) { const double x = a[i + 1], y = b[i + 1]; a[i + 1] = a[i] - x; b[i + 1] = b[i] - y; a[i] += x; b[i] += y; }
+        else for (int i = 0; i < N; i += 4)
         {
-            const int h = L >> 1;
-            for (int i = 0; i < N; i += L)
-            {
-                double *a0 = a + i, *b0 = b + i, *a1 = a0 + h, *b1 = b0 + h;
-                for (int k = 0; k < h; ++k) { const double w = g * v[k], x = a1[k] * u[k] - b1[k] * w, y = a1[k] * w + b1[k] * u[k]; a1[k] = a0[k] - x; b1[k] = b0[k] - y; a0[k] += x; b0[k] += y; }
-            }
-            u += h; v += h;
+            const double p = a[i] + a[i + 1], q = b[i] + b[i + 1], r = a[i] - a[i + 1], s = b[i] - b[i + 1], t = a[i + 2] + a[i + 3], u = b[i + 2] + b[i + 3], v = a[i + 2] - a[i + 3], x = b[i + 2] - b[i + 3];
+            a[i] = p + t; b[i] = q + u; a[i + 2] = p - t; b[i + 2] = q - u; a[i + 1] = r + x; b[i + 1] = s - v; a[i + 3] = r - x; b[i + 3] = s + v;
+        }
+        const double* f = w.data(); for (int h = first; h < N; h *= 4) { for (int i = 0; i < N; i += 4 * h) four (a + i, b + i, h, f); f += 6 * h; }
+    }
+    static void four (double* __restrict a, double* __restrict b, int h, const double* __restrict w)
+    {
+        // the second quarter is the odd half of the first half: after the reversed order it takes the factor with 2
+        double *__restrict a1 = a + h, *__restrict b1 = b + h, *__restrict a2 = a + 2 * h, *__restrict b2 = b + 2 * h, *__restrict a3 = a + 3 * h, *__restrict b3 = b + 3 * h;
+        const double *__restrict c1 = w, *__restrict s1 = w + h, *__restrict c2 = w + 2 * h, *__restrict s2 = w + 3 * h, *__restrict c3 = w + 4 * h, *__restrict s3 = w + 5 * h;
+        for (int k = 0; k < h; ++k)
+        {
+            const double x1 = a1[k] * c2[k] + b1[k] * s2[k], y1 = b1[k] * c2[k] - a1[k] * s2[k], x2 = a2[k] * c1[k] + b2[k] * s1[k], y2 = b2[k] * c1[k] - a2[k] * s1[k], x3 = a3[k] * c3[k] + b3[k] * s3[k], y3 = b3[k] * c3[k] - a3[k] * s3[k];
+            const double p = a[k] + x1, q = b[k] + y1, r = a[k] - x1, s = b[k] - y1, t = x2 + x3, u = y2 + y3, v = x2 - x3, z = y2 - y3;
+            a[k] = p + t; b[k] = q + u; a2[k] = p - t; b2[k] = q - u; a1[k] = r + z; b1[k] = s - v; a3[k] = r - z; b3[k] = s + v;
         }
     }
-    int N; std::vector<double> c, s, row, col; std::vector<int> rev;
+    int N, first = 4; std::vector<double> w; std::vector<int> change; // change: pairs of places that swap
 
     // one for each length, for everybody. Not for the audio thread
     static std::shared_ptr<const Fourier> of (int size)
@@ -147,15 +156,17 @@ public:
             out[(size_t) i] = i <= N - S ? 0 : y * y / v;
         }
     }
-    size_t need() const { return (size_t) N * 8 + (size_t) (N / 2 + 1) * 15; }
+    size_t need() const { return (size_t) N * 8 + (size_t) (N / 2 + 1) * 19; }
     void place (Arena& m)
     {
         const auto n = (size_t) N, h = n / 2 + 1; il = m.doubles (n); ir = m.doubles (n); ol = m.doubles (2 * n); orr = m.doubles (2 * n); re = m.doubles (n); im = m.doubles (n);
         for (auto*& a : p) a = m.doubles (h);
         for (auto*& a : x) a = m.doubles (h);
+        for (auto*& a : x2) a = m.doubles (h);
         mg = m.doubles (h); for (auto*& a : rot) a = m.doubles (h); for (auto*& a : nr) a = m.doubles (h);
     }
     void clear() { w = 0; job = 0; at = 0; wait = 0; top = 0; }
+    void later (int samples) { w = samples; } // right after clear(): its pictures come that much earlier
     void like (const Shifter& t) { w = t.w; job = t.job; at = t.at; wait = t.wait; } // re and im are empty in a fresh one
     bool busy() const { return job != 0; }
 
@@ -186,7 +197,7 @@ public:
 
 private:
     double sr; int N, S, H, ph, lag; double from, to; bool thin; std::shared_ptr<const Fourier> ft; std::vector<double> win, out; std::vector<int> pk;
-    double *il = nullptr, *ir = nullptr, *ol = nullptr, *orr = nullptr, *re = nullptr, *im = nullptr, *p[4] {}, *x[4] {}, *mg = nullptr, *rot[3] {}, *nr[3] {}, top = 0; long long w = 0, at = 0; int job = 0, wait = 0;
+    double *il = nullptr, *ir = nullptr, *ol = nullptr, *orr = nullptr, *re = nullptr, *im = nullptr, *p[4] {}, *x[4] {}, *x2[4] {}, *mg = nullptr, *rot[3] {}, *nr[3] {}, top = 0; long long w = 0, at = 0; int job = 0, wait = 0;
 
     void look()
     {
@@ -208,22 +219,26 @@ private:
         {
             int np = 0; const double least = std::max (1e-9, top * 1e-9), st = kTau / N;
             for (int k = 2; k < M - 2; ++k) { const double g = mg[k]; if (g > least && g > mg[k - 1] && g >= mg[k + 1] && g > mg[k - 2] && g >= mg[k + 2]) pk[(size_t) np++] = k; }
+            // the two sides are put together one after the other and joined at the end
+            double *__restrict lr = x2[0], *__restrict li = x2[1], *__restrict rr = x2[2], *__restrict ri = x2[3]; for (auto* v : x2) std::memset (v, 0, sizeof (double) * (size_t) (M + 1));
             int lo = 1;
             for (int j = 0; j < np; ++j)
             {
-                const int k = pk[(size_t) j]; int hi = M; if (j < np - 1) { hi = k + 1; double v = mg[hi]; for (int i = k + 2; i < pk[(size_t) j + 1]; ++i) if (mg[i] < v) { v = mg[i]; hi = i; } }
+                const int k = pk[(size_t) j]; int hi = M; if (j < np - 1) { hi = k + 1; double v = mg[hi]; const int end = pk[(size_t) j + 1]; for (int i = k + 2; i < end; ++i) if (mg[i] < v) { v = mg[i]; hi = i; } }
                 // the exact frequency, from how far the phase has moved since the last picture
                 double t = std::atan2 (b[k] * pa[k] - a[k] * pb[k] + d[k] * pc[k] - c[k] * pd[k], a[k] * pa[k] + b[k] * pb[k] + c[k] * pc[k] + d[k] * pd[k]) - st * k * H; t -= kTau * jsRound (t / kTau);
                 const double f = st * k + t / H, hz = f * sr / kTau; const bool mine = hz >= from && hz < to;
                 for (int q = 0; q < 3; ++q)
                 {
-                    const double r = ratio[q], y = (r - 1) * f, z = std::fmod (rot[q][k] + y * H, kTau), g = mine ? W[q] / (1 + (hz / cut[q]) * (hz / cut[q])) * (thin ? even (r * hz / sr) : 1) : 0; const int sh = (int) jsRound (y / st);
-                    std::fill (nr[q] + lo, nr[q] + hi, z); if (g < 1e-6 || k + sh >= M) continue;
+                    const double r = ratio[q], y = (r - 1) * f; const int sh = (int) jsRound (y / st);
+                    double z = rot[q][k] + y * H; z -= kTau * std::trunc (z / kTau); std::fill (nr[q] + lo, nr[q] + hi, z); if (! mine || k + sh >= M) continue;
+                    const double g = W[q] / (1 + (hz / cut[q]) * (hz / cut[q])) * (thin ? even (r * hz / sr) : 1); if (g < 1e-6) continue;
                     const double u = g * std::cos (z), v = g * std::sin (z); const int end = std::min (hi, M - sh);
-                    for (int i = lo; i < end; ++i) { const int o = i + sh; const double lr = a[i] * u - b[i] * v, li = a[i] * v + b[i] * u, rr = c[i] * u - d[i] * v, ri = c[i] * v + d[i] * u; re[o] += lr - ri; im[o] += li + rr; re[N - o] += lr + ri; im[N - o] += rr - li; }
+                    for (int i = lo; i < end; ++i) { lr[i + sh] += a[i] * u - b[i] * v; li[i + sh] += a[i] * v + b[i] * u; rr[i + sh] += c[i] * u - d[i] * v; ri[i + sh] += c[i] * v + d[i] * u; }
                 }
                 lo = hi;
             }
+            for (int o = 1; o < M; ++o) { re[o] = lr[o] - ri[o]; im[o] = li[o] + rr[o]; } for (int o = 1; o < M; ++o) { re[N - o] = lr[o] + ri[o]; im[N - o] = rr[o] - li[o]; }
             if (np) for (int q = 0; q < 3; ++q) std::swap (nr[q], rot[q]);
             ft->run (re, im, true); const int q = 2 * N - 1; const double s = 1.0 / N / 1.5; for (int i = N - S; i < N; ++i) { const auto o = (at + i) & q; const double y = out[(size_t) i] * s; ol[o] += re[i] * y; orr[o] += im[i] * y; }
         }
@@ -240,6 +255,7 @@ public:
     size_t need() const { return hi.need() + lo.need(); }
     void place (Arena& m) { hi.place (m); lo.place (m); }
     void clear() { hi.clear(); lo.clear(); std::memset (dz, 0, sizeof dz); std::memset (uz, 0, sizeof uz); std::memset (z, 0, sizeof z); t = 0; }
+    void later (int blocks) { hi.later (blocks * kBlock); lo.later (blocks * kBlock / 4); }
     void like (const Pitch& o) { hi.like (o.hi); lo.like (o.lo); t = o.t; }
     bool busy() const { return hi.busy() || lo.busy(); }
     void run (const float* L, const float* R, float* oL, float* oR, int n, const double* W, int turn)
@@ -287,7 +303,7 @@ struct Glow
 
     void used() { std::memset (z, 0, sizeof z); std::memset (lp, 0, sizeof lp); std::memset (eq, 0, sizeof eq); std::memset (L, 0, sizeof L); std::memset (R, 0, sizeof R); A.clear(); B.clear(); P.clear(); g = 1; all.clear(); gone.clear(); }
     void wipe (size_t doubles) { const auto n = std::min (doubles, mem.mem.size() - wiped); std::memset (mem.mem.data() + wiped, 0, n * sizeof (double)); wiped += n; }
-    void clear (const Glow* o) { wipe (mem.mem.size()); wiped = 0; used(); if (o != nullptr) { A.like (o->A); B.like (o->B); P.like (o->P); } }
+    void clear (const Glow* o, int turn) { wipe (mem.mem.size()); wiped = 0; used(); if (o != nullptr) { A.like (o->A); B.like (o->B); P.like (o->P); } else P.later (turn); }
     void add (const Glow& o)
     {
         const double k = g; A.add (o.A, k); B.add (o.B, k); P.add (o.P, k); for (int i = 0; i < 4; ++i) z[i] = z[i] * k + o.z[i];
@@ -320,7 +336,7 @@ public:
     {
         Glow* n = nullptr; for (auto& x : own) if (! x->out && (n == nullptr || x->wiped > n->wiped)) n = x.get();
         if (n == nullptr || nh == 2) return newest();
-        n->clear (nh ? held[0] : tail); n->t = t; n->out = true; held[nh++] = n; return n;
+        n->clear (nh ? held[0] : tail, turn); n->t = t; n->out = true; held[nh++] = n; return n;
     }
     void putBack (Glow* x) { x->on = x->out = false; x->wiped = 0; }
     // a held one goes into the tail. True if its notes have to move there as well
@@ -366,7 +382,7 @@ public:
             for (int i = 0; i < n; ++i) { const double k = mute ? 0 : g0 + dg * i; iL[i] = (float) (X[i] * k); iR[i] = (float) (Y[i] * k); }
             x.A.run ({ .75, std::min (6.0, t60 * .8), .02 * sr, 6000, kDrift, 1 }, iL, iR, a, b, n);
             for (int i = 0; i < n; ++i) { a[i] = (float) (a[i] + iL[i] * past[0]); b[i] = (float) (b[i] + iR[i] * past[0]); }
-            x.P.run (a, b, yl, yr, n, W, c + stagger); auto* z = x.z;
+            x.P.run (a, b, yl, yr, n, W, c); auto* z = x.z;
             for (int i = 0; i < n; ++i) { z[0] += (yl[i] - z[0]) * kt; z[1] += (z[0] - z[1]) * kt; z[2] += (yr[i] - z[2]) * kt; z[3] += (z[2] - z[3]) * kt; xl[i] = (float) z[1]; xr[i] = (float) z[3]; }
             x.B.run ({ .75, t60, .02 * sr, std::max (6000.0, hz), kDrift, 2.5 }, xl, xr, a, b, n);
             // FADE OUT: the time in which the tail falls by 60 dB
@@ -390,7 +406,8 @@ public:
     static double fifthOf (double v, double tone) { return clampd (v * 1.7 - .45, 0, 1) * (.25 + .75 * tone); }
 
     // for whoever decides which notes go where (Engine::plan)
-    Glow* held[2] {}; Glow* tail = nullptr; int nh = 0, stagger = 0; const Glow* sole = nullptr; bool planned = false, many = false, wait = false, busy = false, hasSig = false; double left = 0, sig = 0;
+    Glow* held[2] {}; Glow* tail = nullptr; int nh = 0, turn = 0; // turn: in which block it works out its pictures, so that several instruments do not all do it in the same one
+    const Glow* sole = nullptr; bool planned = false, many = false, wait = false, busy = false, hasSig = false; double left = 0, sig = 0;
 
 private:
     double sr; std::unique_ptr<Glow> own[3]; ShimmerParams p; double W[3] {}, g = 0, mt = 0, mo = 0, mx[3] {}, mz[4] {};

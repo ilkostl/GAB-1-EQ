@@ -894,7 +894,7 @@ void Engine::block (float* const* out, int pairs, int o, int n)
             continue;
         }
         s.idle = false; std::memset (bL, 0, bytes); std::memset (bR, 0, bytes); const bool rot = s.p.rot.has && s.p.rot.on;
-        if (s.p.sh.on && ! s.shOn && s.shMem) { s.shMem->reset(); s.shOn = true; }
+        if (s.p.sh.on && ! s.shOn && s.shMem) { s.shMem->reset(); s.shOn = true; static constexpr int order[8] { 0, 4, 2, 6, 1, 5, 3, 7 }; s.shMem->turn = testRand != nullptr ? 0 : order[turn++ & 7]; }
         auto* sh = s.shm(); if (sh != nullptr) { sh->tidy(); plan (s); if (sh->many) for (int i = 0; i < sh->count(); ++i) { std::memset (sh->get (i)->L, 0, bytes); std::memset (sh->get (i)->R, 0, bytes); } }
         if (live)
         {
