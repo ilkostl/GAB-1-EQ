@@ -34,6 +34,9 @@ public:
 
     void set (const FxParams& p) { want = p; has = true; if (type == FxType::none) load(); }
     const FxParams& params() const { return want; }
+    bool isIdle() const { return idle; }
+    // as good as new, with the same settings
+    void reset() { lc = 0; std::memset (ls, 0, sizeof ls); g = quiet = 0; idle = true; hasLast = false; type = FxType::none; if (has) load(); }
 
     // adds the effect's output to outL and outR; L and R are used up
     void run (float* L, float* R, float* outL, float* outR, int n)
@@ -68,13 +71,15 @@ private:
     long long w = 0;
     std::vector<float> bl, br, line[8], ap[8], pl, pr;
     double lp[2] {}, hp[2] {}, T = 0, U = 0, sp = 0, nearG = 0, farG = 0, ph = 0, aps[12] {}, fl = 0, fr = 0, dep = 0, mfb = 0, len[8] {}, fb[8] {}, d[8] {}, preN = 0;
+    double T2 = 0, U2 = 0, len2[8] {}, pre2 = 0, xf = 0; // a new time or size crosses over: where it goes, and how far it is (0: it stands still)
+    static constexpr double kCross = .05;                // seconds this takes
 
     static void zero (std::vector<float>& v, int n) { std::fill (v.begin(), v.begin() + n, 0.0f); }
 
     void load()
     {
         mode = want.mode; type = want.type; g = 0; idle = true; first = true; w = 0;
-        lp[0] = lp[1] = hp[0] = hp[1] = 0;
+        lp[0] = lp[1] = hp[0] = hp[1] = 0; xf = 0;
         if (isDelay (type)) { hasPan = false; zero (bl, nDelay); zero (br, nDelay); mask = nDelay - 1; return; }
         if (type == FxType::mod) { zero (bl, nMod); zero (br, nMod); mask = nMod - 1; ph = 0; std::memset (aps, 0, sizeof aps); fl = fr = 0; return; }
         mask = nLine - 1; pm = nPre - 1; ph = 0; preN = 0;
@@ -109,7 +114,7 @@ private:
         const double spr = p.spread;
         const double tT = clampd (p.time * sr * (wide ? 1 - .12 * spr : 1), 32, m - 8),
                      tU = clampd ((wide && p.right != 0 ? p.right : p.time) * sr * (wide ? 1 + .12 * spr : 1), 32, m - 8);
-        if (first) { T = tT; U = tU; sp = spr; first = false; }
+        if (first) { T = T2 = tT; U = U2 = tU; xf = 0; sp = spr; first = false; }
         // tone only darkens: 1 leaves the repeats as they are
         const double kl = 1 - std::exp (-kTau * std::min (.45 * sr, p.tone < 1 ? 300 * std::pow (15400.0 / 300, p.tone) : 16000) / sr),
                      kh = 1 - std::exp (-kTau * 30 / sr);
@@ -118,16 +123,15 @@ private:
         double ne = hasPan ? nearG : ne1, fa = hasPan ? farG : fa1;
         const double dn = (ne1 - ne) / n, df = (fa1 - fa) / n;
         nearG = ne1; farG = fa1; hasPan = true;
-        const double kt = 1 - std::exp (-1 / (.09 * sr)), dg = (g - g0) / n;
+        const double xs = 1 / (kCross * sr), dg = (g - g0) / n;
+        const auto rd = [m] (const std::vector<float>& x, double r) { const double ri = std::floor (r), f = r - ri; const auto i = (long long) ri; return x[(size_t) (i & m)] * (1 - f) + x[(size_t) ((i + 1) & m)] * f; };
         double gg = g0, pk = 0, lpl = lp[0], lpr = lp[1], hl = hp[0], hr = hp[1];
         for (int i = 0; i < n; ++i)
         {
-            T += (tT - T) * kt; U += (tU - U) * kt;
-            double r = (double) w - T, ri = std::floor (r), f = r - ri;
-            long long q = (long long) ri;
-            double a = bl[(size_t) (q & m)] * (1 - f) + bl[(size_t) ((q + 1) & m)] * f;
-            r = (double) w - U; ri = std::floor (r); f = r - ri; q = (long long) ri;
-            double b = br[(size_t) (q & m)] * (1 - f) + br[(size_t) ((q + 1) & m)] * f;
+            const double dw = (double) w; double a = rd (bl, dw - T), b = rd (br, dw - U);
+            // a new time comes in by a short crossfade: gliding to it would bend the pitch of all repeats
+            if (xf > 0) { a += (rd (bl, dw - T2) - a) * xf; b += (rd (br, dw - U2) - b) * xf; xf += xs; if (xf >= 1) { xf = 0; T = T2; U = U2; } }
+            else if (T != tT || U != tU) { T2 = tT; U2 = tU; xf = xs; }
             lpl += (a - lpl) * kl; lpr += (b - lpr) * kl; hl += (lpl - hl) * kh; hr += (lpr - hr) * kh;
             a = lpl - hl; b = lpr - hr;
             if (wide) { bl[(size_t) (w & m)] = (float) (L[i] + a * p.fb); br[(size_t) (w & m)] = (float) (R[i] + b * p.fb); }
@@ -225,22 +229,26 @@ private:
         const double ms = sr / 1000; const int m = mask, q = pm;
         const double sc = c.s[0] + c.s[1] * p.size, tone = p.tone, T60 = p.decay * 1.2, ag = c.ag;
         const double pre = (c.pre[0] + (c.pre[1] - c.pre[0]) * p.size) * ms + p.pre * sr;
-        if (first) { preN = pre; for (int j = 0; j < 8; ++j) len[j] = c.l[j] * sc * ms; first = false; }
+        if (first) { preN = pre2 = pre; for (int j = 0; j < 8; ++j) len[j] = len2[j] = c.l[j] * sc * ms; first = false; }
+        // a new SIZE or PRE-DELAY crosses over, as in the delay: nothing in the tail is bent
+        if (xf == 0 && (preN != pre || len[0] != c.l[0] * sc * ms)) { pre2 = pre; for (int j = 0; j < 8; ++j) len2[j] = c.l[j] * sc * ms; xf = 1e-9; }
+        const double xs = 1 / (kCross * sr);
         const double kd = 1 - std::exp (-kTau * std::min (.45 * sr, c.damp * std::pow (5, (tone - .5) * 2)) / sr),
                      kl = 1 - std::exp (-kTau * std::min (.45 * sr, tone < .5 ? 1200 * std::pow (15, tone * 2) : 18000) / sr),
                      kh = 1 - std::exp (-kTau * c.cut * p.thin / sr);
-        const double slew = 1 - std::exp (-1 / (.12 * sr)), wet = c.gain * std::pow (T60, -.3), dg = (g - g0) / n, dp = kTau * .7 / sr;
-        long long k[8], er[6]; double to[8];
+        const double wet = c.gain * std::pow (T60, -.3), dg = (g - g0) / n, dp = kTau * .7 / sr;
+        long long k[8], er[6];
         for (int j = 0; j < 8; ++j) fb[j] = p10 (-3 * len[j] / (T60 * sr));
         for (int j = 0; j < 8; ++j) k[j] = (long long) std::max (1.0, jsRound (c.ap[j >> 1] * ms * (j & 1 ? 1.09 : 1) * (.7 + .5 * p.size)));
-        for (int j = 0; j < 8; ++j) to[j] = c.l[j] * sc * ms;
         for (int e = 0; e < 6; ++e) er[e] = (long long) jsRound (ER[e][0] * sc * ms);
         double gg = g0, pk = 0, lpl = lp[0], lpr = lp[1], hl = hp[0], hr = hp[1];
         for (int i = 0; i < n; ++i)
         {
-            pl[(size_t) (w & q)] = L[i]; pr[(size_t) (w & q)] = R[i]; preN += (pre - preN) * slew;
+            pl[(size_t) (w & q)] = L[i]; pr[(size_t) (w & q)] = R[i];
+            if (xf > 0 && (xf += xs) >= 1) { xf = 0; preN = pre2; std::memcpy (len, len2, sizeof len); for (int j = 0; j < 8; ++j) fb[j] = p10 (-3 * len[j] / (T60 * sr)); }
             const long long pi = w - (long long) jsRound (preN);
             double a = pl[(size_t) (pi & q)], b = pr[(size_t) (pi & q)], ea = 0, eb = 0;
+            if (xf > 0) { const auto o = (size_t) ((w - (long long) jsRound (pre2)) & q); a += (pl[o] - a) * xf; b += (pr[o] - b) * xf; }
             if (c.er != 0)
                 for (int e = 0; e < 6; ++e)
                 {
@@ -257,10 +265,9 @@ private:
             double sum = 0, sl = 0, s2 = 0;
             for (int j = 0; j < 8; ++j)
             {
-                len[j] += (to[j] - len[j]) * slew;
-                const double r = (double) w - len[j] - (j == 2 || j == 7 ? mo : j == 5 ? -mo : 0), ri = std::floor (r), f = r - ri;
-                const long long o = (long long) ri;
-                const double x = line[j][(size_t) (o & m)] * (1 - f) + line[j][(size_t) ((o + 1) & m)] * f;
+                const double sway = j == 2 || j == 7 ? mo : j == 5 ? -mo : 0;
+                const auto rd = [&] (double l) { const double r = (double) w - l - sway, ri = std::floor (r), f = r - ri; const auto o = (long long) ri; return line[j][(size_t) (o & m)] * (1 - f) + line[j][(size_t) ((o + 1) & m)] * f; };
+                double x = rd (len[j]); if (xf > 0) x += (rd (len2[j]) - x) * xf;
                 d[j] += (x * fb[j] - d[j]) * kd; sum += d[j];
                 const double s = j & 2 ? -x : x; if (j & 1) s2 += s; else sl += s;
             }

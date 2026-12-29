@@ -5,6 +5,8 @@
 
 #include "Dsp/Compressor.h"
 #include "Dsp/Effects.h"
+#include "Dsp/Rotary.h"
+#include "Dsp/Shimmer.h"
 #include "SampleData.h"
 #include <array>
 #include <bitset>
@@ -21,12 +23,15 @@ inline bool given (double x) { return ! std::isnan (x); }
 //====================================================================================================== what a strip is set to
 struct HcParams { bool on = false; double f = 4500, slope = 6; };
 
+struct PadParams { bool on = false, no5 = false; double fade = 1.5, fin = NONE, lv = NONE; }; // PAD HOLD: seconds from key to key and from silence, LEVEL
+
 struct StripP
 {
     bool inst = false, on = true, poly = true, rr = false, buzz = false, range = false, eqOn = true, hasComp = false, hasHc = false;
     int ch = 0, tr = 0, rs = 0, out = 0, choke = 0, rrn = 4, from = 21, to = 108;
     double bpm = 0, g = 1, pan = 0, f1 = 0, f2 = 0, f3 = 0, tune = 0, atk = .5, att = 0, rel = .16, cut = 20000, ring = 0;
-    EqBand eq[4]; CompParams comp; HcParams hc;
+    int fix = 0;                        // fixed velocity, 0 = off
+    EqBand eq[4]; CompParams comp; HcParams hc; RotaryParams rot; HoldParams hold; PadParams pad; ShimmerParams sh;
 };
 
 // ---- SFZ modulation. A value is base + what is added at full velocity + controllers
@@ -89,6 +94,7 @@ struct Layer { int a = 1, b = 127; std::vector<LayerS> s; Pair pr; };
 struct ZoneSet
 {
     std::vector<Zone> all; std::bitset<128> keys, offk; std::vector<Layer> layers;
+    std::vector<int> used;              // its samples, in rising order
     mutable std::vector<int> seq; mutable std::vector<char> was; // per zone: whose turn it is, and what its controllers said last. Audio thread only
 };
 
@@ -99,18 +105,32 @@ int zoneFx (const Zone&, double key, double vel, double x, double sr, const doub
 
 struct Ring { double f, ph, a, o[4], w, kh, kl, k, kw, e, ew, in, ai, l1, l2, h; Cut hc; };
 
+// Everything a song plays through: three effects, their inputs, the sum of its strips and its master level (mg moves towards mt). When the song
+// changes, the old set stays with the old strips until both are silent, and the new song gets a set of its own
+struct EffectSet
+{
+    explicit EffectSet (double sr, double g = 1) : fx { Fx (sr), Fx (sr), Fx (sr) }, mg (g), mt (g) {}
+    Fx fx[FXN]; float sL[FXN][BLK], sR[FXN][BLK], mL[BLK], mR[BLK]; double mg, mt; bool end = false, use = false;
+};
+
 struct Strip
 {
-    explicit Strip (int i, double sr) : id (i), eq (sr), co (sr) { held.reserve (256); rq.reserve (256); }
+    explicit Strip (int i, double sr, bool inst = true) : id (i), eq (sr), co (sr), ro (sr, inst) { held.reserve (256); rq.reserve (256); }
     int id; bool hasP = false, gone = false, fresh = true, idle = false, hasCut = false;
-    StripP p; Eq eq; Comp co;
+    bool left = false;                  // it belongs to a song that was left, and only rings out
+    StripP p; Eq eq; Comp co; Rotary ro; double b0 = 0, b1 = 0;
+    std::shared_ptr<EffectSet> set;
+    std::shared_ptr<Shimmer> shMem; bool shOn = false; // taken along with the first message that asks for it
+    Shimmer* shm() const { return shOn ? shMem.get() : nullptr; }
+    int pad = -1, pb = 0; bool no5 = false, hd = false; double padT = NONE; // PAD HOLD: the key that sounds, -1 = none; LOOP SUSTAIN as it was last
+    size_t warm = 0;                    // how far its loops have been worked out ahead
     std::shared_ptr<const ZoneSet> z; std::shared_ptr<const SfzX> x;
     double lp[4] {}, cut = 0, gl = 0, gr = 0, s1 = 0, s2 = 0, s3 = 0, pk = 0, quiet = 0;
     struct RR { int a = 0, b = 0, last = -1, bn = 0, n = 0; int bag[4] {}; }; RR rr[64]; int rrN = 0, rrAt = 0;
     struct Held { int n, v, ch; }; std::vector<Held> held;
     struct Rec { bool has = false; int v = 0, ch = 0; double t = 0; }; Rec dn[128]; int dnN = 0;
     struct Rq { int n; Rec r; }; std::vector<Rq> rq;
-    int seq[128], alt = 0; std::bitset<128> kd; int sw = -1, swp = -1, lastv = 100;
+    int seq[256], alt = 0; std::bitset<128> kd; int sw = -1, swp = -1, lastv = 100;
     Ring ring[5]; int rings = 0;
     void reseq() { std::fill (std::begin (seq), std::end (seq), -1); alt = 0; if (z) std::fill (z->seq.begin(), z->seq.end(), -1); }
 };
@@ -121,6 +141,10 @@ struct Voice
     std::shared_ptr<const ZoneSet> zs; const Zone* z = nullptr; std::shared_ptr<const SfzX> xs; const Mod* m = nullptr;
     int smp = -1, note = -1, ch = 0, i = -1, xc = 0, ct = 0, N = 0; int64_t eid = -1, age = 0;
     bool listen = false, once = false, rel = false, after = false, sus = false, dead = false, hasLe = false;
+    // LOOP SUSTAIN, PAD HOLD and SHIMMER
+    PadLoop* lp = nullptr; bool lpOff = false, go = false, soft = false; double qa, qb, za, zb, ya, yb, eg[3], pg, pi, pl, pt, bt; int pad = 0; shimmer::Glow* gw = nullptr;
+    void enter (PadLoop* q) { leave(); lp = q; ++q->users; }
+    void leave() { if (lp != nullptr) --lp->users; lp = nullptr; }
     double semi, g, pos, env, ai, bo, bk, rk, fd, fm, gl, gr, dg, dh, dm, df, dgl, dgr, wait, ed, wd, mp, end, xr, tl, tr, tg, ls, le; Loop lm;
     Cut hc;
     int fl = 0; Svf fc[MAXFILT]; double fs[MAXFILT][4];
@@ -138,14 +162,18 @@ public:
     explicit Engine (double sampleRate);
 
     // ---- everything below is for the audio thread
-    void sample (int id, std::shared_ptr<const Sample> s) { if (id >= 0 && id < (int) smp.size()) smp[(size_t) id] = std::move (s); }
+    void sample (int id, std::shared_ptr<const Sample>);
     void freeSample (int id);
-    // spare: an empty strip to use if this id is new
-    void strip (int id, std::shared_ptr<Strip> spare, const StripP*, std::shared_ptr<const ZoneSet>, bool setX, std::shared_ptr<const SfzX>);
+    // spare: an empty strip to use if this id is new; shimmer: memory for it, if it asks for one and may not have it yet
+    void strip (int id, std::shared_ptr<Strip> spare, const StripP*, std::shared_ptr<const ZoneSet>, bool setX, std::shared_ptr<const SfzX>, std::shared_ptr<Shimmer> shimmer = nullptr);
     void drop (int id);
+    // another song: what sounds stays with its strips and effects until it is silent, and the new song gets this set
+    void swap (std::shared_ptr<EffectSet>);
+    void padGo (double seconds);        // the held pads of songs that were left fade out
+    void padHold (int id, int root, int oct, double fade); // root -1: ends; fade NONE: the pad's own time
     void effect (int i, const FxParams&);
     void tempo (double bpm);            // for delays that follow the tempo (FxParams::beats); 0: as the message says
-    void master (double g) { mt = g; }
+    void master (double g);
     void on (bool inst, int n, int v, int only, int ch);
     void off (bool inst, int n, int only, int ch);
     void hit (int id, int v);
@@ -155,13 +183,16 @@ public:
     void controller (int n, int v, int ch);
     void aftertouch (int note, int v, int ch);
     void bender (double x, int ch) { bend[ch] = bendAny = x; }
-    void panic (int ch);
+    void panic (int ch, bool all = false);
 
     // out: 2 * pairs channel buffers. An output that is switched off is a null pointer: its strips go to the main output
     void process (float* const* out, int pairs, int n);
 
+    // works out loops before they are needed, one at a time; once per audio buffer is enough
+    void prepareLoops();
+
     // ---- what happened, for the lights
-    std::vector<Hit> hits; double mpk = 0; int voices() const { return nv; }
+    std::vector<Hit> hits; double mpk = 0; int voices() const { return nv; } int ringing() const { return (int) sets.size() - 1; }
     const std::vector<std::shared_ptr<Strip>>& strips() const { return st; }
     double rate() const { return sr; }
 
@@ -172,9 +203,11 @@ public:
 private:
     double sr; std::vector<std::shared_ptr<const Sample>> smp; std::vector<std::shared_ptr<Strip>> st;
     std::vector<std::unique_ptr<Voice>> pool; Voice* v[POOL]; Voice* spare[POOL]; int nv = 0, nspare = 0;
-    std::vector<std::unique_ptr<Fx>> fx; FxParams fxWant[FXN]; double hostBpm = 0;
-    float fL[BLK], fR[BLK], bL[BLK], bR[BLK], sL[FXN][BLK], sR[FXN][BLK], mL[BLK], mR[BLK];
-    double mg = 1, mt = 1, lim = 1, time = 0, bend[17] {}, bendAny = 0, aft[17] {}, pa[128] {}, cc[17][128]; bool sus[17] {};
+    std::vector<std::shared_ptr<EffectSet>> sets; EffectSet* cur; FxParams fxWant[FXN]; double hostBpm = 0;
+    float fL[BLK], fR[BLK], bL[BLK], bR[BLK];
+    double lastLoop = 0; std::vector<char> late; std::vector<int> lateList; // samples that were taken away while a song that was left may still need them
+    int hu = 0, others = 0, newPad = 0; double padT = 1.5, pg0 = 1; bool soft = false; // hu: PANIC, samples until all is silent
+    double lim = 1, time = 0, bend[17] {}, bendAny = 0, aft[17] {}, pa[128] {}, cc[17][128]; bool sus[17] {};
     int64_t eid = 0, age = 0; uint32_t rs = 0x9e3779b9u;
 
     struct Rec { int note, key, vl, alt, ch; double r1; };
@@ -204,7 +237,10 @@ private:
     Voice* play (Strip&, const std::shared_ptr<const Sample>&, const PlayO&);
     void mod (Voice&, int n); void voice (Voice&, float*, float*, int n); double bent (const Voice&) const;
     Ring ringOf (const Sample&, const StripP&, double g, double up); void ringing (Strip&, float*, float*, int n);
-    void block (float* const* out, int pairs, int o, int n); void jump (Strip&); void remove (int at); void sweep();
+    void block (float* const* out, int pairs, int o, int n); void jump (Strip&); void remove (int at); void sweep(); void sweepSamples(); bool needed (int smp) const; void empty(); void lose (size_t strip);
+    template <class F> void removeVoices (F&& f) { int k = 0; for (int i = 0; i < nv; ++i) if (f (*v[i])) { v[i]->reset(); spare[nspare++] = v[i]; } else v[k++] = v[i]; nv = k; }
+    void sustain (Strip&); void ease (Voice&, const PadLoop&, double d); void pad (Strip&, int root, int oct, double fade); void padNote (Strip&, int base, int i); void padFifth (Strip&); void padDown (Strip&, double T, int which = 0);
+    void plan (Strip&); static int glowKey (const Voice&);
     void addHit (const Hit& h) { if (hits.size() < hits.capacity()) hits.push_back (h); }
     void sendFx (int i);
     Voice probe; // stands in for a voice while an SFZ note is being worked out

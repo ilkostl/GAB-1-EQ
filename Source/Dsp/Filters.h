@@ -133,6 +133,10 @@ public:
 
     void clear() { for (auto& x : b) std::memset (x.s, 0, sizeof x.s); }
 
+    // a band as it is set right now, or nothing if it is flat; and what its filter remembers
+    const Svf* filter (int i) const { return ! b[i].flat && b[i].has ? &b[i].c : nullptr; }
+    const double* state (int i) const { return b[i].s; }
+
 private:
     static constexpr int kStep = 16;
     struct Band { double t[3] {}, x[3] {}, y[3] {}, s[4] {}; Svf c; bool init = false, has = false, flat = true, mv = false; } b[4];

@@ -124,6 +124,89 @@ void study (Sample& x, double sr)
             const double p = re * re + im * im; if (p > best) { best = p; f0 = f; }
         }
     x.on = on; x.f0 = f0; x.pk = pk; x.rg = character (m, n, on, f0, sr); x.hasCharacter = true;
+    x.top = pk; for (float v : r) x.top = std::max (x.top, std::abs ((double) v));
+
+    // for LOOP SUSTAIN: the picture of the sample, and the part of it that sounds steadily (between coming up to 3 dB below its loudest and falling 10 dB below)
+    constexpr int wn = 300; x.wave.assign (wn, 0); float ev[wn]; double sm[wn], tp = 0;
+    for (int k = 0; k < wn; ++k)
+    {
+        const int a0 = (int) ((int64_t) k * n / wn), b0 = std::max (a0 + 1, (int) ((int64_t) (k + 1) * n / wn)), q = std::max (1, (b0 - a0) >> 9); double p = 0, e = 0; int c = 0;
+        for (int i = a0; i < b0 && i < n; i += q) { const double v = std::abs (m (i)); if (v > p) p = v; e += v * v; ++c; }
+        x.wave[(size_t) k] = (float) p; ev[k] = (float) std::sqrt (e / c);
+    }
+    for (int k = 0; k < wn; ++k) { double s = 0; int c = 0; for (int j = std::max (0, k - 4); j <= std::min (wn - 1, k + 4); ++j) { s += ev[j]; ++c; } sm[k] = (double) (float) (s / c); tp = std::max (tp, sm[k]); }
+    int s0 = -1; for (int k = 0; k < wn && s0 < 0; ++k) if (sm[k] >= tp * .7) s0 = k;
+    int s1 = wn - 1; while (s1 > s0 && s1 >= 0 && sm[s1] < tp * .316) --s1;
+    x.al[0] = (s0 + .3 * (s1 - s0)) / wn; x.al[1] = (s1 - .08 * (s1 - s0)) / wn; bandEnv (x, sr);
+}
+
+void bandEnv (Sample& x, double sr)
+{
+    const int n = (int) x.l.size(), N = (n + LG - 1) / LG; const double k = 1 - std::exp (-kTau * LSPLIT / sr); const float *l = x.l.data(), *r = x.r.data(); double a = 0, b = 0;
+    for (auto& e : x.be) e.assign ((size_t) N, 0);
+    for (int g = 0, i = 0; g < N; ++g)
+    {
+        double u = 0, v = 0; const int t = std::min (n, i + LG), c = t - i;
+        for (; i < t; ++i) { a += (l[i] - a) * k; double h = l[i] - a; u += a * a; v += h * h; if (r != nullptr) { b += (r[i] - b) * k; h = r[i] - b; u += b * b; v += h * h; } }
+        x.be[0][(size_t) g] = (float) (u / c); x.be[1][(size_t) g] = (float) (v / c);
+    }
+    x.loopSpace();
+}
+
+void Sample::loopSpace() { const auto k = l.size() / LG + 8; for (auto& p : loops) { p.gl.assign (k, 0); p.gh.assign (k, 0); } loopTmp.assign (2 * k, 0); }
+
+//======================================================================================================================
+static bool sameLoop (const PadLoop& p, const HoldParams& h, bool rev)
+{
+    return p.made && p.rev == rev && p.key.automatic == h.automatic && p.key.x == h.x && p.key.m == h.m && (h.automatic || (p.key.a == h.a && p.key.b == h.b));
+}
+bool padLoopReady (const Sample& x, const HoldParams& h) { for (const auto& p : x.loops) if (sameLoop (p, h, false)) return true; return x.loopTmp.empty(); }
+
+PadLoop* padLoop (const Sample& x, const HoldParams& h, bool rev, double sr)
+{
+    PadLoop* o = nullptr;
+    for (auto& p : x.loops) if (sameLoop (p, h, rev)) { p.age = ++x.loopAge; return &p; }
+    for (auto& p : x.loops) if (p.users == 0 && (o == nullptr || p.age < o->age)) o = &p;
+    if (o == nullptr) { o = &x.loops[0]; for (auto& p : x.loops) if (p.age < o->age) o = &p; } // four settings sound at once: the oldest gives way
+    o->key = h; o->made = true; o->ok = false; o->rev = rev; o->age = ++x.loopAge; if (x.loopTmp.empty()) return o;
+
+    const int n = x.n, step = rev ? -1 : 1; const float *l = x.l.data(), *r = x.r.empty() ? l : x.r.data(); if (rev) { l += n - 1; r += n - 1; }
+    const double a = h.automatic ? x.al[0] : h.a, b = h.automatic ? x.al[1] : h.b, ma = h.m; const auto cl = [] (double v, double p, double q) { return clampd (v, p, q); };
+    const int ls = (int) jsRound (cl (a, 0, .98) * n); int le = (int) jsRound (cl (std::max (b, a + .01), 0, 1) * (n - 3)); le = std::max (le, std::min (n - 3, ls + (int) jsRound (.05 * sr)));
+    if (le - ls < .02 * sr) return o;
+    const int W = std::min ({ (int) jsRound (.09 * sr), ls, le - ls }), M = std::min ((int) jsRound (.03 * sr), (le - ls) >> 2), st = std::max (1, W >> 7);
+    const auto m = [=] (int i) { return (double) l[(std::ptrdiff_t) i * step] + r[(std::ptrdiff_t) i * step]; };
+    // how alike the stretch before the end and the stretch before the start are, for an end moved by d
+    const auto like = [&] (int d, int s) { double p = 0, q = 0, c = 0; for (int i = 1; i <= W; i += s) { const double u = m (le + d - i), v = m (ls - i); p += u * u; q += v * v; c += u * v; } return c / std::sqrt (p * q + 1e-20); };
+    double best = -2; int D = 0;
+    if (W > 16)
+    {
+        for (int d = -M; d <= 0; d += 3) { const double c = like (d, st); if (c > best) { best = c; D = d; } }
+        const int c0 = D; for (int d = std::max (-M, c0 - 3); d <= std::min (0, c0 + 3); ++d) { const double c = like (d, st); if (c > best) { best = c; D = d; } }
+    }
+    le += D; const double X = std::max (1.0, std::min ({ jsRound (h.x * (le - ls)), (double) ls, (double) (le - ls) }));
+    // the level around each point, over about a third of a second, or less in a short loop
+    const int g0 = (int) std::floor ((ls - X) / LG), N = (le + LG - 1) / LG - g0 + 2, w = std::max (1, (int) std::min (jsRound (.17 * sr / LG), jsRound ((le - ls) / (double) LG / 4)));
+    if ((size_t) N > o->gl.size() || (size_t) N * 2 > x.loopTmp.size()) return o;
+    double *lo = x.loopTmp.data(), *hi = lo + N; auto *gl = o->gl.data(), *gh = o->gh.data();
+    for (int t = 0; t < 2; ++t)
+    {
+        const auto& e = x.be[t]; double* to = t ? hi : lo;
+        for (int i = 0; i < N; ++i) { double s = 0, c = 0; for (int d = -w; d <= w; ++d) { const int g = g0 + i + d; if (g < 0 || g >= (int) e.size()) continue; const double k = 1 - std::abs (d) / (w + 1.0); s += e[(size_t) g] * k; c += k; } to[i] = 10 * std::log10 (s / (c != 0 ? c : 1) + 1e-12); }
+    }
+    const auto at = [&] (const auto* L, double p) { const double q = clampd (p / LG - .5 - g0, 0, N - 1.001); const int i = (int) q; return L[i] + ((double) L[i + 1] - L[i]) * (q - i); };
+    const double l0 = at (lo, ls), h0 = at (hi, ls);
+    for (int i = 0; i < N; ++i) { const double u = clampd (l0 - lo[i], -24, 24), v = clampd (h0 - hi[i], -24, 24); gl[i] = (float) p10 (u * ma / 20); gh[i] = (float) p10 (clampd (v, u - 12, u + 12) * ma / 20); }
+    // exactly 1 where the loop starts, so that nothing jumps when a note gets there
+    const double u = at (gl, ls), v = at (gh, ls); for (int i = 0; i < N; ++i) { gl[i] = (float) (gl[i] / u); gh[i] = (float) (gh[i] / v); }
+    // how fast the sample fades by itself, in dB for each of its samples: a straight line through the level of the loop
+    const auto fall = [&] (const double* L)
+    {
+        const int p = std::max (0, ls / LG - g0), q = std::min (N - 1, le / LG - g0), c = q - p + 1; if (c < 4) return 0.0; double sx = 0, sy = 0, xx = 0, xy = 0;
+        for (int i = p; i <= q; ++i) { sx += i; sy += L[i]; xx += (double) i * i; xy += i * L[i]; }
+        return std::max (0.0, -(c * xy - sx * sy) / (c * xx - sx * sx) / LG);
+    };
+    o->ma = ma; o->ls = ls; o->le = le; o->X = X; o->c = clampd (best, 0, 1); o->g0 = g0; o->n = N; o->fl = fall (lo); o->fh = fall (hi); o->ok = true; return o;
 }
 
 Pair pairOf (const Sample& A, const Sample& B, double sr)

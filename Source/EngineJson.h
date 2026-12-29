@@ -28,6 +28,12 @@ inline StripP strip (const var& p)
     for (int i = 0; i < 4 && i < size (p["eq"]); ++i) o.eq[i] = band (p["eq"][i]);
     if (const auto c = p["comp"]; c.isObject()) { o.hasComp = true; o.comp = { flag (c, "on"), num (c, "thr", -18), num (c, "att", .01), num (c, "rel", .15), num (c, "mix", 1) }; }
     if (const auto h = p["hc"]; h.isObject()) { o.hasHc = true; o.hc = { flag (h, "on"), juce::jlimit (20.0, 40000.0, num (h, "f", 4500)), juce::jlimit (1.0, 18.0, num (h, "slope", 6)) }; }
+    o.fix = juce::jlimit (0, 127, whole (p, "fix"));
+    if (const auto r = p["rot"]; r.isObject())
+        o.rot = { true, flag (r, "on"), flag (r, "fast"), r["mode"].toString() == "A", juce::jlimit (0.0, 1.5, num (r, "drive")), juce::jlimit (1e-6, 20.0, num (r, "slow", .7)), juce::jlimit (1e-6, 20.0, num (r, "quick", 6.2)), juce::jlimit (.01, 30.0, num (r, "ramp", 1.5)), juce::jlimit (0.0, 1.0, num (r, "width", .8)), juce::jlimit (0.0, 1.0, num (r, "mix", 1)) };
+    if (const auto h = p["hold"]; h.isObject()) o.hold = { flag (h, "on"), flag (h, "auto"), num (h, "a", .3), num (h, "b", .8), juce::jlimit (0.0, 1.0, num (h, "x", .6)), juce::jlimit (0.0, 1.0, num (h, "m", 1)), juce::jlimit (0.0, 20.0, num (h, "f")) };
+    if (const auto d = p["pad"]; d.isObject()) o.pad = { true, flag (d, "no5"), juce::jlimit (0.0, 120.0, num (d, "fade", 1.5)), num (d, "fin", NONE), num (d, "lv", NONE) };
+    if (const auto q = p["sh"]; q.isObject()) o.sh = { true, juce::jlimit (0.0, 1.0, num (q, "v", .5)), juce::jlimit (.05, 60.0, num (q, "t", 4)), juce::jlimit (0.0, 1.0, num (q, "tone", .5)), juce::jlimit (0.0, 1.0, num (q, "mo")), there (q["fi"]) ? juce::jlimit (0.0, 1.0, num (q, "fi")) : -1, std::max (0.0, num (q, "fo")) };
     return o;
 }
 
@@ -138,6 +144,8 @@ inline std::shared_ptr<const ZoneSet> zones (const var& z, const Ids& id)
         if (const auto p = l["pr"]; p.isObject()) { y.pr.lag = num (p, "lag"); y.pr.inv = num (p, "inv", 1); y.pr.has = there (p["ab"]); y.pr.aa = num (p, "aa"); y.pr.bb = num (p, "bb"); y.pr.ab = num (p, "ab"); }
         o->layers.push_back (std::move (y));
     }
+    for (const auto& x : o->all) if (x.has) o->used.push_back (x.smp);
+    std::sort (o->used.begin(), o->used.end()); o->used.erase (std::unique (o->used.begin(), o->used.end()), o->used.end());
     o->seq.assign (o->all.size(), -1); o->was.assign (o->all.size(), 0); return o;
 }
 } // namespace gab::json

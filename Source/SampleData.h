@@ -33,6 +33,21 @@ private:
     std::shared_ptr<const std::vector<float>> p;
 };
 
+// LOOP SUSTAIN. a, b: start and end, as a part of the sample, or automatic; x: crossfade, as a part of the loop; m: LEVEL MATCH, 0 to 1;
+// f: FADE OUT, 0 = none, 1 = as fast as the sample itself fades
+struct HoldParams { bool on = false, automatic = true; double a = .3, b = .8, x = .6, m = 1, f = 0; };
+
+// The middle of a sample goes round with a long crossfade. LEVEL MATCH follows the level all through the loop, lows and highs apart, because a piano
+// gets darker as it fades, and holds both where they were at the start
+constexpr int LG = 512, LSPLIT = 900;
+struct PadLoop
+{
+    HoldParams key; bool made = false, ok = false, rev = false; int users = 0; unsigned age = 0;
+    double ma = 1, ls = 0, le = 0, X = 1, c = 0, fl = 0, fh = 0; int g0 = 0, n = 0; std::vector<float> gl, gh;
+    // what lows or highs are multiplied by at a place in the loop
+    double gain (const std::vector<float>& a, double p) const { const double u = std::max (0.0, std::min (n - 1.001, p / LG - .5 - g0)); const auto i = (size_t) u; return a[i] + ((double) a[i + 1] - a[i]) * (u - (double) i); }
+};
+
 struct Sample
 {
     int slot = -1;                   // its place in the engine's table
@@ -45,11 +60,23 @@ struct Sample
     double ls = 0, le = 0;           // loop of the file, in samples as they are here; le = 0: no loop
     bool hasCharacter = false;
     Character rg;
+    double al[2] { .3, .8 };         // the part that sounds steadily, for the automatic loop
+    std::vector<float> wave;         // the picture of it
+    double top = 0;                  // the loudest moment of both sides
+    std::vector<float> be[2];        // energy of its lows and highs in steps of 512 samples
+    // Loops worked out so far, for four different settings at once. Audio thread only, in memory taken by loopSpace()
+    mutable std::array<PadLoop, 4> loops; mutable std::vector<double> loopTmp; mutable unsigned loopAge = 0;
+    void loopSpace();
     size_t bytes() const { return (l.size() + r.size()) * sizeof (float); }
 };
 
-// fills in on, f0, pk and the character
+// fills in on, f0, pk, the character and what LOOP SUSTAIN needs
 void study (Sample&, double sr);
+void bandEnv (Sample&, double sr);
+
+// the loop of a sample for these settings; worked out the first time they are asked for. Never null; users counts the voices in it
+PadLoop* padLoop (const Sample&, const HoldParams&, bool reversed, double sr);
+bool padLoopReady (const Sample&, const HoldParams&);
 
 // the sounds that need no files: kick.h, snare.s, ep.h.60 ...
 std::vector<float> builtIn (const std::string& name, double sr);

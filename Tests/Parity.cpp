@@ -12,7 +12,7 @@ static double nextRand() { if (rnd.empty()) { ++missing; return .5; } const doub
 struct Player
 {
     explicit Player (double rate) : sr (rate), e (rate) { e.testRand = nextRand; }
-    double sr; Engine e; std::map<juce::String, int> smp, st; std::vector<std::shared_ptr<const void>> keep; double worst = 0, peak = 0, heard = 0; int out = 0; long at = -1, pos = 0, left = 0, voices = 0;
+    double sr; Engine e; std::map<juce::String, int> smp, st; std::vector<std::shared_ptr<const void>> keep; std::vector<std::shared_ptr<Sample>> samples; double worst = 0, peak = 0, heard = 0; int out = 0; long at = -1, pos = 0, left = 0, voices = 0;
     int sid (const juce::String& k) { auto i = smp.find (k); return i != smp.end() ? i->second : (smp[k] = (int) smp.size()); }
     int tid (const juce::String& k) { if (k.isEmpty()) return -1; auto i = st.find (k); return i != st.end() ? i->second : (st[k] = (int) st.size()); }
     void msg (const var& m, const std::vector<float>& data)
@@ -23,15 +23,18 @@ struct Player
             auto s = std::make_shared<Sample>(); const auto get = [&] (const var& r) { std::vector<float> o; if (r.isArray()) { const auto a = data.begin() + (std::ptrdiff_t) (juce::int64) r[0]; o.assign (a, a + (int) r[1]); } return o; };
             s->l = get (m["l"]); s->r = get (m["r"]); s->n = json::whole (m, "n"); s->on = json::num (m, "on"); s->f0 = json::num (m, "f0", 180); s->pk = json::num (m, "pk", 1); s->rt = json::num (m, "rt", 1); s->ls = json::num (m, "ls"); s->le = json::num (m, "le");
             if (const auto g = m["rg"]; g.isObject()) s->rg = { json::num (g, "t"), json::num (g, "tw"), json::num (g, "lo"), json::num (g, "hi"), { json::num (g["o"][0]), json::num (g["o"][1]), json::num (g["o"][2]) }, json::num (g, "noise") };
-            s->slot = sid (m["id"].toString()); keep.push_back (s); e.sample (s->slot, s);
+            if (m["al"].isArray()) { s->al[0] = m["al"][0]; s->al[1] = m["al"][1]; }
+            bandEnv (*s, sr); s->slot = sid (m["id"].toString()); keep.push_back (s); samples.push_back (s); e.sample (s->slot, s);
         }
+        else if (t == "al") { for (auto& k : samples) if (k->slot == sid (m["id"].toString())) { k->al[0] = m["al"][0]; k->al[1] = m["al"][1]; } }
         else if (t == "free") e.freeSample (sid (m["id"].toString()));
         else if (t == "strip")
         {
             auto z = m["z"]; const auto zs = json::zones (z, [this] (const juce::String& k) { return sid (k); }); auto fresh = std::make_shared<Strip> (tid (m["id"].toString()), sr); keep.push_back (fresh); keep.push_back (zs);
             StripP p; const bool has = m["p"].isObject(); if (has) p = json::strip (m["p"]);
             // the page scales offsets to the engine's rate itself; the plugin leaves that to the engine
-            const bool x = json::there (m["x"]) || m.getDynamicObject()->hasProperty ("x"); auto xs = json::sfz (m["x"]); keep.push_back (xs); e.strip (tid (m["id"].toString()), fresh, has ? &p : nullptr, zs, x, xs);
+            std::shared_ptr<Shimmer> sh; if (p.sh.on) { sh = std::make_shared<Shimmer> (sr); keep.push_back (sh); }
+            const bool x = json::there (m["x"]) || m.getDynamicObject()->hasProperty ("x"); auto xs = json::sfz (m["x"]); keep.push_back (xs); e.strip (tid (m["id"].toString()), fresh, has ? &p : nullptr, zs, x, xs, sh);
         }
         else if (t == "drop") e.drop (tid (m["id"].toString()));
         else if (t == "fx") for (int i = 0; i < json::size (m["fx"]); ++i) { auto p = json::effect (m["fx"][i]); if (p.type == FxType::mod && ! json::there (m["fx"][i]["mode"])) p.mode = 0; e.effect (i, p); }
@@ -45,7 +48,10 @@ struct Player
         else if (t == "cc") e.controller (json::whole (m, "n"), json::whole (m, "v"), ch);
         else if (t == "aft") e.aftertouch (json::whole (m, "n", -1), json::whole (m, "v"), ch);
         else if (t == "bend") e.bender (json::num (m, "x"), ch);
-        else if (t == "panic") e.panic (ch);
+        else if (t == "panic") e.panic (ch, json::flag (m, "all"));
+        else if (t == "swap") { auto s = std::make_shared<EffectSet> (sr, json::num (m, "g", 1)); keep.push_back (s); e.swap (s); }
+        else if (t == "padgo") e.padGo (json::num (m, "T", 1));
+        else if (t == "pad") e.padHold (tid (m["id"].toString()), json::whole (m, "root", -1), json::whole (m, "oct"), json::num (m, "T", NONE));
     }
 };
 
@@ -59,6 +65,7 @@ static bool analysis (const var& v, const std::vector<float>& data)
     bool ok = true; const auto name = json::there (v["b"]) ? v["b"].toString() : v["s"].toString(); s->l = get (v["l"]); s->r = get (v["r"]);
     if (json::there (v["b"])) { const auto mine = builtIn (name.toStdString(), sr); double d = mine.size() == s->l.size() ? 0 : 9; for (size_t i = 0; d < 9 && i < mine.size(); ++i) d = std::max (d, std::abs ((double) mine[i] - s->l[i])); ok = near_ (("sound of " + name).toRawUTF8(), d, 0); }
     study (*s, sr); studied[name] = s; const auto g = x["rg"];
+    if (x["al"].isArray()) ok = ok & near_ ("loop start", s->al[0], x["al"][0]) & near_ ("loop end", s->al[1], x["al"][1]);
     return ok & near_ ("on", s->on, x["on"]) & near_ ("f0", s->f0, x["f0"]) & near_ ("pk", s->pk, x["pk"]) & near_ ("t", s->rg.t, g["t"]) & near_ ("tw", s->rg.tw, g["tw"]) & near_ ("lo", s->rg.lo, g["lo"]) & near_ ("hi", s->rg.hi, g["hi"]) & near_ ("noise", s->rg.noise, g["noise"])
          & near_ ("o1", s->rg.o[0], g["o"][0]) & near_ ("o2", s->rg.o[1], g["o"][1]) & near_ ("o3", s->rg.o[2], g["o"][2]);
 }
