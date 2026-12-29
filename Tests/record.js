@@ -13,4 +13,5 @@ globalThis.__record=E=>class extends E{
  __al(){/* some tests set the automatic loop of a sample by hand */for(const [id,x] of this.smp){const a=x.al+'';if(AL.get(x)!=a){AL.set(x,a);if(x.al)line({e:this.__id,m:{t:'al',id,al:x.al}})}}}
  __flush(){/* the random numbers used since the last line belong to the next one */const q=this.__q;if(q.length){line({e:this.__id,r:q.length});fs.writeSync(rn,bytes(Float64Array.from(q)));q.length=0}}
 };
-const read=fs.readFileSync;fs.readFileSync=(f,...a)=>{const t=read(f,...a);return typeof t=='string'&&/engine\.js$/.test(f)?t.replace('return {zoneFx,Engine,','return {zoneFx,Engine:globalThis.__record(Engine),'):t};
+/* a shimmer that is used again may play a last bit of its old picture (40 dB down or less) if the one it follows is just at work; the plugin's is empty */
+const read=fs.readFileSync;fs.readFileSync=(f,...a)=>{const t=read(f,...a);return typeof t=='string'&&/engine\.js$/.test(f)?t.replace('this.w=0;this.job=0;this.at=0;this.wait=0}','this.w=0;this.job=0;this.at=0;this.wait=0;this.top=0;for(const b of this.x)b.fill(0)}').replace('return {zoneFx,Engine,','return {zoneFx,Engine:globalThis.__record(Engine),'):t};

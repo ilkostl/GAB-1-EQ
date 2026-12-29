@@ -342,7 +342,7 @@ void Engine::pad (Strip& s, int root, int oct, double from)
     // from silence it comes in with FADE IN, slowly at first; CROSSFADE is for going from key to key and for the end
     const auto& p = s.p.pad; const double fin = s.pad < 0 && root >= 0 && ! given (from) && p.on ? p.fin : NONE, T = padT = given (from) ? from : p.on ? p.fade : given (s.padT) ? s.padT : 1.5;
     if (! given (from)) s.padT = T;
-    padDown (s, T); s.pad = root; if (root < 0 || ! p.on || ! s.z) return;
+    padDown (s, T); s.pad = p.on ? root : -1; if (root < 0 || ! p.on || ! s.z) return;
     // the octave asked for, or the nearest one in which the instrument has samples
     const auto fit = [&] (int b) { int c = 0; for (int i : { 0, 7, 12 }) for (const auto& z : s.z->all) if (z.has && b + i + s.p.tr >= z.lo && b + i + s.p.tr <= z.hi) { ++c; break; } return c; };
     int b = 0, best = -1; for (int o : { 0, 12, -12, 24, -24, 36 }) { const int a = 48 + root + 12 * oct + o, c = fit (a); if (c > best) { best = c; b = a; } }

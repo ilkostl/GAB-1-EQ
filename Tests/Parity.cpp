@@ -92,7 +92,7 @@ int main (int c, char** a)
                 const int n = v["p"], ch = v["c"]; std::vector<std::vector<float>> want ((size_t) ch, std::vector<float> ((size_t) n)), got = want; std::vector<float*> o; for (auto& x : got) o.push_back (x.data());
                 p.e.process (o.data(), ch / 2, n);
                 for (int i = 0; i < ch; ++i) { au.read ((char*) want[(size_t) i].data(), n * 4); for (int j = 0; j < n; ++j) { const double x = std::abs ((double) want[(size_t) i][(size_t) j] - got[(size_t) i][(size_t) j]); p.peak = std::max (p.peak, std::abs ((double) want[(size_t) i][(size_t) j])); p.heard = std::max (p.heard, std::abs ((double) got[(size_t) i][(size_t) j])); if (! (x <= p.worst)) { p.worst = x; } if (p.at < 0 && x > 1e-5) { p.at = p.pos + j; p.out = i; } } }
-                p.pos += n; total += n; if (p.e.voices() != (int) v["h"]) ++p.voices;
+                p.pos += n; total += n; if (p.e.voices() != (int) v["h"] && p.voices++ == 0 && getenv ("WHY")) printf ("  voices %d, the web app has %d, at sample %ld\n", p.e.voices(), (int) v["h"], p.pos);
             }
             else p.msg (v["m"], data);
             p.left += (long) rnd.size() + (missing - m0); rnd.clear();
