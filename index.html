@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>GAB-SoundCrate 27</title>
+<title>GAB-SoundCrate 28</title>
 <meta name="claude:search" content="SoundCrate: a playable drum and instrument sampler that runs in the browser. Load samples, folders, SFZ or SoundFont files, play them with pads, computer keys or a MIDI keyboard, and mix them with a four-band equalizer, reverbs, delays, chorus, phaser, flanger and a rotary speaker. Dark audio-plugin look with vertical drum strips and horizontal instrument strips.">
 <style>
 
@@ -497,7 +497,7 @@ html.moved,html.moved body{overflow:clip}
 #hint.lrn{color:#e39089}
 .hs .mc .mb{font-size:8.5px;letter-spacing:-.15px;padding:2px 3px;gap:1px}.hs .mc .mb button{font-size:8px;padding:0}
 /* version 19: strips and master box end on the same line, with or without a scroll bar */
-.sarea,.master{margin-bottom:22px}/* the scroll bar of version 23 has its place here, in both layouts */
+.sarea:has(>.sbar:not([hidden])){margin-bottom:22px}/* the scroll bar of version 23 has its place here */
 .mstrip>.lbl{position:relative;top:-4px}/* clear space between the label and the ring */
 /* version 20: a wider window, Rotary / LOOP SUSTAIN / PAD HOLD on the strips, the mixer as a page, channel colours */
 .wrap,.plugin{width:1246px}.pop,.gal,.map{margin-left:63px}
@@ -566,7 +566,7 @@ html.moved,html.moved body{overflow:clip}
 .ctl{display:flex;gap:8px;align-items:stretch}.cb{background:var(--panel);border:1px solid var(--grid);border-radius:8px;padding:6px;display:flex}.cb.dis{opacity:.32;pointer-events:none}
 /* PANIC is as wide as one of eight strips and stands above the eighth, however many there are */
 .plugin .lb.pan{background:#3a1d1d;border-color:#7d3a36;color:#e3aaa5;letter-spacing:.6px;font-size:13px;border-radius:8px;margin-left:auto;padding:0;flex:none;box-sizing:border-box;width:calc((100% - 35px)/8)}
-.lvw .mxs{gap:5px;grid-column:2;--n:8}.lvw .mxs.dr{--n:11}.lvw .mx{box-sizing:border-box;flex:1 0 calc((100% - 5px*(var(--n) - 1))/var(--n));min-width:0;max-width:150px;padding:4px;gap:5px;margin:0}.lvw .mx .ident{padding:2px 0 3px}.lvw .mx .ident .ic{height:40px}.lvw .mx .ident .nm{font-size:10.3px}
+.lvw .mxs{gap:5px;grid-column:2;--n:8}.lvw .mx{box-sizing:border-box;flex:1 0 calc((100% - 5px*(var(--n) - 1))/var(--n));min-width:0;max-width:150px;padding:4px;gap:5px;margin:0}.lvw .mx .ident{padding:2px 0 3px}.lvw .mx .ident .ic{height:40px}.lvw .mx .ident .nm{font-size:10.3px}
 .hot{display:flex;gap:4px;width:100%}.hot .mc.bt{flex:1;min-width:0}.plugin .lvw .hot .sm{height:30px;width:100%;flex:none;padding:0;font-size:9.5px;letter-spacing:0;white-space:nowrap;border-radius:5px;box-sizing:border-box;font-family:inherit;touch-action:manipulation}.plugin .hot .sm:disabled{opacity:.5}.plugin .hot .pk.wait{border-color:#8a611f;color:#d9b070}.plugin .hot .sm.fast{background:#4a3312;border-color:#a65c0e;color:#f0b354}.hot .key{appearance:none;-webkit-appearance:none;text-align:center;text-align-last:center;cursor:pointer;color:var(--text);font-size:12px!important}
 .lvw .mx .row2 .sm{height:30px;padding:0}.kks{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:space-evenly;width:100%}.kks .knob{width:100%}.kks .knob svg{width:54px!important;height:54px!important}.dr .kks .knob svg{width:46px!important;height:46px!important}.kks .knob .k{font-size:10px}.kks .knob .v{font-size:12px}
 .mixing #reset,.mixing #ksaveas,.mixing #kfiles{display:none}.plugin.mixing .head .grp .combo{width:236px}
@@ -622,7 +622,7 @@ html.moved,html.moved body{overflow:clip}
 @media (pointer:coarse){
  .fxbox{flex:1 1 0;display:flex;flex-direction:column}.fxbox .kn{flex:1;align-content:space-evenly;container-type:size}
  .fxbox .knob{width:59px}.plugin .fxbox .kn .knob svg{width:40px!important;height:40px!important;width:min(52px,calc(50cqh - 23px))!important;height:min(52px,calc(50cqh - 23px))!important}.fxbox .knob .k{font-size:9.6px;margin-top:-5px;letter-spacing:.1px}.fxbox .knob .v{font-size:11.5px}
- .master .mstrip{flex:0 0 auto;padding:13px 7px 7.5px;gap:3px}
+ .master .mstrip{flex:0 0 auto;padding:13.5px 7px 7px;gap:3px}
  .kks{container-type:size}.plugin .kks .knob svg{width:min(56px,calc(25cqh - 26px))!important;height:min(56px,calc(25cqh - 26px))!important}.plugin .dr .kks .knob svg{width:min(50px,calc(25cqh - 26px))!important;height:min(50px,calc(25cqh - 26px))!important}
  .pfl .sr .btn,.f3 .btn{padding:10px 0}.pfl .sr .z{width:34px}
 }
@@ -631,7 +631,7 @@ html.moved,html.moved body{overflow:clip}
 .plugin .sm.mute.under{opacity:.5}.sm.mute.under .lt{box-shadow:none!important}
 .hs>.grip{position:absolute;left:50%;top:0;width:170px;height:8px;margin:0 0 0 -85px;z-index:2}.hs>.grip::before{content:'';position:absolute;inset:-6px 0 0}.hs.moving{position:relative}
 .lvw .mx>.grip{height:9px;margin:-1px 0 -3px}
-/* MIDI learn for one control: right-click, or a finger held still for two seconds */
+/* MIDI learn for one control: right-click, or a finger held still for 1.2 seconds */
 .plugin button,.plugin .fader,.plugin .knob{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .qmenu{position:fixed;z-index:200;width:226px;box-sizing:border-box;background:#22262f;border:1px solid var(--gridS);border-radius:9px;box-shadow:0 14px 40px rgba(0,0,0,.65);padding:11px 12px 12px;color:var(--text);font-size:12px;-webkit-user-select:none;user-select:none}
 .qmenu b{display:block;font-size:12px;letter-spacing:.3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.qmenu p{margin:4px 0 10px;color:var(--dim);line-height:1.4;font-size:11.5px}.qmenu p.go{color:#f0c9c6}.qmenu p.ok{color:#7fd6a0}
@@ -664,6 +664,36 @@ html.moved,html.moved body{overflow:clip}
 .setup p{margin:6px 0 0 102px;font-size:11.5px;line-height:1.45;color:#9aa3b1}.setup p.all{margin-left:0}.setup p.warn{color:#e3b46a}
 .setup .cts{flex:1;display:flex;flex-direction:column;gap:5px}.setup .cts label{display:flex;align-items:center;gap:9px;min-height:32px;padding:0 10px;border:1px solid var(--grid);border-radius:6px;background:#22262f;font-size:12.5px;cursor:pointer}.setup .cts input{width:16px;height:16px;margin:0;accent-color:var(--accent)}.setup .cts small{margin-left:auto;color:var(--dim);font-size:10.5px}
 .setup .mem{color:var(--dim);font-size:11px;padding:0 2px}
+
+/* ---- version 28 ---- */
+/* no big box around everything any more: each instrument, effect and the master has its own. The shade behind windows goes on to the edges of the screen; as a shadow it adds nothing to scroll to */
+body{background:var(--bg)}
+.plugin{background:none;border-color:transparent;box-shadow:none;border-radius:0}.head{border-bottom:0;padding:8px 0 8px 2px}.body{padding:2px 0 0;gap:8px}
+.dim{inset:-40px 0 -6px;border-radius:0;box-shadow:-1240px 0 rgba(5,6,8,.62),1240px 0 rgba(5,6,8,.62)}
+#ksave,#ksaveas{color:var(--text)}
+/* the line under the name is an outline (letters of the free font Actor, OFL), so it looks the same everywhere */
+.title{line-height:1;transform:translateY(-1px)}.title .sig{display:block;color:var(--dim);margin-top:4px}
+.player{background:#1a1d23;border-color:var(--grid)}.ver{color:#373d48;font-size:10.5px;font-weight:600;letter-spacing:.4px;margin-right:2px}
+/* the keys an instrument plays: a softer blue, pressed keys a calmer orange */
+:root{--rl:#5888b7;--rh:#b0c7df}
+.lane b{background:var(--rl)}.lane i{background:var(--rh)}
+.kb .w.on,.kb .w.z1{background:linear-gradient(#e5ebf1 0%,#9dbbd9 55%,#709bc6 100%)}
+.kb .b.on,.kb .b.z1{background:linear-gradient(#222c3a 0%,#36547b 70%,#4d76a5 100%)}
+.kb .w.dn{background:linear-gradient(#e9d6b6,#d3953a)}.kb .b.dn{background:linear-gradient(#704f1f,#d3953a)}
+/* the scroll bar of the instruments; a finger may land a little beside it */
+.sarea.vs{padding-left:29px}.strips.hz{scrollbar-width:none}.strips.hz::-webkit-scrollbar{display:none}
+.vscr{position:absolute;left:0;top:0;bottom:0;width:21px;background:#101216;border:1px solid #20242c;border-radius:13px;touch-action:none;cursor:pointer;z-index:3}.vscr:before{content:"";position:absolute;inset:0 -8px 0 -10px}
+.vscr i{position:absolute;left:1px;right:1px;border-radius:12px;cursor:grab;background:#363f4d center no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='26'%3E%3Cpath d='M0 3h12M0 9.500h12M0 16.500h12M0 23h12' stroke='%237f8a9b' stroke-width='1.800'/%3E%3C/svg%3E")}.vscr i:hover{background-color:#3e4858}.vscr i.on{background-color:#4a5669;cursor:grabbing}
+/* saving on an iPad, missing samples, where presets are kept */
+#savew,#gaps{left:50%}#savew{width:520px;margin-left:-260px;top:150px}#gaps{width:720px;margin-left:-360px;top:56px}#savew p,#gaps p{margin:0 0 12px;font-size:13px;line-height:1.5;color:#b9c2cf}#savew p b,#gaps p b{color:var(--text)}
+#savew .surebtns .btn,#gaps .surebtns .btn,#qask .surebtns .btn{padding:9px 14px}#savew .btn:not(.on),#gaps .btn:not(.on){color:var(--text)}#qask .btn small{display:block;font-size:10.5px;font-weight:600;opacity:.75;margin-top:1px}#savew .ph .t{overflow:hidden;text-overflow:ellipsis}
+.svl{max-height:230px;overflow-y:auto;margin:0 0 12px;border:1px solid var(--grid);border-radius:7px;background:#1a1d23}.svl div{display:flex;gap:12px;padding:7px 12px;font-size:12.5px;color:#9aa3b1}.svl div+div{border-top:1px solid var(--grid)}.svl span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.svl em{font-style:normal;white-space:nowrap}.svl .nx{color:var(--text);background:#222834}.svl .ok em{color:#7fd09a}
+#savew .svm{color:#e3b46a}.gl{max-height:330px;overflow-y:auto;border:1px solid var(--grid);border-radius:7px;background:#1a1d23;margin-bottom:9px;padding:2px 12px 8px;-webkit-overflow-scrolling:touch}
+.gh{display:flex;align-items:baseline;gap:10px;padding:9px 0 4px;font-size:12.5px}.gh b{white-space:nowrap}.gh i,.gh span{font-style:normal;color:#9aa3b1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.gh span{flex:1;min-width:0}.gh em{font-style:normal;color:#e3aaa5;white-space:nowrap}
+.gf{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px 14px;font-size:11.5px;color:#9aa3b1}.gf span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gs{min-height:18px;font-size:12px;color:var(--text);margin-bottom:9px}.surebtns.g3{grid-template-columns:1fr 1fr 1.2fr}#gaps p.gok{color:#7fd09a;font-size:14px;margin:8px 0}
+.where{margin:10px 2px 0;font-size:12px;line-height:1.5;color:#9aa3b1}.where b{font-size:10px;letter-spacing:.8px;color:var(--text);margin-right:5px}.where i{font-style:normal;color:var(--text)}
+.pfl .sr .d .btn{padding:4px 9px;margin-left:6px}.pfl .rows{max-height:400px}
 </style>
 </head>
 <body>
@@ -672,7 +702,7 @@ html.moved,html.moved body{overflow:clip}
 <div class="scroll">
 <div class="plugin">
   <div class="head">
-    <div class="title">GAB-SoundCrate<small title="Version">27</small></div>
+    <div class="title">GAB-SoundCrate<svg class="sig" viewBox="-0.5 0 192 20" width="126" height="13.1" role="img" aria-label="by Elteko Sound Design"><path d="M1.22 2.08 2.6 1.92V7.06Q2.98 6.81 3.4 6.62Q3.74 6.44 4.17 6.3Q4.61 6.15 5.04 6.15Q5.74 6.15 6.37 6.43Q7 6.7 7.48 7.25Q7.95 7.81 8.23 8.65Q8.5 9.5 8.5 10.65Q8.5 11.93 8.15 12.8Q7.8 13.67 7.2 14.21Q6.61 14.74 5.85 14.98Q5.09 15.22 4.3 15.22Q3.5 15.22 2.92 15.11Q2.35 15 1.97 14.86Q1.52 14.69 1.22 14.48ZM2.6 13.72Q2.83 13.81 3.09 13.87Q3.35 13.93 3.65 13.97Q3.95 14.02 4.3 14.02Q5.09 14.02 5.62 13.79Q6.16 13.57 6.47 13.14Q6.78 12.71 6.91 12.09Q7.04 11.48 7.04 10.72Q7.04 10.12 6.91 9.51Q6.78 8.91 6.5 8.44Q6.23 7.96 5.82 7.66Q5.42 7.36 4.88 7.36Q4.52 7.36 4.12 7.5Q3.73 7.65 3.38 7.84Q2.98 8.05 2.6 8.31ZM9.87 6.32H11.34L12.96 10.24Q13.2 10.81 13.4 11.38Q13.6 11.95 13.75 12.4Q13.94 12.93 14.08 13.43H14.1Q14.25 12.93 14.44 12.4Q14.6 11.95 14.8 11.38Q15.01 10.81 15.24 10.24L16.74 6.32H18.19L14.08 16.67Q13.84 17.31 13.45 17.78Q13.06 18.24 12.7 18.55Q12.27 18.92 11.8 19.17L11.13 17.98Q11.49 17.81 11.8 17.55Q12.08 17.33 12.35 16.99Q12.63 16.66 12.8 16.19L13.34 14.78ZM25.27 3.24H32.48V4.56H26.72V8.32H32.06V9.62H26.72V13.67H32.65V15H25.27ZM34.49 2.08 35.87 1.92V15H34.49ZM40.51 3.74V6.32H43.01V7.44H40.51V12.05Q40.51 12.62 40.54 13Q40.56 13.38 40.65 13.6Q40.73 13.83 40.89 13.92Q41.05 14.02 41.29 14.02Q41.94 14 42.8 13.53L43.22 14.59Q42.65 14.97 42.16 15.09Q41.67 15.22 41.18 15.22Q40.04 15.22 39.59 14.58Q39.13 13.93 39.13 12.43V7.44H37.54V6.32H39.13V3.91ZM51.53 14.79Q51.14 14.91 50.71 15Q50.29 15.09 49.78 15.16Q49.27 15.22 48.72 15.22Q47.86 15.22 47.12 14.98Q46.38 14.74 45.82 14.21Q45.27 13.67 44.95 12.82Q44.63 11.96 44.63 10.72Q44.63 9.6 44.94 8.75Q45.26 7.89 45.8 7.32Q46.34 6.74 47.07 6.44Q47.81 6.15 48.67 6.15Q49.52 6.15 50.14 6.48Q50.76 6.81 51.16 7.37Q51.57 7.93 51.77 8.68Q51.97 9.43 51.97 10.26L51.71 11.02H46.13Q46.13 11.55 46.27 12.08Q46.41 12.62 46.75 13.05Q47.08 13.48 47.63 13.75Q48.17 14.02 48.98 14.02Q49.5 14.02 49.93 13.96Q50.36 13.9 50.68 13.82Q51 13.74 51.28 13.64ZM50.53 9.91Q50.53 9.79 50.48 9.38Q50.43 8.96 50.24 8.51Q50.05 8.07 49.65 7.71Q49.26 7.36 48.6 7.36Q47.88 7.36 47.41 7.66Q46.95 7.96 46.67 8.38Q46.39 8.79 46.29 9.22Q46.19 9.65 46.19 9.91ZM54.49 2.08 55.87 1.92V9.7L59.72 6.32H61.62L57.86 9.62L61.75 15H60.01L56.84 10.5L55.87 11.34V15H54.49ZM64.73 10.7Q64.73 12.38 65.48 13.2Q66.23 14.02 67.5 14.02Q68.76 14.02 69.47 13.21Q70.18 12.4 70.18 10.77Q70.18 9.05 69.43 8.2Q68.68 7.36 67.38 7.36Q66.09 7.36 65.41 8.19Q64.73 9.03 64.73 10.7ZM63.26 10.69Q63.26 9.38 63.67 8.51Q64.09 7.63 64.73 7.11Q65.36 6.58 66.1 6.37Q66.83 6.15 67.49 6.15Q68.11 6.15 68.84 6.35Q69.57 6.55 70.19 7.06Q70.81 7.57 71.23 8.42Q71.64 9.27 71.64 10.58Q71.64 11.95 71.22 12.84Q70.8 13.74 70.16 14.27Q69.52 14.79 68.78 15.01Q68.04 15.22 67.4 15.22Q66.74 15.22 66.02 15.02Q65.29 14.81 64.68 14.3Q64.07 13.79 63.66 12.91Q63.26 12.03 63.26 10.69ZM85.41 4.86Q85 4.75 84.55 4.67Q84.15 4.58 83.65 4.52Q83.14 4.46 82.58 4.46Q81.31 4.46 80.76 4.85Q80.2 5.24 80.2 6.05Q80.22 6.69 80.67 7.13Q81.12 7.57 81.79 7.94Q82.46 8.31 83.27 8.66Q84.07 9.01 84.74 9.47Q85.41 9.93 85.87 10.54Q86.33 11.15 86.33 12.03Q86.33 13.05 85.89 13.67Q85.45 14.29 84.78 14.64Q84.1 14.98 83.3 15.1Q82.5 15.22 81.77 15.22Q81.08 15.22 80.51 15.14Q79.94 15.05 79.53 14.95Q79.05 14.83 78.65 14.67L79 13.28Q79.39 13.45 79.84 13.57Q80.24 13.67 80.73 13.76Q81.22 13.84 81.77 13.84Q82.45 13.84 83.01 13.76Q83.57 13.67 83.98 13.48Q84.4 13.29 84.63 12.98Q84.86 12.67 84.86 12.22Q84.84 11.55 84.42 11.13Q84 10.7 83.3 10.32Q82.6 9.93 81.8 9.57Q81 9.2 80.32 8.74Q79.65 8.27 79.19 7.63Q78.74 7 78.74 6.05Q78.74 5.5 78.93 4.96Q79.12 4.43 79.57 4.01Q80.03 3.6 80.76 3.34Q81.5 3.08 82.58 3.08Q83.21 3.08 83.77 3.14Q84.33 3.2 84.74 3.27Q85.22 3.36 85.65 3.46ZM89.1 10.7Q89.1 12.38 89.85 13.2Q90.6 14.02 91.88 14.02Q93.14 14.02 93.84 13.21Q94.55 12.4 94.55 10.77Q94.55 9.05 93.8 8.2Q93.05 7.36 91.76 7.36Q90.46 7.36 89.78 8.19Q89.1 9.03 89.1 10.7ZM87.63 10.69Q87.63 9.38 88.05 8.51Q88.46 7.63 89.1 7.11Q89.74 6.58 90.47 6.37Q91.2 6.15 91.86 6.15Q92.48 6.15 93.21 6.35Q93.95 6.55 94.57 7.06Q95.19 7.57 95.6 8.42Q96.02 9.27 96.02 10.58Q96.02 11.95 95.59 12.84Q95.17 13.74 94.53 14.27Q93.9 14.79 93.15 15.01Q92.41 15.22 91.77 15.22Q91.12 15.22 90.39 15.02Q89.67 14.81 89.06 14.3Q88.44 13.79 88.04 12.91Q87.63 12.03 87.63 10.69ZM104.06 14.05H104.02Q103.87 14.17 103.58 14.37Q103.28 14.57 102.9 14.76Q102.52 14.95 102.07 15.09Q101.61 15.22 101.14 15.22Q100.51 15.22 100.06 15.06Q99.61 14.9 99.33 14.52Q99.06 14.14 98.94 13.52Q98.82 12.9 98.82 11.96V6.32H100.2V11.76Q100.2 12.27 100.21 12.69Q100.23 13.1 100.33 13.4Q100.44 13.69 100.67 13.85Q100.9 14.02 101.33 14.02Q101.78 14.02 102.27 13.83Q102.75 13.64 103.14 13.4Q103.61 13.12 104.06 12.77V6.32H105.44V13.88Q105.46 14.5 105.53 15L104.16 15.14ZM109.01 8.05Q109.03 7.69 108.92 6.48L110.2 6.31L110.39 7.41Q110.91 7.06 111.42 6.81Q111.92 6.55 112.46 6.35Q112.99 6.15 113.49 6.15Q114.2 6.15 114.68 6.31Q115.15 6.48 115.44 6.86Q115.74 7.24 115.87 7.86Q116 8.48 116 9.41V15H114.62V9.57Q114.62 9.05 114.6 8.64Q114.58 8.24 114.45 7.95Q114.32 7.67 114.05 7.51Q113.79 7.36 113.3 7.36Q112.86 7.36 112.36 7.56Q111.86 7.75 111.37 8.01Q110.89 8.27 110.39 8.62V15H109.01ZM124.91 7.62Q124.29 7.44 123.94 7.4Q123.6 7.36 123.24 7.36Q122.51 7.36 121.99 7.62Q121.48 7.88 121.14 8.33Q120.8 8.79 120.65 9.39Q120.49 9.98 120.49 10.65Q120.49 11.26 120.62 11.86Q120.75 12.46 121.03 12.95Q121.3 13.43 121.7 13.72Q122.1 14.02 122.65 14.02Q123.03 14.02 123.43 13.88Q123.84 13.74 124.18 13.56Q124.53 13.38 124.91 13.1ZM124.93 14.31Q124.53 14.59 124.16 14.77Q123.79 14.95 123.35 15.09Q122.91 15.22 122.49 15.22Q120.87 15.22 119.95 14.08Q119.03 12.93 119.03 10.72Q119.03 9.41 119.45 8.53Q119.87 7.65 120.51 7.13Q121.15 6.6 121.88 6.37Q122.61 6.15 123.24 6.15Q123.55 6.15 123.89 6.19Q124.24 6.24 124.91 6.41V2.08L126.29 1.92V13.43Q126.29 13.67 126.3 13.94Q126.31 14.21 126.33 14.47Q126.36 14.72 126.39 15L125.06 15.14ZM136.47 13.67H138.8Q139.74 13.67 140.58 13.43Q141.42 13.19 142.05 12.65Q142.68 12.1 143.04 11.22Q143.4 10.34 143.4 9.08Q143.4 7.91 143.07 7.06Q142.75 6.2 142.15 5.65Q141.56 5.1 140.7 4.83Q139.85 4.56 138.8 4.56H136.47ZM135.02 3.24H138.8Q140.19 3.24 141.32 3.58Q142.45 3.93 143.26 4.65Q144.07 5.37 144.51 6.48Q144.95 7.58 144.95 9.08Q144.95 10.6 144.47 11.71Q143.99 12.83 143.16 13.56Q142.33 14.29 141.21 14.65Q140.09 15 138.8 15H135.02ZM153.53 14.79Q153.14 14.91 152.71 15Q152.29 15.09 151.78 15.16Q151.27 15.22 150.72 15.22Q149.86 15.22 149.12 14.98Q148.38 14.74 147.82 14.21Q147.27 13.67 146.95 12.82Q146.63 11.96 146.63 10.72Q146.63 9.6 146.94 8.75Q147.25 7.89 147.8 7.32Q148.34 6.74 149.07 6.44Q149.81 6.15 150.67 6.15Q151.52 6.15 152.14 6.48Q152.76 6.81 153.16 7.37Q153.57 7.93 153.77 8.68Q153.97 9.43 153.97 10.26L153.71 11.02H148.13Q148.13 11.55 148.27 12.08Q148.41 12.62 148.75 13.05Q149.08 13.48 149.63 13.75Q150.17 14.02 150.98 14.02Q151.5 14.02 151.93 13.96Q152.36 13.9 152.68 13.82Q153 13.74 153.28 13.64ZM152.53 9.91Q152.53 9.79 152.48 9.38Q152.43 8.96 152.24 8.51Q152.05 8.07 151.65 7.71Q151.26 7.36 150.6 7.36Q149.88 7.36 149.41 7.66Q148.95 7.96 148.67 8.38Q148.39 8.79 148.29 9.22Q148.19 9.65 148.19 9.91ZM161.56 7.74Q160.83 7.51 160.27 7.44Q159.71 7.36 159.25 7.36Q158.64 7.36 158.24 7.65Q157.83 7.94 157.83 8.41Q157.85 8.82 158.2 9.12Q158.54 9.41 159 9.64Q159.45 9.88 160.02 10.15Q160.58 10.43 161.07 10.77Q161.56 11.12 161.87 11.6Q162.18 12.08 162.2 12.76Q162.18 13.48 161.88 13.96Q161.58 14.43 161.1 14.72Q160.63 15 160.08 15.11Q159.52 15.22 159.04 15.22Q158.42 15.22 157.76 15.16Q157.09 15.09 156.33 14.86L156.59 13.62Q157.37 13.83 158.01 13.92Q158.64 14.02 159.06 14.02Q159.37 14.02 159.67 13.95Q159.97 13.88 160.21 13.75Q160.46 13.62 160.6 13.41Q160.75 13.21 160.75 12.95Q160.73 12.46 160.42 12.13Q160.11 11.79 159.62 11.52Q159.13 11.26 158.57 10.99Q158.01 10.72 157.51 10.37Q157.02 10.01 156.69 9.52Q156.37 9.03 156.37 8.31Q156.37 7.79 156.63 7.38Q156.9 6.98 157.32 6.71Q157.75 6.44 158.26 6.3Q158.76 6.15 159.25 6.15Q159.75 6.15 160.37 6.23Q160.99 6.31 161.8 6.51ZM164.99 6.31 166.37 6.15V15H164.99ZM164.77 3.84Q164.77 3.44 165.04 3.18Q165.3 2.91 165.7 2.91Q166.11 2.91 166.4 3.18Q166.68 3.44 166.68 3.84Q166.68 4.24 166.4 4.5Q166.11 4.77 165.7 4.77Q165.3 4.77 165.04 4.5Q164.77 4.24 164.77 3.84ZM176.91 15.83Q176.91 16.47 176.78 17.07Q176.64 17.67 176.25 18.15Q175.86 18.62 175.16 18.91Q174.46 19.19 173.33 19.19Q172.6 19.17 172.07 19.11Q171.53 19.04 171.05 18.91Q170.57 18.78 170.17 18.61L170.53 17.4Q171.2 17.69 171.9 17.85Q172.6 18 173.15 18Q173.76 18 174.21 17.88Q174.65 17.76 174.96 17.48Q175.26 17.19 175.4 16.73Q175.55 16.26 175.55 15.57V14.31Q175.19 14.55 174.8 14.75Q174.41 14.95 173.97 15.09Q173.53 15.22 173.12 15.22Q171.51 15.22 170.58 14.09Q169.65 12.96 169.65 10.72Q169.65 9.43 170.06 8.56Q170.46 7.69 171.08 7.15Q171.7 6.62 172.45 6.38Q173.19 6.15 173.86 6.15Q174.74 6.15 175.47 6.3Q176.21 6.44 176.91 6.53ZM173.27 14.02Q173.65 14.02 174.05 13.88Q174.45 13.74 174.82 13.55Q175.19 13.36 175.55 13.1V7.6Q175.34 7.55 175.07 7.48Q174.83 7.44 174.52 7.4Q174.21 7.36 173.86 7.36Q173.14 7.36 172.62 7.62Q172.1 7.88 171.76 8.32Q171.43 8.77 171.27 9.38Q171.12 9.98 171.12 10.65Q171.12 11.26 171.25 11.86Q171.38 12.46 171.65 12.95Q171.93 13.43 172.32 13.72Q172.72 14.02 173.27 14.02ZM180.38 8.05Q180.4 7.69 180.3 6.48L181.57 6.31L181.76 7.41Q182.28 7.06 182.79 6.81Q183.3 6.55 183.83 6.35Q184.37 6.15 184.87 6.15Q185.58 6.15 186.05 6.31Q186.53 6.48 186.82 6.86Q187.11 7.24 187.24 7.86Q187.37 8.48 187.37 9.41V15H185.99V9.57Q185.99 9.05 185.97 8.64Q185.96 8.24 185.83 7.95Q185.7 7.67 185.43 7.51Q185.16 7.36 184.68 7.36Q184.23 7.36 183.73 7.56Q183.23 7.75 182.75 8.01Q182.26 8.27 181.76 8.62V15H180.38Z" fill="currentColor" stroke="currentColor" stroke-width="0.5"/></svg></div>
     <div class="mode"><button data-lay="drum">DRUM LAYOUT</button><button data-lay="inst">INSTRUMENT LAYOUT</button></div>
     <div class="grp"><span class="lbl" id="kitlbl">KIT</span><span class="combo"><select id="kit" aria-label="Kit"></select></span><button class="btn" id="ksave">SAVE</button><button class="btn" id="ksaveas">SAVE AS</button><button class="btn" id="kfiles" title="Export, import and delete, and a backup of everything">FILES</button></div>
     <button class="btn topb" id="reset" title="Put everything back to the start">RESET</button><span class="hist" id="tophist"></span>
@@ -681,7 +711,7 @@ html.moved,html.moved body{overflow:clip}
     <div class="grp"><span class="lbl" id="cntlbl">CHANNELS</span><span style="font-weight:700;white-space:nowrap" id="count"></span></div>
   </div>
   <div class="body">
-    <div class="sarea"><div class="strips" id="strips"></div><button class="addbar" id="addbar" hidden>+ CREATE NEW INSTRUMENT</button><div class="mix" id="mix" role="region" aria-label="Live view" hidden></div><div class="sbar" id="sbar" aria-hidden="true" hidden><i></i></div></div>
+    <div class="sarea"><div class="vscr" id="vscr" aria-hidden="true" hidden><i></i></div><div class="strips" id="strips"></div><button class="addbar" id="addbar" hidden>+ CREATE NEW INSTRUMENT</button><div class="mix" id="mix" role="region" aria-label="Live view" hidden></div><div class="sbar" id="sbar" aria-hidden="true" hidden><i></i></div></div>
     <div class="master">
       <div class="fxbox" id="fxb0"></div>
       <div class="fxbox" id="fxb1"></div>
@@ -701,6 +731,8 @@ html.moved,html.moved body{overflow:clip}
   <div class="gal ask" id="sureq" role="alertdialog" aria-labelledby="stitle" aria-describedby="stext" hidden><div class="ph"><span class="t" id="stitle">RESET EVERYTHING?</span><button type="button" class="x" aria-label="Close">✕</button></div><p id="stext">All channels, instruments, effects and the master go back to the start. Changes you have not saved as a kit or preset are lost. Saved kits, presets, set lists and MIDI links stay.</p><div class="surebtns"><button class="btn red" id="sure1">RESET EVERYTHING</button><button class="btn on" id="sureno">CANCEL</button><button class="btn red" id="sureyes">YES</button></div></div>
   <form class="gal ask" id="ask" role="dialog" aria-labelledby="atitle" hidden><div class="ph"><span class="t" id="atitle"></span><button type="button" class="x" aria-label="Close">✕</button></div><div class="gname"><input type="text" id="askname" maxlength="60" autocomplete="off" aria-label="Name"><button class="btn on">SAVE</button></div></form>
   <div class="gal ask" id="qask" role="alertdialog" aria-labelledby="qtitle" aria-describedby="qtext" hidden><div class="ph"><span class="t" id="qtitle"></span><button type="button" class="x" aria-label="Close">✕</button></div><p id="qtext"></p><div class="surebtns" id="qbtns"></div></div>
+  <div class="gal ask" id="savew" role="dialog" aria-labelledby="svtitle" hidden></div>
+  <div class="map gaps" id="gaps" role="dialog" aria-labelledby="gptitle" hidden></div>
   <div class="toast" id="toast" role="status" hidden></div>
   <div class="map" id="map" role="dialog" aria-labelledby="mtitle" hidden></div>
   <div class="map" id="eq" role="dialog" aria-labelledby="etitle" hidden></div>
@@ -718,7 +750,7 @@ html.moved,html.moved body{overflow:clip}
 <input type="file" id="sfzfile" accept=".sfz" hidden><input type="file" id="sf2file" accept=".sf2,.sf3" hidden><input type="file" id="sfzdir" webkitdirectory multiple hidden>
 <input type="file" id="dir" webkitdirectory multiple hidden><input type="file" id="multi" accept="audio/*,.wav,.aif,.aiff,.aifc,.flac,.mp3,.ogg,.m4a" multiple hidden>
 <input type="file" id="file" accept="audio/*,.wav,.aif,.aiff,.aifc,.flac,.mp3,.ogg,.m4a" multiple hidden>
-<input type="file" id="pffile" multiple hidden>
+<input type="file" id="pffile" multiple hidden><input type="file" id="gapdir" webkitdirectory multiple hidden><input type="file" id="gapfiles" multiple hidden>
 </div>
 <script>
 /* GAB-SoundCrate sound engine. Plain JavaScript with no browser calls, so the same code runs in the audio thread,
@@ -1690,6 +1722,7 @@ const hats=g=>L('sm',2,'M32 3V24')+stand(32,27)+hat(g?19.4:22.3)+hat(g?25:23.7,-
 })();
 
 {
+const VERSION='28';
 /* an iPad may call itself a Mac; its touch screen gives it away */
 const TABLET=/iPad|iPhone|Android/.test(navigator.userAgent)||/Mac/.test(navigator.userAgent)&&navigator.maxTouchPoints>1;
 /* what the AUDIO / MIDI SETUP window decides, kept in the browser (misc / io). out: sound output, lat: size of the sound buffer, kb: the keyboard, ct: which devices are controllers. Empty = as it comes */
@@ -1833,9 +1866,9 @@ const lib={roots:[],
   let h;try{[h]=await showOpenFilePicker(o)}catch(e){if(e.name=='AbortError')return null;delete o.startIn;[h]=await showOpenFilePicker(o)}return {file:await h.getFile(),h}},
  async pickDir(){const h=await showDirectoryPicker({mode:'read'}),l=[];/* a folder inside one that is known already, or the other way round, is kept once */
   for(const r of this.roots)if(!r.h||!(await h.resolve(r.h).catch(()=>null)))l.push(r);this.roots=[{name:h.name,h},...l].slice(0,12);this.save();return this.roots[0]},
- addFiles(files){const name=(files[0].webkitRelativePath||files[0].path||'').split('/')[0]||'Folder',r={name,list:files.map(f=>({name:f.name,path:f.webkitRelativePath||f.path||f.name,arrayBuffer:()=>f.arrayBuffer(),text:()=>f.text()}))};this.roots=[r,...this.roots.filter(x=>x.h||x.name!=name)];return r},
+ addFiles(files){const name=(files[0].webkitRelativePath||files[0].path||'').split('/')[0]||'Folder',r={name,list:files.map(f=>({name:f.name,path:f.webkitRelativePath||f.path||f.name,file:async()=>f,arrayBuffer:()=>f.arrayBuffer(),text:()=>f.text()}))};this.roots=[r,...this.roots.filter(x=>x.h||x.name!=name)];return r},
  /* every file in a folder and the folders inside it: names only, nothing is read */
- async files(r){if(r.list)return r.list;const o=[],walk=async(d,p)=>{const sub=[];for await(const e of d.values()){if(e.name[0]=='.')continue;if(e.kind=='directory')sub.push(e);else o.push({name:e.name,path:p+e.name,arrayBuffer:async()=>(await e.getFile()).arrayBuffer(),text:async()=>(await e.getFile()).text()})}await Promise.all(sub.map(e=>walk(e,p+e.name+'/')))};
+ async files(r){if(r.list)return r.list;const o=[],walk=async(d,p)=>{const sub=[];for await(const e of d.values()){if(e.name[0]=='.')continue;if(e.kind=='directory')sub.push(e);else o.push({name:e.name,path:p+e.name,file:()=>e.getFile(),arrayBuffer:async()=>(await e.getFile()).arrayBuffer(),text:async()=>(await e.getFile()).text()})}await Promise.all(sub.map(e=>walk(e,p+e.name+'/')))};
   await walk(r.h,r.name+'/');return o},
  /* where the SFZ file itself is */
  async dirOf(r,list,name,h){if(r.h&&h)try{const p=await r.h.resolve(h);if(p)return [r.name,...p.slice(0,-1)].join('/')}catch{}
@@ -1988,7 +2021,7 @@ function hstrip(c,i,off){
 /* Rotary, LOOP SUSTAIN and PAD HOLD on an instrument strip: the picture opens the window, the name switches it on and off */
 const MN={rot:'ROTARY',hold:'LOOP SUSTAIN',pad:'PAD HOLD'};
 const padKey=new Map(),PC=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
-const modBox=(c,i,m)=>`<div class="modc">${['hold','pad','rot'].map(k=>`<div class="mrow"><button class="mi" data-modo="${k}" data-c="${i}" aria-label="${MN[k]} settings of ${esc(c.n)}" title="${MN[k]} settings">${modIcons[k]}</button>${m(k,`<button class="sm eqsw${c[k].on?' lit':''}" data-modt="${k}" data-c="${i}" aria-pressed="${c[k].on}" title="Switch ${MN[k].toLowerCase()} ${c[k].on?'off':'on'}">${MN[k]}</button>`,'bt')}${k=='rot'?m('rotf',`<button class="sm spd${c.rot.fast?' fast':''}" data-rotf="${i}" aria-pressed="${c.rot.fast}" title="Rotary speed. The modulation wheel switches it too"${c.rot.on?'':' disabled'}>${c.rot.fast?'FAST':'SLOW'}</button>`,'bt'):k=='pad'?`<select class="sm spd pk${padKey.has(c.uid)?' fast':''}" data-pkm="${i}" aria-label="Key of the pad of ${esc(c.n)}" title="Choose the key of the pad. Lit while it sounds">${PC.map((n,j)=>`<option value="${j}"${j==(padKey.get(c.uid)??c.pad.last)?' selected':''}>${n}</option>`).join('')}</select>`:''}</div>`).join('')}</div>`;
+const modBox=(c,i,m)=>`<div class="modc">${['hold','pad','rot'].map(k=>`<div class="mrow"><button class="mi" data-modo="${k}" data-c="${i}" aria-label="${MN[k]} settings of ${esc(c.n)}" title="${MN[k]} settings">${modIcons[k]}</button>${m(k,`<button class="sm eqsw${c[k].on?' lit':''}" data-modt="${k}" data-c="${i}" aria-pressed="${c[k].on}" title="Switch ${MN[k].toLowerCase()} ${c[k].on?'off':'on'}">${MN[k]}</button>`,'bt')}${k=='rot'?m('rotf',`<button class="sm spd${c.rot.fast?' fast':''}" data-rotf="${i}" aria-pressed="${c.rot.fast}" title="Rotary speed. To link a wheel, pedal or button: right-click, or hold a finger on it"${c.rot.on?'':' disabled'}>${c.rot.fast?'FAST':'SLOW'}</button>`,'bt'):k=='pad'?`<select class="sm spd pk${padKey.has(c.uid)?' fast':''}" data-pkm="${i}" aria-label="Key of the pad of ${esc(c.n)}" title="Choose the key of the pad. Lit while it sounds">${PC.map((n,j)=>`<option value="${j}"${j==(padKey.get(c.uid)??c.pad.last)?' selected':''}>${n}</option>`).join('')}</select>`:''}</div>`).join('')}</div>`;
 const mbtn=(c,i,k)=>`<button class="sm${c[k]?' '+k:''}${k=='mute'&&c.mute&&c.solo?' under':''}"${k=='mute'&&c.mute&&c.solo?' title="Muted again as soon as SOLO is off"':''} data-ms="${k}" data-c="${i}" aria-label="${k=='mute'?'Mute':'Solo'}" aria-pressed="${c[k]}"><i class="lt"></i>${k[0].toUpperCase()}</button>`,ms=(c,i)=>['mute','solo'].map(k=>mbtn(c,i,k)).join('');
 /* MIDI channel an instrument listens to, 0 = all */
 const chSel=(c,i)=>`<label class="mch"><span class="lbl">MIDI CH</span><span class="combo"><select data-mch="${i}" aria-label="MIDI channel of ${esc(c.n)}" title="MIDI channel this instrument listens to">${span(0,16).map(k=>`<option value="${k}"${k==c.mch?' selected':''}>${k||'All'}</option>`).join('')}</select></span></label>`;
@@ -2011,7 +2044,7 @@ function strips(){
   <div class="row2">${ms(c,i)}</div>
   ${outSel(c,i)}</div>`}).join('')+
  (list().length<MAXCH()?`<button class="add" id="add" style="background:none"><div class="plus">+</div><div>ADD<br>CHANNEL</div></button>`:'');
- box.scrollLeft=sc;box.scrollTop=sy;$('#cntlbl').textContent=inst?'INSTRUMENTS':'CHANNELS';
+ box.scrollLeft=sc;box.scrollTop=sy;$('#cntlbl').textContent=inst?'INSTR.':'CHANNELS';
  $('#count').textContent=list().length+' / '+MAXCH();
  $$('[data-lay]').forEach(b=>{b.classList.toggle('on',b.dataset.lay==lay);b.setAttribute('aria-pressed',b.dataset.lay==lay)});
  $('#kitlbl').textContent=lay=='drum'?'KIT':'PRESET';kitMenu();player();mixer();
@@ -2237,7 +2270,7 @@ function susDraw(){const s=susSlot(),w=$('#mod .wave');if(!w)return;const h=ch()
  w.innerHTML=(x?`<path d="${[...x.wv].map((v,i)=>{const y=v/p*44;return `M${i*2+1} ${50-y}V${50+y}`}).join('')}" stroke="#5b6575" stroke-width="1.3"/>`:'')+`<rect x="${a*600}" y="0" width="${(b-a)*600}" height="100" fill="#5bcbaa" opacity=".16"/><path d="M${(b-f)*600} 100L${b*600} 0V100Z" fill="#eda22c" opacity=".22"/><path d="M${a*600} 0V100M${b*600} 0V100" stroke="#5bcbaa" stroke-width="2"/>`;$('#mod .wname').textContent=s?s.f:'No sample yet'}
 function modWin(){const w=$('#mod');w.hidden=!modOpen||lay!='inst'||!ch();if(w.hidden)return;const c=ch(),k=modOpen,o=c[k],B=(a,v,on,t,h='')=>`<button data-${a}="${v}" class="${on?'on':''}" aria-pressed="${on}"${h&&` title="${h}"`}>${t}</button>`;w.className='map mod m-'+k+(o.on?'':' byp')+(pLearn?' learning':'');
  const head=`<div class="ph"><span>${icons[c.i]}</span><span class="t" id="modtitle">${esc(c.n)} · ${MN[k]}</span><div class="mode" style="margin-left:10px">${B('modon','1',o.on,'ON')}${B('modon','',!o.on,'OFF')}</div><button class="x" aria-label="Close">✕</button></div>`;
- if(k=='rot')w.innerHTML=head+`<div class="dknobs">${ROTK.map((_,i)=>xd('r.'+i)).join('')}</div><div class="dfoot"><span class="lbl">SPEED</span><div class="mode big">${B('rfast','',!o.fast,'SLOW')}${B('rfast','1',o.fast,'FAST')}</div><span class="lbl">MODE</span><div class="mode big">${B('rmode','A',o.mode=='A','A','The new rotary, with a calmer bass rotor')}${B('rmode','B',o.mode=='B','B','The rotary of the versions up to 25')}</div><span class="sum" title="The modulation wheel switches the speed too">Modulation wheel up: fast.</span><span class="hist">${HIST}</span></div>`;
+ if(k=='rot')w.innerHTML=head+`<div class="dknobs">${ROTK.map((_,i)=>xd('r.'+i)).join('')}</div><div class="dfoot"><span class="lbl">SPEED</span><div class="mode big">${B('rfast','',!o.fast,'SLOW')}${B('rfast','1',o.fast,'FAST')}</div><span class="lbl">MODE</span><div class="mode big">${B('rmode','A',o.mode=='A','A','The new rotary, with a calmer bass rotor')}${B('rmode','B',o.mode=='B','B','The rotary of the versions up to 25')}</div><span class="sum" title="Each Rotary has its own link, so a wheel moves only the ones you link to it">To link the speed: right-click SLOW or FAST, or hold a finger on it.</span><span class="hist">${HIST}</span></div>`;
  else if(k=='hold'){w.innerHTML=head+`<svg class="wave" viewBox="0 0 600 100" preserveAspectRatio="none" aria-hidden="true"></svg><div class="wname sum"></div><div class="susr"><div class="dknobs">${HOLDK.map((_,i)=>xd('s.'+i)).join('')}</div><div><span class="lbl">LOOP POINTS</span><div class="mode">${B('hauto','1',o.auto,'AUTOMATIC')}${B('hauto','',!o.auto,'MANUAL')}</div></div></div><div class="dfoot"><span class="sum">Held notes go round in the green part. LEVEL MATCH keeps the loop even; FADE OUT lets it die away, like a piano.</span><span class="hist">${HIST}</span></div>`;susDraw()}
  else{const key=(n,cl,x)=>{const id=`${cur}.pk${n}`;return `<div class="pkw ${cl}" style="${x}">${mc(id,`<button data-pk="${n}">${PC[n]}</button>`,'',pLearn)}</div>`},wh=[0,2,4,5,7,9,11],bl=[[1,1],[3,2],[6,4],[8,5],[10,6]];
   w.innerHTML=head+`<div class="padkeys">${wh.map((n,i)=>key(n,'wk',`left:${i/7*100}%`)).join('')}${bl.map(([n,p])=>key(n,'bk',`left:${p/7*100}%`)).join('')}</div>
@@ -2346,6 +2379,8 @@ const saveLinks=()=>store.put('misc',{key:'midi',data:links}).catch(()=>toast('T
 const relearn=()=>mLearn?mixer():pLearn?modWin():setLearn?setWin():strips();
 /* names of links: 3.fv is a control of instrument 4, d3.fv of drum 4, m.fv the master, s.next and s.prev the songs. One fader may serve an instrument and a drum */
 const nsOf=id=>/^[msx]/.test(id)?'*':id[0]=='d'?'d':'i';
+/* may two links not share one control? Rotary speeds may: one wheel can be linked to several instruments, each by hand (version 28) */
+const inWay=(a,b)=>!(/\.rotf$/.test(a)&&/\.rotf$/.test(b))&&(nsOf(a)==nsOf(b)||nsOf(a)=='*'||nsOf(b)=='*');
 const ONOFF=/\.(mute|solo|eqOn|edit|rot|rotf|hold|pad|pk\d+|pstop|prev|next)$/,btnT={};let mCommit;
 /* which kind of button a link has is learned from how it behaves, kept with the link as l.k from -3 to 3: above 0 it springs back ("off" when it is let go),
    below 0 it stays down and sends "off" with its next press. An "off" very soon after its "on" is a button let go, one much later is a new press.
@@ -2359,7 +2394,7 @@ function control(d,from){
  const s=d[0]&0xf0,c=d[0]&15,t=s==0xb0&&d[1]!=64&&d[1]<120?'c':s==0x90||s==0x80?'n':'';if(!t)return false;const v=s==0x80?0:d[2],n=d[1];if(ownEcho(t,n,c,v,from))return true;
  const lrn=mLearn||pLearn||setLearn||sLearn!=null||!!qL;
  if(qL?!qL.done:lrn&&mSel){const id=qL?qL.id:mSel,b=ONOFF.test(id);if(t=='n'&&(!b||!v))return false;
-  for(const k in links)if(links[k].t==t&&links[k].n==n&&links[k].c==c&&(nsOf(k)==nsOf(id)||nsOf(k)=='*'||nsOf(id)=='*'))delete links[k];
+  for(const k in links)if(links[k].t==t&&links[k].n==n&&links[k].c==c&&inWay(k,id))delete links[k];
   links[id]={t,n,c,...from&&{d:from}};btnT[id]=v?performance.now():-1e9;linkedTo(from);saveLinks();if(b)backSoon(id);if(qL){quickDone();return true}mSel=null;if(setLearn){setLearn=false;setWin()}else relearn();return true}
  let used=false;for(const id in links){const l=links[id],[I,k]=id.split('.'),dr=I[0]=='d',i=dr?I.slice(1):I,o=nsOf(id)=='*'?null:dr==(lay=='drum')?list()[i]:null;if(l.t!=t||l.n!=n||l.c!=c||nsOf(id)!='*'&&!o)continue;used=true;
   if(from&&l.d!=from&&!(l.d&&host.has(l.d))){l.d=from;saveLinks()}
@@ -2381,7 +2416,7 @@ const openEdit=i=>{cur=i;open=true;armed=offMode=false;sLearn=mSel=null;playMode
 /* while learning, a click picks a control instead of moving it */
 for(const w of ['#mix','#strips','#mod','#master'])for(const t of ['pointerdown','click','dblclick'])$(w).addEventListener(t,e=>{const m=e.target.closest('.learning .mc,.learning .lk,.learning.mstrip .mk');if(!m)return;e.stopPropagation();if(t!='click')return e.preventDefault();
  const u=e.target.closest('[data-unlink]');if(u){delete links[u.dataset.unlink];saveLinks()}else mSel=mSel==m.dataset.mid?null:m.dataset.mid;relearn()},true);
-const all=()=>{strips();voice();gallery();mapper();sfzWin();sf2Win();eqWin();dynWin();modWin();setWin();filesWin();setupWin();dirty()};
+const all=()=>{gapWin();strips();voice();gallery();mapper();sfzWin();sf2Win();eqWin();dynWin();modWin();setWin();filesWin();setupWin();dirty()};
 
 /* value dragging: up = more, shift = fine, double-click = reset */
 const LIM={lv:[-24,24,.1,0],tn:[-24,24,.1,0],a:[1,127,.5,1],b:[1,127,.5,127],lo:[21,108,.25,21],hi:[21,108,.25,108],rt:[21,108,.25,60],from:[21,108,.25,21],to:[21,108,.25,108]};
@@ -2393,11 +2428,11 @@ const track=(e,mv,done,el)=>{e.preventDefault();try{el?.setPointerCapture(e.poin
 /* a round knob follows the pointer up and down as well as left and right, never in a circle: up or right is more. The first few pixels decide which of
    the two it is, and it stays that way until the knob is let go */
 const turn=(e,mv,done,el)=>{const x=e.clientX,y=e.clientY,g=e.pointerType!='mouse'&&grow(el);let ax=0;track(e,(dy,dx,ev)=>{const h=Math.abs(ev.clientX-x),v=Math.abs(ev.clientY-y);if(!ax&&Math.max(h,v)>=4)ax=h>v?2:1;mv((ax?ax==2:h>v)?dx:dy);if(g)g.show()},()=>{if(g)g.end();done&&done()},el)};
-/* on a touch screen the touched knob grows to twice its size, exactly where it is, with its name and value below as always. One outline goes round all of it:
+/* on a touch screen the touched knob grows to twice its size, exactly where it is (a few pixels further in at the edge of the screen), with its name and value below as always. One outline goes round all of it:
    a circle that flows into a box with round corners */
 function grow(el){
  const s=el.querySelector('svg'),z=+$('.wrap').style.zoom||1,q=s.getBoundingClientRect(),d=document.createElement('div');if(q.width>=88*z)return null;
- d.className='growk';d.setAttribute('aria-hidden','true');d.style.cssText=`zoom:${z};left:${(q.left+q.width/2)/z-60}px;top:${(q.top+q.height/2)/z-60}px`;
+ d.className='growk';d.setAttribute('aria-hidden','true');d.style.cssText=`zoom:${z};left:${Math.max(-5,Math.min(innerWidth/z-115,(q.left+q.width/2)/z-60))}px;top:${(q.top+q.height/2)/z-60}px`;
  d.innerHTML='<svg class="o" viewBox="0 0 120 160"><path/></svg><div class="r"></div><div class="p"><b></b><span></span></div>';document.body.append(d);const [o,k,t,v]=['path','.r','b','.p span'].map(c=>d.querySelector(c));let wide=0;
  const show=()=>{const a=el.querySelector('svg'),l=el.querySelector('.k'),w=el.querySelector('.v');if(!a)return;k.innerHTML=a.outerHTML;t.textContent=l?l.textContent:'';v.innerHTML=w?w.innerHTML:'';v.className=v.textContent.length>9?'long':'';
   /* the box is as wide as the widest text so far, so that it does not jump about while the value changes */
@@ -2468,7 +2503,7 @@ let pile=[];
 function order(){const l=$$(WINS).filter(w=>!w.hidden);pile=pile.filter(w=>l.includes(w)).concat(l.filter(w=>!pile.includes(w)));pile.forEach((w,i)=>w.style.zIndex=20+2*i);const t=pile.at(-1),d=$('#dim'),h=!t||t.id=='panel';/* only when it differs: this very change calls order() again */if(d.hidden!=h)d.hidden=h;if(!h)d.style.zIndex=t.style.zIndex-1}
 new MutationObserver(order).observe($('.plugin'),{subtree:true,attributes:true,attributeFilter:['hidden']});
 /* closes the window on top, and only that */
-const SHUT={qask:()=>answer(-1),sureq:()=>{$('#sureq').hidden=true},ask:()=>{$('#ask').hidden=true;setWin()},gal:()=>{galFor=null},pfiles:()=>{filesOpen=false},setup:()=>{setupOpen=false},setl:()=>{setOpen=setLearn=false;mSel=null;listSure=0},mod:()=>{modOpen=pLearn=false;mSel=null},dyn:()=>{dynOpen=false},eq:()=>{eqOpen=false},sfz:()=>{sfzOpen=false},sf2:()=>{sf2Open=false},map:()=>{mapOpen=false},panel:()=>{panelFor=null},pop:()=>{open=armed=false}};
+const SHUT={qask:()=>answer(-1),savew:()=>shareEnd(),gaps:()=>{gap=null},sureq:()=>{$('#sureq').hidden=true},ask:()=>{$('#ask').hidden=true;setWin()},gal:()=>{galFor=null},pfiles:()=>{filesOpen=false},setup:()=>{setupOpen=false},setl:()=>{setOpen=setLearn=false;mSel=null;listSure=0},mod:()=>{modOpen=pLearn=false;mSel=null},dyn:()=>{dynOpen=false},eq:()=>{eqOpen=false},sfz:()=>{sfzOpen=false},sf2:()=>{sf2Open=false},map:()=>{mapOpen=false},panel:()=>{panelFor=null},pop:()=>{open=armed=false}};
 const close=()=>{order();const t=pile.at(-1)?.id;if(t){SHUT[t]();if(!/^(qask|sureq|ask)$/.test(t))all();order();return}if(mixOpen){mixOpen=mLearn=false;mSel=null}else sLearn=mSel=null;all()};
 $('.plugin').addEventListener('keydown',e=>{const mk=e.target.closest?.('.mk'),f=mk||e.target.closest?.('.fader'),d={ArrowUp:1,ArrowRight:1,ArrowDown:-1,ArrowLeft:-1}[e.key];if(!f||!d)return;e.preventDefault();const i=f.dataset.f,step=d*(e.shiftKey?.1:.01),c01=v=>Math.max(0,Math.min(1,v+step));if(mk){master=c01(master);mshow();return}if(i=='m'){master=c01(master);drawMaster()}else{list()[i].fv=c01(list()[i].fv);strips()}$(`${f.closest('#mix')?'#mix ':''}.fader[data-f="${i}"]`)?.focus()});
 document.addEventListener('keydown',e=>{if(e.key=='Escape'&&(pile.length||sLearn!=null||mixOpen))close()});
@@ -2600,6 +2635,8 @@ document.addEventListener('dragover',e=>{e.preventDefault();const i=dropAt(e);$$
 document.addEventListener('dragleave',e=>{if(!e.relatedTarget)$$('.drop').forEach(x=>x.classList.remove('drop'))});
 document.addEventListener('drop',async e=>{e.preventDefault();$$('.drop').forEach(x=>x.classList.remove('drop'));
  {const l=[...e.dataTransfer.files];if(l.some(isPack)){importFiles(l.filter(isPack));return}}
+ /* with the list of missing samples open, dropped files and folders are looked through for them */
+ if(gap){const en=[...e.dataTransfer.items].map(x=>x.webkitGetAsEntry?.()).filter(Boolean),raw=[...e.dataTransfer.files],f=en.length?(await Promise.all(en.map(x=>walk(x)))).flat():raw;gapFiles(f.map(asEntry),en.length==1&&en[0].isDirectory?en[0].name:'');return}
  let i=dropAt(e);if(i==null){if(lay=='inst'&&list().length==1)i=0;else{toast(lay=='drum'?'Drop samples onto a drum.':'Drop samples onto an instrument.');return}}
  const en=[...e.dataTransfer.items].map(x=>x.webkitGetAsEntry?.()).filter(Boolean),raw=[...e.dataTransfer.files],f=en.length?(await Promise.all(en.map(x=>walk(x)))).flat():raw;
  cur=i;const z=f.find(x=>/\.sfz$/i.test(x.name));
@@ -2673,7 +2710,7 @@ function headClick(g){
 /* playing: pictures and keys on the strips, computer keys, MIDI */
 let octave=60,velo=100;
 function player(){
- const p=$('#player'),inst=lay=='inst';if(!p.children.length)p.innerHTML=`<button class="btn setb" id="setupb" title="Sound output, MIDI keyboard and controllers">AUDIO / MIDI SETUP</button><button class="st" id="ssnd"></button><span class="spacer"></span><span id="hint"></span><span class="spacer"></span><span class="gtr tp" id="gtr" title="TRANSPOSE for all instruments, set in LIVE VIEW"></span><span class="lbl tp">TEMPO</span><span class="num drag tp" id="bpm" title="Drag up or down"></span><button class="btn tp" id="tap">TAP</button><span class="lbl">VELOCITY</span><span class="num drag" id="velo" title="How hard pictures and computer keys play. Drag up or down. On the keys on screen, lower down is louder."></span>`;
+ const p=$('#player'),inst=lay=='inst';if(!p.children.length)p.innerHTML=`<span class="ver" title="Version ${VERSION}">V.${VERSION}</span><button class="btn setb" id="setupb" title="Sound output, MIDI keyboard and controllers">AUDIO / MIDI SETUP</button><button class="st" id="ssnd"></button><span class="spacer"></span><span id="hint"></span><span class="spacer"></span><span class="gtr tp" id="gtr" title="TRANSPOSE for all instruments, set in LIVE VIEW"></span><span class="lbl tp">TEMPO</span><span class="num drag tp" id="bpm" title="Drag up or down"></span><button class="btn tp" id="tap">TAP</button><span class="lbl">VELOCITY</span><span class="num drag" id="velo" title="How hard pictures and computer keys play. Drag up or down. On the keys on screen, lower down is louder."></span>`;
  hint();$('#bpm').textContent=st.bpm;const gt=$('#gtr');gt.textContent=st.gt&&inst?'ALL TRANSPOSED '+plus(st.gt):'';gt.hidden=!gt.textContent;$('#velo').textContent=velo;status();
 }
 const held=new Map(),light=(n,on,ch)=>$$(`#strips .kb [data-m="${n}"]${open?`,#kb [data-m="${n}"]`:''}`).forEach(e=>{const h=e.closest('.hs'),c=h?list()[h.dataset.i]:list()[cur];e.classList.toggle('dn',on&&(!c||((!ch||!c.mch||c.mch==ch)&&(lay=='drum'&&c.mode=='single'?c.keys.has(n):n>=c.from&&n<=c.to&&!c.off.has(n)))))});
@@ -2683,14 +2720,14 @@ function learn(n){const c=ch();
  if(c.mode=='single'){c.keys.add(n);armed=false}else if(!rangeEnd){c.from=c.to=n;rangeEnd=1}else{const a=c.from;c.from=Math.min(a,n);c.to=Math.max(a,n);rangeEnd=0;armed=false}
  voice();commit()}
 function midi(d,from){if(!hears(from,mLearn||pLearn||setLearn||sLearn!=null||!!qL)||control(d,from)||!plays(from))return;const s=d[0]&0xf0,c=(d[0]&15)+1;if(s==0x90&&d[2]){host.wake();if(armed&&open)learn(d[1]);else if(padNote(d[1],c))return;noteOn(d[1],d[2],undefined,c)}else if(s==0x80||s==0x90)noteOff(d[1],undefined,c);
- else if(s==0xb0&&d[1]<120){host.send({t:'cc',n:d[1],v:d[2],ch:c});if(d[1]==1&&lay=='inst')st.inst.forEach((x,i)=>{if(x.rot.on&&!links[i+'.rotf']&&(!x.mch||x.mch==c))rotFast(i,d[2]>=64)});if(d[1]==64)host.send({t:'sus',on:d[2]>=64,ch:c})}else if(s==0xd0)host.send({t:'aft',v:d[1],ch:c});else if(s==0xa0)host.send({t:'aft',n:d[1],v:d[2],ch:c});else if(s==0xb0&&(d[1]==120||d[1]==123)){host.send({t:'panic',ch:c});st.inst.forEach(x=>{if(!x.mch||x.mch==c)padKey.delete(x.uid)});padShow()}
+ else if(s==0xb0&&d[1]<120){host.send({t:'cc',n:d[1],v:d[2],ch:c});if(d[1]==64)host.send({t:'sus',on:d[2]>=64,ch:c})}else if(s==0xd0)host.send({t:'aft',v:d[1],ch:c});else if(s==0xa0)host.send({t:'aft',n:d[1],v:d[2],ch:c});else if(s==0xb0&&(d[1]==120||d[1]==123)){host.send({t:'panic',ch:c});st.inst.forEach(x=>{if(!x.mch||x.mch==c)padKey.delete(x.uid)});padShow()}
  else if(s==0xe0)host.send({t:'bend',ch:c,x:((d[2]<<7|d[1])-8192)/8192*2})}
 const release=k=>{const h=held.get(k);if(h){held.delete(k);noteOff(...h)}},releaseAll=()=>[...held.keys()].forEach(release);
 $('.scroll').addEventListener('pointerdown',e=>{if(e.button)return;
  const pad=e.target.closest('[data-hit]'),k=e.target.closest('.hs .kb [data-m]');
  if(pad&&!e.target.closest('.pen')){host.wake();const c=list()[pad.dataset.hit];
   if(lay=='drum')host.send({t:'hit',id:c.uid,v:velo});
-  else{/* in LIVE VIEW a finger may be on its way to the pop-up (two seconds, learn.js). So there it plays when it is let go, and the long press stays silent */
+  else{/* in LIVE VIEW a finger may be on its way to the pop-up (a long press, learn.js). So there it plays when it is let go, and the long press stays silent */
    const wait=mixOpen&&e.pointerType!='mouse',tap=go=>{const t0=performance.now(),off=()=>{removeEventListener('pointerup',up);removeEventListener('pointercancel',off)},up=ev=>{if(ev.pointerId!=e.pointerId)return;off();if(performance.now()-t0<600)go()};addEventListener('pointerup',up);addEventListener('pointercancel',off)};
    if(c.pad.on){const go=()=>padPress(+pad.dataset.hit,padKey.get(c.uid)??c.pad.last??0);wait?tap(go):go()}
    else{/* an instrument plays middle C, or the nearest key it has */
@@ -2755,7 +2792,7 @@ function gc(){if(!store.ok)return;const u=keepIds();for(const id of [...meta.key
 async function ensure(){
  const need=[...new Set(usedIds([...st.drum,...st.inst]))].filter(id=>!meta.has(id)&&!busy.has(id));if(!need.length)return;let n=0,miss=0,real=need.filter(x=>x[1]!=':').length;need.forEach(x=>busy.add(x));
  await pool(need,async id=>{try{if(!await fetchSample(id))miss++}catch{miss++}busy.delete(id);n++;if(real>3)toast(`Loading ${n} of ${need.length} samples…`)});
- if(miss)toast(`${pl(miss,'sample')} could not be found in this browser's storage. Load ${miss==1?'it':'them'} again.`);else if(real>3)toast('');if(open)slots();dirty();status()}
+ if(miss)toast(`${pl(miss,'sample')} could not be found in this browser's storage. `,'FIND',()=>openGaps());else if(real>3)toast('');if(open)slots();dirty();status()}
 async function loadAll(jobs){
  let n=0;const bad=[];await pool(jobs,async j=>{try{j.id=await addSample(j.file)}catch(e){bad.push(j.f)}n++;if(jobs.length>3)toast(`Loading ${n} of ${jobs.length} samples…`)});
  if(bad.length)toast(`Could not read ${bad.slice(0,3).join(', ')}${bad.length>3?` and ${bad.length-3} more`:''}.`);else if(jobs.length>3)toast(`${jobs.length} samples loaded.`);
@@ -2831,7 +2868,7 @@ const lkCl=id=>mLearn?` lk${mSel==id?' pick':''}`:'',lkTag=id=>{if(!mLearn)retur
 const stepper=(k,label,val,cls='',tap='')=>`<div class="sb"><button class="lb" data-step="${k}|-1" aria-label="${label} down">${MINUS}</button><div class="v ${cls}"${k=='tr'?' data-tr0 title="Double-click for 0"':''}><small>${label}</small><b ${k=='bpm'?'data-bpm':k=='glide'?'data-glide':''}>${val}</b></div><button class="lb" data-step="${k}|1" aria-label="${label} up">+</button>${tap}</div>`;
 const ends2=(s,d)=>{const id=d<0?'s.prev':'s.next',w=d<0?'PREVIOUS':'NEXT';return `<div class="nxw${lkCl(id)}" data-mid="${id}"><button class="lb nx${d<0?' pv':''}" data-go="${d}"${s||mLearn?'':' disabled'}>${d<0?LI.l:''}<span><small>${w}</small><b>${s?esc(s.n):'–'}</b><em>${s?(gone(s)?'Preset is missing':esc(kitName(s))):'&nbsp;'}</em></span>${d>0?LI.r:''}</button>${lkTag(id)}</div>`};
 const keyBox=(c,i,cls='')=>{const k=padKey.get(c.uid);return `<select class="sm spd pk key${cls}${k!=null?' fast':''}" data-pkm="${i}" aria-label="Key of the pad of ${esc(c.n)}" title="Key of the pad">${PC.map((n,j)=>`<option value="${j}"${j==(k??c.pad.last)?' selected':''}>${n}</option>`).join('')}</select>`};
-const hot=(c,i)=>{const s=padKey.has(c.uid);return `<div class="hot">${mc(i+'.pad',`<button class="sm spd pk${s?' fast':c.pad.on?' wait':''}" data-modt="pad" data-c="${i}" aria-pressed="${s}" title="Pad hold on and off. Right-click, or hold for two seconds, for its settings">PAD HOLD</button>`,'bt')}<div class="mc bt k1">${keyBox(c,i)}</div></div>`};
+const hot=(c,i)=>{const s=padKey.has(c.uid);return `<div class="hot">${mc(i+'.pad',`<button class="sm spd pk${s?' fast':c.pad.on?' wait':''}" data-modt="pad" data-c="${i}" aria-pressed="${s}" title="Pad hold on and off. Right-click, or hold your finger on it, for its settings">PAD HOLD</button>`,'bt')}<div class="mc bt k1">${keyBox(c,i)}</div></div>`};
 const DP=()=>lay=='drum'?'d':'';
 function mixer(){
  const m=$('#mix'),dr=lay=='drum';m.hidden=!mixOpen;$('.wrap').classList.toggle('live',mixOpen);$('.plugin').classList.toggle('mixing',mixOpen);const mb=$('#mixbtn');mb.textContent=mixOpen?'EXIT LIVE':'LIVE VIEW';mb.title=mixOpen?'Back to the strips':'Scenes, faders and everything you need while playing';mb.classList.toggle('on',mixOpen);
@@ -2916,9 +2953,15 @@ $('#setl').addEventListener('pointerdown',e=>{const g=e.target.closest('[data-sg
 document.addEventListener('keydown',e=>{if(!mixOpen||setOpen||e.repeat||e.metaKey||e.ctrlKey||e.altKey||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)||e.target.closest?.('.fader,.mk,.knob,.grip'))return;const d={PageDown:1,ArrowRight:1,PageUp:-1,ArrowLeft:-1}[e.key];if(d){e.preventDefault();goBy(d,true)}});
 
 /* ---- the scroll bar under the channels: an element of its own, because an iPad does not show the browser's ---- */
+/* the instrument strips have a fat one on the left, always there, so that a finger never has to look for a free place between keys and knobs (version 28) */
+function vbar(){const b=$('#vscr'),s=$('#strips'),on=lay=='inst'&&!mixOpen;b.hidden=!on;$('.sarea').classList.toggle('vs',on);if(!on)return;const H=s.clientHeight,A=s.scrollHeight,h=A>H+1?Math.max(12,H/A*100):100,t=b.firstChild;t.style.height=h+'%';t.style.top=(100-h)*(A>H+1?Math.min(1,Math.max(0,s.scrollTop/(A-H))):0)+'%'}
+new ResizeObserver(()=>vbar()).observe($('#strips'));
+$('#vscr').addEventListener('wheel',e=>{$('#strips').scrollTop+=e.deltaY},{passive:true});
+$('#vscr').addEventListener('pointerdown',e=>{const s=$('#strips');if(e.button)return;e.preventDefault();const b=$('#vscr'),t=b.firstChild,r=b.getBoundingClientRect(),q=t.getBoundingClientRect(),free=r.height-q.height,max=s.scrollHeight-s.clientHeight;if(free<1||max<1)return;
+ if(e.target!=t&&(e.clientY<q.top||e.clientY>q.bottom)){s.scrollTop=(e.clientY-r.top-q.height/2)/free*max;vbar()}const s0=s.scrollTop;t.classList.add('on');track(e,(dy,dx,ev)=>{s.scrollTop=s0+(ev.clientY-e.clientY)/free*max;vbar()},()=>t.classList.remove('on'),b)});
 const sbox=()=>mixOpen?$('#mix .mxs'):lay=='drum'?$('#strips'):null;
-function sbar(){const b=$('#sbar'),s=sbox(),W=s?.clientWidth||0,A=s?.scrollWidth||0;b.classList.toggle('lv',mixOpen);b.hidden=!s||A<=W+1;if(b.hidden)return;const w=Math.max(14,W/A*100),t=b.firstChild;t.style.width=w+'%';t.style.left=(100-w)*Math.min(1,Math.max(0,s.scrollLeft/(A-W)))+'%'}
-$('.sarea').addEventListener('scroll',e=>{if(e.target==sbox())sbar()},true);addEventListener('resize',sbar);
+function sbar(){vbar();const b=$('#sbar'),s=sbox(),W=s?.clientWidth||0,A=s?.scrollWidth||0;b.classList.toggle('lv',mixOpen);b.hidden=!s||A<=W+1;if(b.hidden)return;const w=Math.max(14,W/A*100),t=b.firstChild;t.style.width=w+'%';t.style.left=(100-w)*Math.min(1,Math.max(0,s.scrollLeft/(A-W)))+'%'}
+$('.sarea').addEventListener('scroll',e=>{if(e.target==sbox()||e.target.id=='strips')sbar()},true);addEventListener('resize',sbar);
 $('#sbar').addEventListener('pointerdown',e=>{const s=sbox();if(!s||e.button)return;e.preventDefault();const b=$('#sbar'),t=b.firstChild,r=b.getBoundingClientRect(),q=t.getBoundingClientRect(),free=r.width-q.width,max=s.scrollWidth-s.clientWidth;
  /* a press beside the handle brings the handle there */
  if(e.target!=t)s.scrollLeft=(e.clientX-r.left-q.width/2)/free*max;const s0=s.scrollLeft;t.classList.add('on');track(e,(dy,dx,ev)=>{s.scrollLeft=s0+(ev.clientX-e.clientX)/free*max;sbar()},()=>t.classList.remove('on'),b)});
@@ -2927,7 +2970,10 @@ $('#sbar').addEventListener('pointerdown',e=>{const s=sbox();if(!s||e.button)ret
    One preset or kit = .scpreset, everything = .scbackup. Both have the same form, which the plugin can read as well:
    8 letters SNDCRATE, format number, length of the description (both 32 bit, little endian), the description as JSON, then the samples one after the other.
    Description: kind, kits [{lay,name,data}] exactly as they are kept in the browser, samples [{id,size}] in the order of the file, missing [id],
-   and in a backup also sets (set lists) and links (MIDI). A sample is the original audio file; its id is its SHA-1, so damage is noticed. Built-in sounds (b:...) are not in the file. */
+   and in a backup also sets (set lists) and links (MIDI). A sample is the original audio file; its id is its SHA-1, so damage is noticed. Built-in sounds (b:...) are not in the file.
+   Since version 28 the samples may be left out, or spread over several files (an iPad saves about 100 MB at a time). Every such file is complete in itself: all the kits, and the samples it has.
+   left: [ids] that are not in this file on purpose, sizes: {id: bytes} of those, part: [number, of how many], set: the same word in all files that belong together.
+   What is left out also stands in missing, so version 27 can open the file too. missing.js finds left out samples again */
 const PACK={mark:'SNDCRATE',format:1,preset:'.scpreset',backup:'.scbackup'},isPack=f=>/\.sc(preset|backup)$/i.test(f.name);
 let filesOpen=false,filesBusy=false,filesSig='';
 const sizeOf=new Map(),fsize=b=>b<1048576?'under 1 MB':b<1e9?Math.round(b/1048576)+' MB':(b/1073741824).toFixed(1)+' GB';
@@ -2942,37 +2988,55 @@ const choice=(title,text,btns)=>new Promise(r=>{$('#qtitle').textContent=title;$
 const openFiles=()=>{filesOpen=true;filesSig='';sizeOf.clear();filesWin();measure()};
 /* how big the samples are, without reading them */
 async function measure(){const l=[...new Set(kits.flatMap(ownIds))].filter(id=>!sizeOf.has(id));await pool(l,async id=>{let n=-1;try{n=(await store.get('samples',id))?.blob.size??-1}catch{}sizeOf.set(id,n)},16);if(filesOpen)filesWin()}
+/* where presets live. A page cannot put them into a folder one can open, so that is said plainly, with the room they take */
+function whereText(){const n=l=>kits.filter(k=>k.lay==l).length,ids=[...new Set(kits.flatMap(ownIds))],wait=ids.some(i=>!sizeOf.has(i)),sum=kits.reduce((a,k)=>a+k.data.length,0)+ids.reduce((a,i)=>a+Math.max(0,sizeOf.get(i)||0),0),at=location.protocol=='file:'?'this SoundCrate file':location.host||'this page';
+ return `<b>WHERE THEY ARE</b> Your ${pl(n('inst'),'preset')} and ${pl(n('drum'),'kit')} (${wait?'…':fsize(sum)}, samples included) are kept inside this ${TABLET?'browser app, in its storage for':"browser, in its storage for"} <i>${esc(at)}</i>. ${TABLET?'You cannot see them in the Files app.':'They are not files in a folder.'} Clearing the browser's website data deletes them, so keep a BACKUP.`}
 function filesWin(){const w=$('#pfiles');w.hidden=!filesOpen;$('#kfiles').classList.toggle('on',filesOpen);if(!filesOpen)return;const K=kitWord(),on=st.kn[lay],l=kits.filter(k=>k.lay==lay).sort((a,b)=>(b.name==on)-(a.name==on)||a.name.localeCompare(b.name,undefined,{numeric:true}));
- const row=k=>{const ids=ownIds(k),wait=ids.some(i=>!sizeOf.has(i)),miss=wait?0:ids.filter(i=>sizeOf.get(i)<0).length;return `<div class="sr${k.name==on?' cur':''}"><span class="nw"><b title="${esc(k.name)}">${esc(k.name)}</b>${k.name==on?'<span class="tag">ON SCREEN</span>':''}</span><span class="d${miss?' miss':''}">${miss?pl(miss,'sample')+' missing':ids.length?'With your samples':back(k.data).strips.some(c=>c.slots.some(Boolean))?'Built-in sounds only':'No samples'}</span><span class="s">${wait?'…':fsize(k.data.length+ids.reduce((a,i)=>a+Math.max(0,sizeOf.get(i)),0))}</span><button class="btn" data-fex="${esc(k.name)}" aria-label="Export ${esc(k.name)}">EXPORT</button><button class="z" data-fd="${esc(k.name)}" aria-label="Delete ${esc(k.name)}" title="Delete this ${K}">✕</button></div>`};
+ const row=k=>{const ids=ownIds(k),wait=ids.some(i=>!sizeOf.has(i)),miss=wait?0:ids.filter(i=>sizeOf.get(i)<0).length;return `<div class="sr${k.name==on?' cur':''}"><span class="nw"><b title="${esc(k.name)}">${esc(k.name)}</b>${k.name==on?'<span class="tag">ON SCREEN</span>':''}</span><span class="d${miss?' miss':''}">${miss?`${pl(miss,'sample')} missing <button class="btn" data-fgap="${esc(k.name)}" aria-label="Find the missing samples of ${esc(k.name)}">FIND</button>`:ids.length?'With your samples':back(k.data).strips.some(c=>c.slots.some(Boolean))?'Built-in sounds only':'No samples'}</span><span class="s">${wait?'…':fsize(k.data.length+ids.reduce((a,i)=>a+Math.max(0,sizeOf.get(i)),0))}</span><button class="btn" data-fex="${esc(k.name)}" aria-label="Export ${esc(k.name)}">EXPORT</button><button class="z" data-fd="${esc(k.name)}" aria-label="Delete ${esc(k.name)}" title="Delete this ${K}">✕</button></div>`};
  const h=`<div class="ph hd"><span class="t" id="pftitle">${K.toUpperCase()} FILES</span><span class="sp"></span><button class="x" aria-label="Close">✕</button></div>
  ${l.length?`<div class="sh"><span>${K.toUpperCase()}</span><span>IN THE FILE</span><span>SIZE</span><span></span><span></span></div><div class="rows">${l.map(row).join('')}</div>`:`<p class="none">You have no saved ${K}s yet. Close this window and press SAVE to keep the sound on screen.</p>`}
- <div class="f3">${[['fimp',`IMPORT ${K.toUpperCase()}`,`Add ${K}s from .scpreset files`],['fback','BACKUP','Save all presets and set lists in one file'],['frest','IMPORT BACKUP','Bring a .scbackup file back']].map(([a,t,d])=>`<div><p>${d}</p><button class="btn" data-${a}>${t}</button></div>`).join('')}</div>`;
+ <div class="f3">${[['fimp',`IMPORT ${K.toUpperCase()}`,`Add ${K}s from .scpreset files`],['fback','BACKUP','Save all presets and set lists in one file'],['frest','IMPORT BACKUP','Bring a .scbackup file back']].map(([a,t,d])=>`<div><p>${d}</p><button class="btn" data-${a}>${t}</button></div>`).join('')}</div>
+ <p class="where">${whereText()}</p>`;
  if(h==filesSig)return;const y=w.querySelector('.rows')?.scrollTop||0;w.innerHTML=filesSig=h;const r=w.querySelector('.rows');if(r)r.scrollTop=y}
 
 /* ---- writing ---- */
 const u32=n=>{const b=new DataView(new ArrayBuffer(4));b.setUint32(0,n,true);return b.buffer};
-async function pack(kind,ks,more={}){
- await Promise.all(saving);const samples=[],blobs=[],missing=[];
- for(const id of new Set(ks.flatMap(ownIds))){const r=await store.get('samples',id);if(r){samples.push({id,size:r.blob.size});blobs.push(r.blob)}else missing.push(id)}
- const j=new TextEncoder().encode(JSON.stringify({app:'GAB-SoundCrate',version:$('.title small').textContent,kind,date:new Date().toISOString(),kits:ks.map(({lay,name,data})=>({lay,name,data})),...more,samples,missing}));
- return {blob:new Blob([PACK.mark,u32(PACK.format),u32(j.length),j,...blobs],{type:'application/octet-stream'}),missing}}
+/* bare: without the samples. one: up to this size it stays one file; above it, files of about piece bytes, as far as the samples allow. Gives {files: [{name, blob}], size, missing} */
+async function pack(kind,ks,more,name,{bare=false,one=Infinity,piece=one}={}){
+ await Promise.all(saving);const all=[],missing=[],left=[],ext=PACK[kind];
+ /* the waves an SFZ file asks for by name are made by the app and small: nobody could find them in a folder, so they always go along */
+ const made=new Set(ks.flatMap(k=>back(k.data).strips).flatMap(c=>c.slots).filter(s=>s?.id&&/^Wave: /.test(s.f)).map(s=>s.id));
+ for(const id of new Set(ks.flatMap(ownIds))){const r=await store.get('samples',id);if(!r)missing.push(id);else(bare&&!made.has(id)?left:all).push({id,size:r.blob.size,blob:r.blob})}
+ const kk=ks.map(({lay,name,data})=>({lay,name,data})),whole=all.reduce((a,s)=>a+s.size,0)<one-2e6,room=whole?Infinity:Math.max(piece/4,piece-JSON.stringify(kk).length*1.3-all.length*120-5e4),bins=[[]];let n=0;
+ for(const s of all){if(n&&n+s.size>room){bins.push([]);n=0}bins.at(-1).push(s);n+=s.size}
+ const set=uid(),date=new Date().toISOString(),files=bins.map((b,i)=>{const out=[...left,...bins.flatMap((x,j)=>j==i?[]:x)],many=bins.length>1;
+  const j=new TextEncoder().encode(JSON.stringify({app:'GAB-SoundCrate',version:VERSION,kind,date,kits:kk,...more,samples:b.map(({id,size})=>({id,size})),missing:[...missing,...out.map(s=>s.id)],...out.length&&{left:out.map(s=>s.id),sizes:Object.fromEntries(out.map(s=>[s.id,s.size]))},...many&&{part:[i+1,bins.length],set}}));
+  return {name:name+(many?` ${i+1} of ${bins.length}`:'')+ext,blob:new Blob([PACK.mark,u32(PACK.format),u32(j.length),j,...b.map(s=>s.blob)],{type:'application/octet-stream'})}});
+ return {files,size:files.reduce((a,f)=>a+f.blob.size,0),missing}}
 const fileName=n=>n.replace(/[\\/:*?"<>|\x00-\x1f\x7f]+/g,'-').replace(/^[. ]+|[. ]+$/g,'')||'Preset';
-/* where the file goes is asked first, because the browser only allows the question right after the click. No such window (iPad): the file goes to the downloads. The private preview page, a page inside another, may not save files at all */
+/* where the file goes is asked first, because the browser only allows the question right after the click. An iPad has no such window: there the file goes through the iPad's own
+   share window, where "Save to Files" asks for the folder (share.js). A browser with neither gets a plain download, and nobody can say where that ends up, so the message does not either.
+   The private preview page, a page inside another, may not save files at all. make(size) builds the files, size = {one, piece} */
 async function saveAs(name,ext,make){let h=null;
  if(self!==top){toast('This preview page cannot save files. Open the SoundCrate file on your computer to do that.');return null}
  if(typeof showSaveFilePicker=='function')try{h=await showSaveFilePicker({suggestedName:name+ext,types:[{description:ext==PACK.backup?'SoundCrate backup':'SoundCrate preset or kit',accept:{'application/octet-stream':[ext]}}]})}catch(e){if(e.name=='AbortError')return null;console.warn(e)}
- toast('Writing the file…');const p=await make();
- if(h){const w=await h.createWritable();try{await w.write(p.blob);await w.close()}catch(e){await w.abort?.().catch(()=>{});throw e}return {...p,name:h.name||name+ext,where:''}}
- const a=document.createElement('a'),u=URL.createObjectURL(p.blob);a.href=u;a.download=name+ext;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),6e5);return {...p,name:name+ext,where:' It is in your downloads.'}}
+ if(!h&&canShare())return shareOut(name,make);
+ toast('Writing the file…');const p=await make(),b=p.files[0].blob;
+ if(h){const w=await h.createWritable();try{await w.write(b);await w.close()}catch(e){await w.abort?.().catch(()=>{});throw e}return {...p,name:h.name||name+ext,where:''}}
+ const a=document.createElement('a'),u=URL.createObjectURL(b);a.href=u;a.download=name+ext;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),6e5);return {...p,name:name+ext,where:' Your browser saves it where it keeps downloads. Please check that it is there.'}}
+/* with or without the samples? Asked only when there are any. Gives null when the question is closed */
+async function askBare(what,ks){const ids=[...new Set(ks.flatMap(ownIds))];let n=0;for(const i of ids){if(!sizeOf.has(i))sizeOf.set(i,(await store.get('samples',i).catch(()=>null))?.blob.size??-1);n+=Math.max(0,sizeOf.get(i))}if(!n)return {};
+ const b=ks.reduce((a,k)=>a+k.data.length,0),a=await choice(what,'With the samples, everything is in the file and it opens anywhere.\nWithout them the file is small. When it is opened, the app lists the samples that are missing and you choose where they are.',[{t:`WITHOUT SAMPLES<small>${fsize(b)}</small>`},{t:`WITH SAMPLES<small>${fsize(n+b)}</small>`}]);return a<0?null:{bare:a==0}}
 const one=async f=>{if(filesBusy)return;filesBusy=true;try{await f()}finally{filesBusy=false}};
 const writeErr=e=>{console.warn(e);toast('The file could not be written. Is there enough room on the disk?')};
 const unsaved=n=>(n==null||n==st.kn[lay])&&changed()?' It holds what you saved last, not the changes on screen.':'';
+const lost=(n,w)=>n?` ${pl(n,'sample')} could not be found and ${n==1?'is':'are'} not in it.`:'';
 const exportKit=name=>one(async()=>{const k=kits.find(x=>x.lay==lay&&x.name==name);if(!k)return;const u=unsaved(name);
- try{const r=await saveAs(fileName(name),PACK.preset,()=>pack('preset',[k]));if(!r){return}toast(`Exported "${r.name}" (${fsize(r.blob.size)}).${r.where}${r.missing.length?` ${pl(r.missing.length,'sample')} could not be found and ${r.missing.length==1?'is':'are'} not in it.`:''}${u}`)}catch(e){writeErr(e)}});
+ try{const o=await askBare(`EXPORT "${name}"`,[k]);if(!o)return;const f=fileName(name),r=await saveAs(f,PACK.preset,z=>pack('preset',[k],{},f,{...o,...z}));if(!r)return;toast(`Exported "${r.name}" (${fsize(r.size)})${o.bare?', without its samples':''}.${r.where}${lost(r.missing.length)}${u}`)}catch(e){writeErr(e)}});
 const count=(ks,ls,li)=>{const n=l=>ks.filter(k=>k.lay==l).length,p=[[n('inst'),'preset'],[n('drum'),'kit'],[ls.length,'set list']].filter(x=>x[0]).map(x=>pl(...x));if(Object.keys(li).length)p.push('MIDI links');return p.length>1?p.slice(0,-1).join(', ')+' and '+p.at(-1):p[0]||'nothing'};
 const today=()=>{const d=new Date(),z=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())}`};
 const backup=()=>one(async()=>{const ls=sets.lists.filter(l=>l.songs.length),u=unsaved();if(!kits.length&&!ls.length&&!Object.keys(links).length){toast('There is nothing to back up yet. Save a preset or kit first.');return}
- try{const r=await saveAs('SoundCrate '+today(),PACK.backup,()=>pack('backup',kits,{sets:structuredClone({...sets,lists:ls}),links:{...links}}));if(!r)return;toast(`Backup saved (${fsize(r.blob.size)}): ${count(kits,ls,links)}.${r.where}${r.missing.length?` ${pl(r.missing.length,'sample')} could not be found.`:''}${u}`)}catch(e){writeErr(e)}});
+ try{const o=await askBare('BACKUP',kits);if(!o)return;const f='SoundCrate '+today(),r=await saveAs(f,PACK.backup,z=>pack('backup',kits,{sets:structuredClone({...sets,lists:ls}),links:{...links}},f,{...o,...z}));if(!r)return;toast(`Backup saved (${fsize(r.size)})${o.bare?', without samples':''}: ${count(kits,ls,links)}.${r.where}${lost(r.missing.length)}${u}`)}catch(e){writeErr(e)}});
 
 /* ---- reading ---- */
 const bad=t=>Object.assign(Error(t),{told:true});
@@ -2987,7 +3051,8 @@ async function readPack(file){
  let o=16+n;const samples=[];for(const s of j.samples||[]){if(typeof s.id!='string'||!/^[\w-]{4,80}$/.test(s.id)||!(s.size>=0))throw bad('damaged');samples.push({id:s.id,blob:file.slice(o,o+s.size)});o+=s.size}if(o!=file.size)throw bad('damaged');
  let ls=[],li={};if(j.kind=='backup')try{ls=(j.sets?.lists||[]).map(l=>({n:String(l.n).slice(0,60),songs:l.songs.map(s=>{if(!['drum','inst'].includes(s.lay))throw 0;const N=(v,a,b,d)=>Number.isFinite(v)?Math.max(a,Math.min(b,Math.round(v))):d,pk={};for(const i in s.pk||{})if(/^\d+$/.test(i))pk[i]=N(s.pk[i],0,11,0);return {id:uid(),n:String(s.n).slice(0,40),lay:s.lay,kit:String(s.kit||''),tr:N(s.tr,-12,12,0),bpm:N(s.bpm,40,240,120),pk}})}));
   for(const [k,v] of Object.entries(j.links||{}))if(/^[\w.]+$/.test(k)&&v&&[v.n,v.c].every(Number.isInteger)&&(v.t===undefined||/^\w+$/.test(v.t)))li[k]={...v.t!==undefined&&{t:v.t},n:v.n,c:v.c,...v.up&&{up:1},...v.w&&{w:1},...Number.isInteger(v.k)&&{k:Math.max(-3,Math.min(3,v.k))},...typeof v.d=='string'&&{d:v.d.slice(0,80)}}}catch{throw bad('damaged')}
- return {kind:j.kind=='backup'?'backup':'preset',kits:ks,samples,lists:ls,links:li,glide:GLIDES.includes(j.sets?.glide)?j.sets.glide:null,missing:(j.missing||[]).length}}
+ return {kind:j.kind=='backup'?'backup':'preset',kits:ks,samples,lists:ls,links:li,glide:GLIDES.includes(j.sets?.glide)?j.sets.glide:null,missing:(j.missing||[]).filter(x=>!j.left?.includes(x)).length,sizes:sizesOf(j),part:Array.isArray(j.part)&&j.part.every(x=>x>0&&Number.isInteger(x))?j.part:null,set:String(j.set||'')}}
+const sizesOf=j=>new Map(Object.entries(j.sizes&&typeof j.sizes=='object'?j.sizes:{}).filter(([k,v])=>/^[\w-]{4,80}$/.test(k)&&v>=0))
 /* the samples that are not here yet. Each is checked against its name; if anything goes wrong, those already copied go out again */
 async function takeSamples(p){const have=new Set(await store.keys('samples')),put=[];let i=0;
  try{for(const s of p.samples){i++;if(have.has(s.id))continue;if(p.samples.length>3||p.samples.reduce((a,x)=>a+x.blob.size,0)>2e7)toast(`Importing sample ${i} of ${p.samples.length}…`);const b=await s.blob.arrayBuffer();
@@ -3006,35 +3071,41 @@ function settle(){saveSets();saveLinks();kitMenu();liveBack();all();commit();pre
 /* saves kits. A preset that is on screen without changes follows the new one */
 async function putKits(l){const fresh=!changed(),here=lay+'|'+st.kn[lay];for(const k of l){await store.put('kits',k);bases.delete(k.key);kits=kits.filter(x=>x.key!=k.key).concat(k)}if(fresh&&l.some(k=>k.key==here))loadKit(st.kn[lay],songOn()||undefined)}
 
-async function importPreset(p,file){const done=[],was=mark();let same0=0,skip=0;const todo=[];
- for(const k of p.kits){const mine=kits.find(x=>x.key==k.key);if(!mine){todo.push(k);continue}if(same(mine,k)){same0++;done.push(k);continue}
-  const W=kitWord(k.lay),a=await choice(`THIS ${W.toUpperCase()} EXISTS ALREADY`,`You have a ${W} called "${k.name}". Keep both, or replace yours with the one from the file?`,[{t:'REPLACE MINE',red:1},'KEEP BOTH']);
+/* said: what was answered for the other files of the same preset, so that it is asked once */
+async function importPreset(p,file,said){const done=[],was=mark();let same0=0,skip=0;const todo=[];
+ for(const k of p.kits){const mine=kits.find(x=>x.key==k.key),sk=p.set+'|'+k.key;if(!mine){todo.push(k);continue}if(same(mine,k)){same0++;done.push(k);continue}if(p.part){if(said.get(sk)==-1)continue;const q=kits.find(x=>x.lay==k.lay&&x.data==k.data);if(q){done.push(q);continue}}
+  const W=kitWord(k.lay),a=await choice(`THIS ${W.toUpperCase()} EXISTS ALREADY`,`You have a ${W} called "${k.name}". Keep both, or replace yours with the one from the file?`,[{t:'REPLACE MINE',red:1},'KEEP BOTH']);if(p.part)said.set(sk,a);
   if(a<0){skip++;continue}if(a==1){const n=freeKit(k.lay,k.name);todo.push({...k,name:n,key:k.lay+'|'+n})}else todo.push(k)}
- if(todo.length){await takeSamples(p);try{await putKits(todo)}catch{await putBack(was);throw bad('full')}}
+ if(done.length)await takeSamples(only(p,done));if(todo.length){await takeSamples(only(p,todo));try{await putKits(todo)}catch{await putBack(was);throw bad('full')}}
  return {new:todo,same:done,miss:p.missing}}
-async function importBackup(p,file){const mk=k=>kits.find(x=>x.key==k.key),ml=l=>sets.lists.find(x=>x.n==l.n&&x.songs.length),was=mark();
+/* only the samples these kits use. A preset that is here already may still lack some that the file has */
+const only=(p,l)=>{const need=new Set(l.flatMap(ownIds));return {...p,samples:p.samples.filter(s=>need.has(s.id))}};
+async function importBackup(p,file,said){const mk=k=>kits.find(x=>x.key==k.key),ml=l=>sets.lists.find(x=>x.n==l.n&&x.songs.length),was=mark();
  const dk=p.kits.filter(k=>mk(k)&&!same(mk(k),k)),dl=p.lists.filter(l=>ml(l)&&listKey(ml(l))!=listKey(l));
  /* a MIDI link is in the way when the same control is linked to something else, or the same knob on the keyboard moves something else */
- const hit=(k,v)=>Object.keys(links).filter(q=>{const m=links[q],eq=m.t==v.t&&m.n==v.n&&m.c==v.c;return q==k?!eq:eq&&(nsOf(q)==nsOf(k)||nsOf(q)=='*'||nsOf(k)=='*')}),dm=Object.keys(p.links).filter(k=>hit(k,p.links[k]).length);
+ const hit=(k,v)=>Object.keys(links).filter(q=>{const m=links[q],eq=m.t==v.t&&m.n==v.n&&m.c==v.c;return q==k?!eq:eq&&inWay(q,k)}),dm=Object.keys(p.links).filter(k=>hit(k,p.links[k]).length);
  const names=l=>{const n=l.slice(0,6).map(x=>x.name||x.n).join(', ');return n+(l.length>6?` and ${l.length-6} more`:'')},dif=[];for(const [l,w] of [[dk.filter(k=>k.lay=='inst'),'preset'],[dk.filter(k=>k.lay=='drum'),'kit'],[dl,'set list']])if(l.length)dif.push(`${pl(l.length,w)} ${l.length==1?'has':'have'} the same name as yours but ${l.length==1?'is':'are'} different: ${names(l)}.`);if(dm.length)dif.push(`${pl(dm.length,'MIDI link')} ${dm.length==1?'is':'are'} different from yours.`);
- let use=false;if(dif.length){const a=await choice('IMPORT BACKUP',`${file.name}\n${count(p.kits,p.lists,p.links)}.\n\n${dif.join('\n')}\n\nWhich ones do you want? Nothing else of yours changes.`,['USE THE BACKUP','KEEP MINE']);if(a<0)return null;use=a==0}
- const add=p.kits.filter(k=>!mk(k)||use&&dk.includes(k)),need=new Set(add.flatMap(ownIds));await takeSamples({...p,samples:p.samples.filter(s=>need.has(s.id))});
+ let use=false;if(dif.length&&p.part&&said.has(p.set)){const a=said.get(p.set);if(a<0)return null;use=a==0}else if(dif.length){const a=await choice('IMPORT BACKUP',`${file.name}\n${count(p.kits,p.lists,p.links)}.\n\n${dif.join('\n')}\n\nWhich ones do you want? Nothing else of yours changes.`,['USE THE BACKUP','KEEP MINE']);if(p.part)said.set(p.set,a);if(a<0)return null;use=a==0}
+ const add=p.kits.filter(k=>!mk(k)||use&&dk.includes(k)),here=p.kits.filter(k=>mk(k)&&same(mk(k),k));await takeSamples(only(p,[...add,...here]));
  try{await putKits(add)}catch{await putBack(was);throw bad('full')}
  const empty=!sets.lists.some(l=>l.songs.length);let nl=0;for(const l of p.lists){const m=ml(l);if(m){if(use&&dl.includes(l)){m.songs=l.songs;nl++}}else{sets.lists.push({id:uid(),n:sets.lists.some(x=>x.n==l.n&&x.songs.length)?freeName(l.n):l.n,songs:l.songs});nl++}}
  if(nl&&empty){sets.lists=sets.lists.filter(l=>l.songs.length);sets.cur=sets.lists[0].id;if(p.glide)sets.glide=p.glide}else if(use&&p.glide)sets.glide=p.glide;
  const lk={};for(const [k,v] of Object.entries(p.links)){const h=hit(k,v);if(h.length?!use:links[k])continue;for(const q of h)delete links[q];links[k]=lk[k]=v}
- return {new:add,lists:nl,links:lk,kept:dif.length&&!use,miss:p.missing}}
-const importFiles=files=>one(async()=>{const was=mark(),got=[],same=[],bads=[];let lists=0,back1=false,miss=0,lk={},kept=false;host.wake();
- for(const f of files)try{const p=await readPack(f),r=await(p.kind=='backup'?importBackup:importPreset)(p,f);if(!r)continue;got.push(...r.new);same.push(...r.same||[]);lists+=r.lists||0;Object.assign(lk,r.links);if(r.kept)kept=true;miss+=r.miss;if(p.kind=='backup')back1=true}catch(e){if(!e.told)console.warn(e);bads.push(`"${f.name}" ${WHY[e.told?e.message:'damaged']}`)}
- toast('');if(got.length||back1)settle();
+ return {new:add,same:here,lists:nl,links:lk,kept:dif.length&&!use,miss:p.missing}}
+const importFiles=files=>one(async()=>{const was=mark(),got=[],same=[],bads=[];let lists=0,back1=false,miss=0,lk={},kept=false;const said=new Map(),parts=new Map();host.wake();
+ for(const f of files)try{const p=await readPack(f),r=await(p.kind=='backup'?importBackup:importPreset)(p,f,said);p.sizes.forEach((v,k)=>sizeHint.set(k,v));if(p.part){const q=parts.get(p.set)||{set:p.set,n:p.part[1],got:new Set()};q.got.add(p.part[0]);parts.set(p.set,q)}if(!r)continue;got.push(...r.new);same.push(...r.same||[]);lists+=r.lists||0;Object.assign(lk,r.links);if(r.kept)kept=true;if(!p.part||p.part[0]==1)miss+=r.miss;if(p.kind=='backup')back1=true}catch(e){if(!e.told)console.warn(e);bads.push(`"${f.name}" ${WHY[e.told?e.message:'damaged']}`)}
+ toast('');if(got.length||back1)settle();else if(same.length)ensure();
+ for(let i=same.length-1;i>=0;i--)if(got.some(k=>k.key==same[i].key)||same.findIndex(k=>k.key==same[i].key)<i)same.splice(i,1);
+ const gaps=await openGaps([...got,...same],[...parts.values()]);
  const other=got.find(k=>k.lay!=lay),t=[],news=got.length||lists||Object.keys(lk).length;
  if(back1)t.push(news?`Backup imported: ${count(got,Array(lists),lk)} added or changed.`:kept?'Yours stayed as they are. There was nothing else new in the backup.':'You have all of this backup already.');
- else if(got.length==1)t.push(`Imported "${got[0].name}".${other?` It is a ${kitWord(other.lay)}: you find it in the ${other.lay=='drum'?'DRUM':'INSTRUMENT'} LAYOUT.`:''}`);else if(got.length)t.push(`Imported ${count(got,[],{})}.`);
+ else if(got.length==1)t.push(`Imported "${got[0].name}".${TABLET&&!other?' It is kept in this browser app now: FILES shows it.':''}${other?` It is a ${kitWord(other.lay)}: you find it in the ${other.lay=='drum'?'DRUM':'INSTRUMENT'} LAYOUT.`:''}`);else if(got.length)t.push(`Imported ${count(got,[],{})}.`);
  if(!back1&&same.length)t.push(same.length==1?`You have "${same[0].name}" already, exactly the same.`:`${same.length} were here already, exactly the same.`);
- if(miss)t.push(`${pl(miss,'sample')} ${miss==1?'was':'were'} already missing when the file was made.`);t.push(...bads);
+ if(gaps)t.push(`${pl(gaps,'sample')} to find: choose where ${gaps==1?'it is':'they are'}.`);else if(miss)t.push(`${pl(miss,'sample')} ${miss==1?'was':'were'} already missing when the file was made.`);t.push(...bads);
  if(t.length)news?toast(t.join(' '),'UNDO',()=>putBack(was)):toast(t.join(' '))});
 const pickPack=ext=>{const f=$('#pffile');/* an iPad would grey out files it does not know, so there every file can be picked */f.accept=matchMedia('(pointer:coarse)').matches?'':ext;f.value='';f.click()};
-$('#pffile').addEventListener('change',e=>{const l=[...e.target.files];if(l.length)importFiles(l)});
+/* one choice after the other, so that nothing is lost when an iPad hands the files over in two goes */
+let pfLast=Promise.resolve();$('#pffile').addEventListener('change',e=>{const l=[...e.target.files];if(l.length)pfLast=pfLast.then(()=>importFiles(l)).catch(x=>console.warn(x))});
 
 async function deleteKit(name){const k=kits.find(x=>x.lay==lay&&x.name==name),W=kitWord();if(!k)return;const used=sets.lists.filter(l=>l.songs.some(s=>s.lay==k.lay&&s.kit==name)).length;
  if(await choice(`DELETE THIS ${W.toUpperCase()}?`,`"${name}" will be deleted from the app.${used?` ${used==1?'A set list uses':'Set lists use'} it.`:''} Files you exported stay on your computer.`,[{t:'DELETE',red:1},'CANCEL'])!=0)return;
@@ -3043,18 +3114,122 @@ async function deleteKit(name){const k=kits.find(x=>x.lay==lay&&x.name==name),W=
 $('.plugin').addEventListener('click',e=>{const g=s=>e.target.closest(s);let t;
  if(t=g('[data-qa]'))answer(+t.dataset.qa);
  else if(t=g('[data-fex]'))exportKit(t.dataset.fex);
+ else if(t=g('[data-fgap]')){const k=kits.find(k=>k.lay==lay&&k.name==t.dataset.fgap);if(k)openGaps([k])}
  else if(t=g('[data-fd]'))deleteKit(t.dataset.fd);
  else if(g('[data-fimp]'))pickPack(PACK.preset);
  else if(g('[data-frest]'))pickPack(PACK.backup);
  else if(g('[data-fback]'))backup()});
 
-/* ---- MIDI learn for one control (version 26): right-click, or a finger held still on it for two seconds, opens a small menu.
+/* ---- saving on an iPad (version 28) ----
+   Its browsers have no "save as" window. What they have is the iPad's own share window: "Save to Files" there asks for the folder, also on a drive that is plugged in.
+   Two rules of the iPad: the window opens only straight from a tap, so the file is made first and a second tap hands it over; and every file is read into memory as a whole, so a large one fails.
+   Measured by Ilko on 2026-12-29 in MIDIWeb Browser: one file of 100 MB works, 125 MB does not; twelve files of 46 MB in one go work. So up to "one" bytes it stays one file, above that
+   it becomes files of about "piece" bytes, and "all" is the most that goes through the window in one go. On a computer it is always one file */
+const SHARE={one:9e7,piece:5e7,all:Infinity,least:1.2e7};
+const TOFILE={type:'application/octet-stream'},canShare=()=>{try{return matchMedia('(pointer:coarse)').matches&&!!navigator.share&&!!navigator.canShare?.({files:[new File(['x'],'x'+PACK.preset,TOFILE)]})}catch{return false}};
+let sv=null;/* {name, make, files, done, msg, end} */
+async function shareOut(name,make){sv={name,make,files:null,done:new Set(),msg:'',missing:[]};const s=sv,r=new Promise(r=>s.end=r);toast('');shareWin();await sharePrep(s);return r}
+async function sharePrep(s){s.files=null;s.done.clear();shareWin();try{const p=await s.make({one:SHARE.one,piece:SHARE.piece});if(sv!=s)return;s.missing=p.missing;s.size=p.size;s.files=p.files.map(f=>new File([f.blob],f.name,TOFILE))}catch(e){if(sv==s){sv=null;shareWin();s.end(null);writeErr(e)}return}shareWin()}
+/* the files that go with the next tap */
+const shareNext=s=>{const l=[];let n=0;for(const f of s.files)if(!s.done.has(f)){if(l.length&&n+f.size>SHARE.all)break;l.push(f);n+=f.size}return l};
+function shareWin(){const w=$('#savew'),s=sv;w.hidden=!s;if(!s)return;const l=s.files,n=l?.length,x=l?shareNext(s):[],k=l?l.indexOf(x[0])+1:0;
+ w.innerHTML=`<div class="ph"><span class="t" id="svtitle">SAVE "${esc(s.name)}"</span><button type="button" class="x" aria-label="Close">✕</button></div>
+ <p>${!l?'Getting it ready…':`Tap SAVE. The iPad asks what to do with the file: choose <b>Save to Files</b>, then the folder you want.${n>1?` It is too large for the iPad to save in one piece, so it comes as ${n} files. Keep them together: to open it again, choose all of them.`:''}`}</p>
+ ${n>1?`<div class="svl">${l.map(f=>`<div class="${s.done.has(f)?'ok':x.includes(f)?'nx':''}"><span>${esc(f.name)}</span><em>${s.done.has(f)?'✓ saved':fsize(f.size)}</em></div>`).join('')}</div>`:''}
+ ${s.msg?`<p class="svm">${esc(s.msg)}</p>`:''}<div class="surebtns"><button class="btn" data-svx>${s.done.size?'STOP HERE':'CANCEL'}</button><button class="btn on" data-svgo${l?'':' disabled'}>${!l?'ONE MOMENT…':n==1?`SAVE (${fsize(s.size)})`:x.length==n?`SAVE ALL ${n} FILES`:x.length>1?`SAVE FILES ${k} TO ${k+x.length-1} OF ${n}`:`SAVE FILE ${k} OF ${n}`}</button></div>`}
+/* nothing may come between the tap and share(), otherwise the iPad refuses */
+function shareGo(){const s=sv;if(!s?.files)return;const l=shareNext(s);let p;try{p=navigator.share({files:l})}catch(e){p=Promise.reject(e)}
+ p.then(()=>{if(sv!=s)return;l.forEach(f=>s.done.add(f));s.msg='';if(s.done.size<s.files.length){shareWin();return}
+   sv=null;shareWin();s.end({name:s.files.length>1?s.name:s.files[0].name,size:s.size,missing:s.missing,where:s.files.length>1?` It is ${s.files.length} files, in the folder you chose.`:' It is in the folder you chose.'})},
+  e=>{if(sv!=s||e.name=='InvalidStateError')return;const big=/read/i.test(e.message)||e.name=='DataError';if(!big&&e.name!='AbortError')console.warn(e);
+   if(!big){s.msg=e.name=='AbortError'?'Not saved yet. Tap SAVE to open the window again.':e.name=='NotAllowedError'?'The iPad wants one more tap.':'The iPad could not take this file. Try again, or export without the samples.';shareWin();return}
+   /* too much at once: first one file at a time, then smaller files */
+   if(l.length>1){SHARE.all=0;s.msg='That was too much at once for the iPad. Now the files go one by one.';shareWin();return}
+   const m=Math.min(SHARE.piece,l[0].size)/2;if(s.done.size||m<SHARE.least){s.msg='The iPad has not enough memory for this file right now. Close other apps and try again, or export without the samples.';shareWin();return}
+   SHARE.one=SHARE.piece=m;s.msg='That was too large for the iPad. It is in smaller files now: tap SAVE again.';sharePrep(s)})}
+function shareEnd(){const s=sv;if(!s)return;sv=null;shareWin();s.end(null);if(s.done.size)toast(`Stopped: ${s.done.size} of ${s.files.length} files are saved. The samples in the others are not.`)}
+$('#savew').addEventListener('click',e=>{if(e.target.closest('[data-svgo]'))shareGo();else if(e.target.closest('[data-svx]'))shareEnd()});
+
+/* ---- missing samples (version 28), as in a DAW: a list of what is missing, a folder is chosen, what is found is linked again, the rest stays on the list for the next folder ----
+   A sample is known by its id, the SHA-1 of the file, so the right one is recognised for certain, even under another name. In this order:
+   preset and backup files (they hold samples), a file of the same name, any sound file of the same size, a SoundFont with the same instrument.
+   A file with the right name but other contents is used only after a question; it gets its own id, and the presets are changed to it.
+   The SFZ file itself is not needed: everything it says is in the preset */
+let gap=null;/* {ks: the kits it is about, or null for what is on screen, l: the list, first: how many at the start, busy, note, parts} */
+const sizeHint=new Map(),shaOf=async b=>[...new Uint8Array(await crypto.subtle.digest('SHA-1',b))].map(x=>x.toString(16).padStart(2,'0')).join(''),isSha=id=>/^[0-9a-f]{40}$/.test(id),fkey=n=>String(n).normalize('NFC').toLowerCase();
+/* every slot whose sample is nowhere: {id, f, c: strip, k: name of the kit} */
+async function gapList(ks){const have=new Set(await store.keys('samples').catch(()=>[])),o=[],seen=new Set();
+ for(const [k,l] of ks?ks.map(k=>[k.name,back(k.data).strips]):[[null,[...st[lay],...st[lay=='drum'?'inst':'drum']]]])for(const c of l)for(const s of c.slots)if(s?.id&&s.id[1]!=':'&&!have.has(s.id)&&!(ks?false:meta.has(s.id))){const q=k+c.uid+s.id;if(!seen.has(q)){seen.add(q);o.push({id:s.id,f:s.f,c,k})}}
+ return o}
+/* On an iPad only files can be chosen, many at once: MIDIWeb lets one pick a folder but gives the page nothing (tried 2026-12-29) */
+/* a preset saved as several files, and not all of them were opened: which ones are lacking */
+const lack=p=>{const l=span(1,p.n).filter(i=>!p.got.has(i));return `This was saved as ${p.n} files. ${l.length==1?'File':'Files'} ${l.length>1?l.slice(0,-1).join(', ')+' and '+l.at(-1):l[0]} ${l.length==1?'was':'were'} not opened.`};
+const gapIds=l=>new Set(l.map(x=>x.id)).size;
+/* opens the window if something is missing. Gives the number of samples */
+async function openGaps(ks=null,parts=[]){const l=await gapList(ks);if(!l.length){/* a file opened meanwhile may have brought what the window lists */if(gap?.l.length){const have=new Set(await store.keys('samples').catch(()=>[]));gap.l=gap.l.filter(x=>!have.has(x.id));gapWin()}return 0}const more=parts.filter(p=>p.got.size<p.n);
+ const g=gap={ks:ks&&ks.map(k=>k.key),l,first:gapIds(l),busy:'',note:'',parts:more};gapWin();
+ /* folders the app may look into already are tried without asking */
+ if(lib.roots.length)(async()=>{for(const r of [...lib.roots]){if(gap!=g||!g.l.length)return;if(!await lib.allowed(r))continue;try{await gapSearch(g,await lib.files(r),r.name,true)}catch(e){console.warn(e)}}})().finally(()=>{if(gap==g){g.busy='';gapWin()}});
+ return g.first}
+function gapWin(){const w=$('#gaps'),g=gap;w.hidden=!g;if(!g){w._h='';return}const n=gapIds(g.l),by=new Map(),one=g.ks&&g.ks.length==1?g.ks[0].split('|').slice(1).join('|'):'';
+ for(const x of g.l){const k=(x.k||'')+'|'+x.c.uid;by.has(k)?by.get(k).l.push(x):by.set(k,{x,l:[x]})}
+ const src=c=>c.src?esc(c.src):'',h=`<div class="ph"><span class="t" id="gptitle">${n?'MISSING SAMPLES'+(n<g.first?` · ${g.first-n} OF ${g.first} FOUND`:''):'ALL SAMPLES FOUND'}</span><button class="x" aria-label="Close">✕</button></div>
+ ${n?`<p>${pl(n,'sample')} ${one?`of "${esc(one)}" `:''}${n==1?'is':'are'} not in the app. ${TABLET?`Tap CHOOSE FILES, go into the folder ${n==1?'it is':'they are'} in, on this iPad or on a drive, and select all the files there. Files that are not needed do no harm.`:`Choose the folder ${n==1?'it is':'they are'} in, on this computer or on a drive; the folders inside it are searched too.`} What is not found stays on this list, so you can look in another place.${g.parts.length?` <b>${g.parts.map(lack).join(' ')} Choose ${g.parts.length==1&&g.parts[0].n-g.parts[0].got.size==1?'it':'them'} with CHOOSE FILES.</b>`:''}</p>
+ <div class="gl">${[...by.values()].map(({x,l})=>`<div class="gh"><b>${esc(x.c.n)}</b>${x.k&&!one?`<i>${esc(x.k)}</i>`:''}<span>${src(x.c)}</span><em>${l.length} missing</em></div><div class="gf">${l.slice(0,300).map(y=>`<span title="${esc(y.f)}">${esc(y.f)}</span>`).join('')}${l.length>300?`<span>and ${l.length-300} more</span>`:''}</div>`).join('')}</div>`:`<p class="gok">✓ ${g.first==1?'The sample is':`All ${g.first} samples are`} linked again and kept in the app.</p>`}
+ <div class="gs">${g.busy?esc(g.busy):esc(g.note)}</div>
+ <div class="surebtns${TABLET?'':' g3'}">${n?`<button class="btn" data-gpx>LATER</button><button class="btn${TABLET?' on':''}" data-gpf${g.busy?' disabled':''}>CHOOSE FILES</button>${TABLET?'':`<button class="btn on" data-gpd${g.busy?' disabled':''}>CHOOSE FOLDER</button>`}`:`<span></span>${TABLET?'':'<span></span>'}<button class="btn on" data-gpx>DONE</button>`}</div>`;
+ if(w._h==h)return;const y=w.querySelector('.gl')?.scrollTop||0;w.innerHTML=w._h=h;const q=w.querySelector('.gl');if(q)q.scrollTop=y}
+/* looks through files [{name, path, file()}] */
+async function gapSearch(g,files,from,quiet){
+ const want=new Map();for(const x of g.l){const q=want.get(x.id)||{names:new Set(),sf:new Set(),size:sizeHint.get(x.id)};q.names.add(fkey(x.f));if(/^SF2 · /.test(x.c.src||''))q.sf.add(x.c.src);want.set(x.id,q)}
+ const n0=want.size,stop=()=>gap!=g,other=new Map(),cache=new Map();let full=false;
+ const say=t=>{g.busy=t;if(!stop())gapWin()},put=async(id,buf)=>{try{await store.put('samples',{key:id,blob:new Blob([buf])})}catch(e){full=true;throw e}sizeOf.set(id,buf.byteLength);want.delete(id)};
+ say(`Looking through ${pl(files.length,'file')}${from?` in "${from}"`:''}…`);await new Promise(r=>setTimeout(r));
+ const got=()=>`Looking… ${n0-want.size} of ${n0} found`;
+ try{
+ /* 1. preset and backup files */
+ for(const f of files.filter(isPack)){if(!want.size||stop())break;try{const p=await readPack(await f.file()),q=p.part&&g.parts.find(q=>q.set==p.set),l=p.samples.filter(s=>want.has(s.id));if(q)q.got.add(p.part[0]);if(l.length){await takeSamples({...p,samples:l});for(const s of l){sizeOf.set(s.id,s.blob.size);want.delete(s.id)}}}catch(e){if(e.message=='full'){full=true;throw e}}}
+ /* 2. the same name. Of several, those whose folder is named in the source of the instrument come first */
+ const by=new Map();for(const f of files){const k=fkey(f.name);by.has(k)?by.get(k).push(f):by.set(k,[f])}
+ const read=async f=>{const b=await (await f.file()).arrayBuffer();return {b,h:await shaOf(b)}};
+ await pool([...want],async([id,q])=>{if(stop())return;for(const f of [...q.names].flatMap(n=>by.get(n)||[])){if(!want.has(id)||stop())return;let x;try{x=await read(f)}catch{continue}
+   if(x.h==id||!isSha(id)){await put(id,x.b);say(got());return}/* it may still be one of the others: names like C3.wav come more than once */if(want.has(x.h)){await put(x.h,x.b);say(got())}else if(!other.has(id))other.set(id,[f,x.h])}},3);
+ /* 3. another name, the same size and contents */
+ const sizes=new Map();for(const [id,q] of want)if(q.size&&isSha(id))sizes.set(q.size,1);
+ if(sizes.size&&!stop())await pool(files.filter(f=>AUD.test(f.name)),async f=>{if(!want.size||stop())return;try{const x=await f.file();if(!sizes.has(x.size))return;const b=await x.arrayBuffer(),h=await shaOf(b);if(want.has(h)){await put(h,b);say(got())}}catch(e){if(full)throw e}},4);
+ /* 4. SoundFonts: the instrument of that name, its samples made again */
+ if([...want.values()].some(q=>q.sf.size))for(const f of files.filter(f=>/\.sf[23]$/i.test(f.name))){if(!want.size||stop())break;try{const sf=await openSf2(await f.file());
+   for(const p of sf.presets){if(stop()||![...want.values()].some(q=>[...q.sf].some(s=>s=='SF2 · '+p.name||s.startsWith(`SF2 · ${p.name} (`))))continue;const names=new Set([...want.values()].flatMap(q=>[...q.names]));
+    for(const j of sf2Slots(sf,p).jobs){if(!names.has(fkey(j.f)))continue;const b=await j.file.arrayBuffer(),h=await shaOf(b);if(want.has(h)){await put(h,b);say(got())}}}}catch(e){if(full)throw e}}
+ }catch(e){console.warn(e);if(full)toast('This browser has no storage left for more samples.')}
+ for(const id of [...other.keys()])if(!want.has(id))other.delete(id);
+ /* 5. right name, other contents */
+ if(other.size&&!full&&!quiet&&!stop()){const l=[...other],nm=l.slice(0,4).map(([,[f]])=>f.name).join(', ')+(l.length>4?` and ${l.length-4} more`:'');
+  if(await choice('SAME NAME, OTHER SOUND',`${l.length==1?'One file has':l.length+' files have'} the right name but ${l.length==1?'is':'are'} not the same recording as in the preset, perhaps another version or quality:\n${nm}\n\nUse ${l.length==1?'it':'them'} anyway?`,['USE '+(l.length==1?'IT':'THEM'),'LEAVE OUT'])==0){const to=new Map();
+   try{for(const [id,[f,h]] of l){const b=await (await f.file()).arrayBuffer();await store.put('samples',{key:h,blob:new Blob([b])});sizeOf.set(h,b.byteLength);to.set(id,h);want.delete(id)}}catch(e){console.warn(e);toast('This browser has no storage left for more samples.')}await gapSwap(to)}}
+ g.l=g.l.filter(x=>want.has(x.id));const n=n0-want.size;g.busy='';if(!quiet||n)g.note=n?`${pl(n,'sample')} found in ${from?`"${from}"`:pl(files.length,'file')}.${want.size?` ${want.size} still missing.`:''}`:`Nothing found in ${from?`"${from}"`:pl(files.length,'file')}. Try another folder.`;
+ if(TABLET&&want.size&&!quiet)g.note=`${pl(files.length,'file')} arrived from the iPad, ${pl(n,'sample')} found. ${want.size} still missing: tap CHOOSE FILES again for the rest. What was found is kept.`;/* the iPad's window sometimes hands over fewer files than were ticked: 42 or only 1 of 43 (tried 2026-12-29) */
+ g.parts=g.l.length?g.parts.filter(p=>p.got.size<p.n):[];if(!stop())gapWin();if(n){await ensure();preload();if(open)voice()}if(filesOpen){filesSig='';filesWin()}}
+/* other samples in place of the old ones: in every preset that uses them and on the screen */
+async function gapSwap(to){if(!to.size)return;const sw=l=>{for(const c of l)for(const s of c.slots)if(s&&to.has(s.id))s.id=to.get(s.id)},same0=!changed();
+ for(const k of [...kits]){if(![...to.keys()].some(i=>k.data.includes(`"id":"${i}"`)))continue;const n={...k,data:k.data.replace(/"id":"([\w-]+)"/g,(m,i)=>to.has(i)?`"id":"${to.get(i)}"`:m)};await store.put('kits',n).catch(()=>{});kits[kits.indexOf(k)]=n;bases.delete(k.key)}
+ for(const l of ['drum','inst'])sw(st[l]);if(same0)now=shot();all();commit()}
+const gapFiles=(l,from)=>{const g=gap;if(!g||!l.length)return;host.wake();gapSearch(g,l,from).catch(e=>{console.warn(e);g.busy='';g.note='These files could not be read.';gapWin()})};
+const asEntry=f=>({name:f.name,path:f.webkitRelativePath||f.path||f.name,file:async()=>f});
+$('#gapdir').addEventListener('change',e=>{const l=[...e.target.files];gapFiles(l.map(asEntry),(l[0]?.webkitRelativePath||'').split('/')[0])});
+$('#gapfiles').addEventListener('change',e=>gapFiles([...e.target.files].map(asEntry),''));
+$('#gaps').addEventListener('click',e=>{const g=s=>e.target.closest(s);
+ if(g('[data-gpx]'))close();
+ else if(g('[data-gpf]')){const f=$('#gapfiles');f.value='';f.click()}
+ else if(g('[data-gpd]')){const old=()=>{const f=$('#gapdir');f.value='';f.click()},me=gap;if(!lib.can())old();else lib.pickDir().then(async r=>{if(gap!=me)return;me.busy=`Looking in "${r.name}"…`;gapWin();gapFiles(await lib.files(r),r.name)},e=>{if(e.name!='AbortError'){console.warn(e);old()}})}});
+
+/* ---- MIDI learn for one control (version 26): right-click, or a finger held still on it for 1.2 seconds, opens a small menu.
    It works for everything that can be linked, and for every round knob: the effects and the windows too. The MIDI LEARN buttons stay as they are.
    Names of links, besides those in ui.js: x0.level is LEVEL of effect 1, whatever effect is there (MIX of the modulation counts as LEVEL);
    3.r1 a knob in a window of instrument 4: h high cut, y dynamics, r Rotary, s LOOP SUSTAIN, g shimmer, p PAD HOLD, e2g band 3 GAIN of the equalizer */
 const WK={h:'hc',y:'dyn',r:'r',s:'s',g:'sh',p:'p'},winKnob=k=>{let m;return (m=/^([hyrsgp])(\d)$/.exec(k))?WK[m[1]]+'.'+m[2]:(m=/^e(\d)([fgq])$/.exec(k))?`eq.${m[1]}.${m[2]}`:''};
 const fxKey=l=>l=='MIX'?'level':l.toLowerCase().replace(/[^a-z]/g,''),fxAt=(n,k)=>FXT[fx[n].t][1].findIndex(d=>fxKey(d[0])==k);
-const HOLD_LEARN=2000,HOLD_MOVED=8;
+const HOLD_LEARN=1200,HOLD_MOVED=8;
 let qL=null;/* the menu: {id, wait: waiting for the controller, done} */
 /* the control under the mouse or finger, as the name of its link, or '' */
 function linkAt(el){const g=s=>el.closest?.(s),P=lay=='drum'?'d':'',on=P+cur+'.';let t;if(!g('.plugin'))return '';
@@ -3116,7 +3291,7 @@ for(const t of ['pointerup','pointercancel'])document.addEventListener(t,e=>{if(
 /* letting go after a long press must not also work the button */
 document.addEventListener('click',e=>{if(eatClick&&!qL?.el.contains(e.target)){eatClick=false;e.preventDefault();e.stopImmediatePropagation()}},true);
 document.addEventListener('contextmenu',e=>{if(qL?.el.contains(e.target)){e.preventDefault();return}const id=linkAt(e.target),pic=picAt(e.target);if(!id&&pic==null)return;e.preventDefault();
- /* a finger also sends this, much earlier: there the two seconds count */
+ /* a finger also sends this, much earlier: there the 1.2 seconds count */
  if((e.pointerType||lastType)!='mouse'||learning())return;if(pic!=null){panelOpen(pic);return}quickStart(id,press?.id==id?press.back:null,e.clientX,e.clientY,padSet(e.target))},true);
 document.addEventListener('keydown',e=>{if(e.key=='Escape'&&qL){e.preventDefault();e.stopImmediatePropagation();quickClose()}},true);
 addEventListener('blur',pressEnd);
@@ -3131,7 +3306,7 @@ function farKnob(id,v,o,i){const [I,k]=id.split('.');let w,c;
  if(i!=cur)return;if(w[0]=='h'){if(open)hcBox();return}if(w[0]=='e'){if(eqOpen)eqDraw();return}
  $$(`[data-x="${w}"]`).forEach(e=>e.innerHTML=xi(w));if(w[0]=='s'&&w[1]=='.'&&modOpen=='hold')susDraw()}
 
-/* ---- the pop-up of one instrument in LIVE VIEW (version 27): right-click its picture, or hold a finger on it for two seconds ----
+/* ---- the pop-up of one instrument in LIVE VIEW (version 27): right-click its picture, or hold a finger on it for 1.2 seconds ----
    It opens in the middle, moves by its title bar and stays open while playing; the faders, MUTE and SOLO around it go on working. panelFor is the instrument's uid, so it follows the
    instrument when strips move. All its controls are the ones of the instrument strip, with the same data- names, so they work and link to MIDI in the same way */
 let panelFor=null;
@@ -3455,7 +3630,7 @@ async function applySf2(){
  const x=s2.x,p=s2.sf?.presets[s2.sel],cu=ch().uid;if(!x?.slots.length)return;sf2Open=false;all();
  if(!await loadAll(x.jobs))return;const c=[...st.inst].find(c=>c.uid==cu);if(!c)return;
  const l=x.slots.filter(y=>y.job.id).map(({job,...y})=>({...y,id:job.id}));if(!l.length)return;
- c.slots=l;c.rs=0;delete c.sfz;c.src='SF2 · '+p.name;c.off.clear();c.from=Math.min(...l.map(y=>y.lo));c.to=Math.max(...l.map(y=>y.hi));
+ c.slots=l;c.rs=0;delete c.sfz;c.src=`SF2 · ${p.name} (${s2.name})`;c.off.clear();c.from=Math.min(...l.map(y=>y.lo));c.to=Math.max(...l.map(y=>y.hi));
  c.att=Math.min(1,Math.sqrt(x.att/5));c.rel=Math.min(1,Math.sqrt(x.rel/8));
  $('#list').scrollTop=0;all();commit()}
 
