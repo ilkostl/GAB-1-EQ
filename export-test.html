@@ -34,7 +34,7 @@ table{border-collapse:collapse;width:100%;font-size:15px}td{border-top:1px solid
 <p id="info"></p>
 <div class="row"><button id="clear">CLEAR RESULTS</button></div>
 </main><script>
-const $=s=>document.querySelector(s),MB=1048576,CH=4*MB,SIZES=[5,50,75,100,125,150],PARTS=[[3,50],[6,50],[12,46]];
+const $=s=>document.querySelector(s),MB=1048576,CH=4*MB,SIZES=[5,50,75,100,125,150],PARTS=[[3,50],[6,50],[12,46],[15,50],[20,50]];
 let file=null,size='',busy=false,log=[];
 /* results: kept in the address only, never in the browser's storage */
 try{log=JSON.parse(decodeURIComponent(location.hash.slice(1)))||[];if(!Array.isArray(log))log=[]}catch(e){log=[]}
