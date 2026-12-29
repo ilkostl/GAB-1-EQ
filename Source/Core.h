@@ -31,16 +31,37 @@ public:
     void putSession (const juce::String&);              // what the page needs to draw everything again
     juce::String getSession() const { const juce::ScopedLock l (lock); return session; }
 
-    // loading answers with { id, n, bytes }, or with { missing: path } or { bad: true }
+    void messages (const juce::Array<juce::var>&);      // several at once: a project saved meanwhile has all of them or none
+    juce::var pads() const;                             // the keys of the pads that are held, by strip
+
+    // A sample is known by the SHA-1 of its file, as in the web app (version 0.1.0 used names of its own, which stay valid).
+    // loading answers with { id, n, bytes, wv, al, top }, or with { missing: path } or { bad: true }
     void ensure (const juce::String& id, Done);         // a sample that was used before
     void addFile (const juce::File&, Done);
-    void addBytes (const juce::String& name, const juce::MemoryBlock&, Done);
+    void addBytes (const juce::String& name, const juce::MemoryBlock&, Done, const juce::String& as = {});
+    void relink (const juce::String& id, const juce::File&); // a sample that was missing has been found here
+    void sizes (const juce::Array<juce::var>& ids, Done);    // of the files, -1 for a missing one
+    void known (Done);                                  // every sample whose file is there
+    void shaOf (const juce::File&, Done);
+    void modern (const juce::Array<juce::var>& ids, Done);   // { name of version 0.1.0: SHA-1 }
+    void unpack (const juce::File&, juce::int64 from, juce::int64 size, const juce::String& id, Done); // out of a preset file. Answers "", "damaged" or "full"
+    void writePack (const juce::File& to, const juce::String& head, const juce::Array<juce::var>& ids, Done); // a preset or backup file. Answers { size } or { error }
+    void forget (const juce::String& id);               // only a copy in the app's own folder that was made just now
+    void background (std::function<void()>);
+
+    static juce::var misc (const juce::String& key);    // io, sets, view and library: small files in the app's folder
+    static bool putMisc (const juce::String& key, const juce::var&);
 
     juce::var kits();
     bool putKit (const juce::var&);
     void deleteKit (const juce::String& key);
     juce::var getLinks();
     void putLinks (const juce::var&);
+
+    // The standalone app hears its keyboards one by one. Notes that are for the instruments go on to `play`
+    void fromDevice (const juce::String& device, const juce::MidiMessage&, const std::function<void (const juce::MidiMessage&)>& play);
+    void setMuted (const juce::StringArray&);           // devices that do not play notes
+    void useDevices() { byDevice = true; }
 
     std::function<void (const juce::String&, const juce::var&)> toPage; // set while the window is open
     std::function<void()> changed, reloaded;                            // the project has something new to save; another project came in
@@ -61,7 +82,7 @@ private:
     //------------------------------------------------------------------------------------------------ queue to the audio thread
     struct Cmd
     {
-        enum T { sample, unload, strip, drop, fx, master, on, off, hit, slot, slotOff, sus, cc, aft, bend, panic } t = panic;
+        enum T { sample, unload, strip, drop, fx, master, on, off, hit, slot, slotOff, sus, cc, aft, bend, panic, swap, padGo, pad } t = panic;
         int id = -1, n = 0, v = 0, ch = 0;
         double x = 0;
         bool flag = false;
@@ -70,6 +91,8 @@ private:
         std::shared_ptr<const StripP> p;
         std::shared_ptr<const ZoneSet> z;
         std::shared_ptr<const SfzX> sfz;
+        std::shared_ptr<Shimmer> sh;
+        std::shared_ptr<EffectSet> set;
         FxParams f;
     };
     static constexpr uint32_t QN = 4096;
@@ -94,7 +117,7 @@ private:
 
     //------------------------------------------------------------------------------------------------ and back
     struct Peaks { int n = 0, id[128], voices = 0; float pk[128], master = 0; };
-    struct Raw { uint8_t d[3]; };
+    struct Raw { uint8_t d[3]; int16_t dev; };      // dev: number in devices, -1: from the host
     juce::AbstractFifo peakQ { 16 }, hitQ { 512 }, midiQ { 4096 };
     std::vector<Peaks> peaks { 16 };
     std::vector<Hit> hits { 512 };
@@ -103,12 +126,16 @@ private:
     bool quiet = true;                                  // the page has been told that nothing sounds
     juce::uint32 lastCollect = 0;
     void midi (const juce::MidiMessage&);
+    bool forControl (int status, int channel, int n, int v) const; // linked, being learnt, or the key of a pad
+    juce::CriticalSection deviceLock;                   // never taken by the audio thread
+    juce::StringArray devices, muted;
+    std::atomic<bool> byDevice { false };
     void report();
     void timerCallback() override;
 
     //------------------------------------------------------------------------------------------------ what is set
     mutable juce::CriticalSection lock;
-    struct StripM { int sid = 0; bool seen = true; juce::var p, z, x; };
+    struct StripM { int sid = 0; bool seen = true, made = false, glow = false; int pad = -1, oct = 0; juce::var p, z, x; }; // made, glow: the engine has its Strip and Shimmer
     std::map<juce::String, StripM> strips;              // by the page's own ids
     std::map<int, juce::String> uids;
     int nextSid = 0;
@@ -124,17 +151,25 @@ private:
     void setState (const juce::var&);
 
     // Controllers that are linked to a knob or button. The page moves what they are linked to while it is there, otherwise control()
-    // does. The table lets the audio thread know which ones are not for the instruments. 1: control of a strip, 2: master
+    // does. The table lets the audio thread know which ones are not for the instruments. 1: control of an instrument, 2: of master,
+    // effects or scenes, 4: of a drum
     std::atomic<uint8_t> linked[2][16][128];
     std::atomic<int> learning { 0 };                    // 1: the page waits for a controller, 2: or a key, 3: links are resting
-    int instCount = 1;
+    int instCount = 1, drumCount = 0;
+    std::atomic<juce::uint32> padKeys[128];             // which channels choose the key of a pad with this note
+    juce::var zones;                                    // the same as the page says it: [from, to, channel or 0]
+    void readZones();
     bool pageHere = false, pageReady = false, pageStale = false; // it has begun; it has sent everything; it still shows another project
     juce::var closed;                                   // the session, opened up, while control() works on it
-    std::atomic<bool> closedDirty { false };
+    std::atomic<bool> closedDirty { false }, linksDirty { false };
     std::map<juce::String, double> pressed;
     void readLinks();
     void control (const Raw&);
     void apply (const juce::String& id, const juce::var& link, int v, bool note);
+    void padPress (int inst, int key);
+    void applyFx (int slot);
+    bool offIsPress (const juce::String& id, const juce::var& link, double at);
+    void writeLinks();
 
     //------------------------------------------------------------------------------------------------ samples
     struct Src
@@ -147,7 +182,11 @@ private:
     };
     std::map<juce::String, Src> src;
     int nextSlot = 0;
-    std::atomic<int> loading { 0 };
+    std::atomic<int> loading { 0 }, jobs { 0 };
+    std::map<juce::String, juce::String> shas, ownFiles; // of files read before; what is in the app's own folder
+    juce::Time ownSeen;
+    juce::String find (const juce::String& id);         // where its file is, or empty; with lock
+    juce::File store (const juce::String& id, const juce::MemoryBlock& head) const;
     std::map<juce::String, Pair> pairs;
     juce::AudioFormatManager formats;
     struct Loader { juce::ThreadPool pool { juce::ThreadPoolOptions{}.withThreadName ("Sampler loader").withNumberOfThreads (juce::jlimit (2, 6, juce::SystemStats::getNumCpus() / 2)) }; };
