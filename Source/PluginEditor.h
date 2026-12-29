@@ -6,8 +6,10 @@
 struct StandaloneLink
 {
     std::function<void()> settings;          // opens the audio settings
-    std::function<juce::var()> status;       // { snd, sc, midi, mc, mt }
-    std::function<void (const juce::MidiMessage&)> play; // as if it came from a keyboard, for tests
+    std::function<juce::var()> status;       // { ok, lat, ins, mouts }: is there sound, the delay, the MIDI devices that are connected
+    std::function<juce::var (const juce::var&)> audio; // changes the sound card ({ type }, { out }, { rate }, { buf }, { panel }) and answers what there is to choose from
+    std::function<void (const juce::String&, const juce::MidiMessage&)> midiOut; // to a controller, for its lights
+    std::function<void (const juce::String&, const juce::MidiMessage&)> play; // as if it came from this device, for tests
     static StandaloneLink& get() { static StandaloneLink s; return s; }
 };
 
@@ -45,7 +47,9 @@ private:
     std::optional<Web::Resource> resource (const juce::String& path);
     void pick (const juce::String& kind, gab::Core::Done);
     juce::var entry (const juce::File&, const juce::String& rel);
-    void list (const juce::File&, juce::Array<juce::var>&);
+    const juce::File* file (const juce::var& number) const;
+    void listLater (const juce::Array<juce::File>&, gab::Core::Done, bool dropped = false);
+    void saveWhere (const juce::String& name, const juce::String& ext, gab::Core::Done);
     void timerCallback() override;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (GabEditor)

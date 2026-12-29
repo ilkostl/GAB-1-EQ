@@ -17,7 +17,7 @@ struct Window : StandaloneFilterWindow
     }
 };
 
-class App final : public JUCEApplication, private AudioProcessorListener, private Timer
+class App final : public JUCEApplication, private AudioProcessorListener, private MidiInputCallback, private Timer
 {
 public:
     App()
@@ -40,9 +40,16 @@ public:
         auto holder = std::make_unique<StandalonePluginHolder> (settings.getUserSettings(), false, String(), &first, Array<StandalonePluginHolder::PluginInOuts>(), true);
         holder->processor->addListener (this);
         StandaloneLink::get().settings = [] { if (auto* h = StandalonePluginHolder::getInstance()) h->showAudioSettingsDialog(); };
-        StandaloneLink::get().status = [] { return status(); };
-        StandaloneLink::get().play = [] (const MidiMessage& m) { if (auto* h = StandalonePluginHolder::getInstance()) h->player.getMidiMessageCollector().addMessageToQueue (m.withTimeStamp (Time::getMillisecondCounterHiRes() * .001)); };
-        const auto* sampler = dynamic_cast<GabSampler*> (holder->processor.get());
+        StandaloneLink::get().status = [this] { return statusNow(); };
+        StandaloneLink::get().audio = [] (const var& a) { return audio (a); };
+        StandaloneLink::get().midiOut = [this] (const String& d, const MidiMessage& m) { send (d, m); };
+        StandaloneLink::get().play = [this] (const String& d, const MidiMessage& m) { hear (d.isEmpty() ? String ("Test keyboard") : d, m.withTimeStamp (Time::getMillisecondCounterHiRes() * .001)); };
+        auto* sampler = dynamic_cast<GabSampler*> (holder->processor.get());
+        // every device is heard on its own, so that a controller can be told from the keyboard; hear() hands the notes on
+        core = &sampler->core;
+        core->useDevices();
+        holder->deviceManager.removeMidiInputDeviceCallback ({}, &holder->player);
+        holder->deviceManager.addMidiInputDeviceCallback ({}, this);
         const int w = sampler->core.width, h = sampler->core.height; // the window is made with JUCE's thicker title bar, which would add to them
         window = std::make_unique<Window> (getApplicationName(), std::move (holder));
         if (auto* e = window->getAudioProcessor()->getActiveEditor()) e->setSize (jlimit (760, 2600, w), jlimit (500, 1800, h));
@@ -59,7 +66,8 @@ public:
     {
         stopTimer();
         StandaloneLink::get() = {};
-        if (window != nullptr) window->pluginHolder->processor->removeListener (this);
+        if (window != nullptr) { window->pluginHolder->deviceManager.removeMidiInputDeviceCallback ({}, this); window->pluginHolder->processor->removeListener (this); }
+        core = nullptr; mouts.clear();
         window = nullptr;
         settings.saveIfNeeded();
     }
@@ -81,30 +89,76 @@ private:
         settings.saveIfNeeded();
     }
 
-    static var status()
+    //---------------------------------------------------------------------------------------------- MIDI, device by device
+    void handleIncomingMidiMessage (MidiInput* from, const MidiMessage& m) override { hear (from != nullptr ? from->getName() : String (), m); }
+    void hear (const String& device, const MidiMessage& m)
+    {
+        if (core != nullptr) core->fromDevice (device, m, [] (const MidiMessage& x) { if (auto* h = StandalonePluginHolder::getInstance()) h->player.getMidiMessageCollector().addMessageToQueue (x); });
+    }
+    void send (const String& device, const MidiMessage& m)
+    {
+        auto& o = mouts[device];
+        if (o == nullptr) for (const auto& d : MidiOutput::getAvailableDevices()) if (d.name == device) { o = MidiOutput::openDevice (d.identifier); break; }
+        if (o != nullptr) o->sendMessageNow (m);
+    }
+
+    //---------------------------------------------------------------------------------------------- what the page shows and changes
+    static double delay (AudioIODevice& d) { const double sr = d.getCurrentSampleRate(); return sr > 0 ? (d.getCurrentBufferSizeSamples() + jmax (0, d.getOutputLatencyInSamples())) / sr * 1000 : 0; }
+    static var strings (const StringArray& l) { Array<var> a; for (const auto& s : l) a.add (s); return a; }
+    var statusNow()
     {
         auto* o = new DynamicObject();
         const var v (o);
         auto* h = StandalonePluginHolder::getInstance();
         if (h == nullptr) return v;
         auto& dm = h->deviceManager;
-        if (auto* d = dm.getCurrentAudioDevice(); d != nullptr && d->isOpen())
+        auto* d = dm.getCurrentAudioDevice();
+        const bool ok = d != nullptr && d->isOpen();
+        o->setProperty ("ok", ok);
+        o->setProperty ("lat", ok ? roundToInt (delay (*d) * 10) / 10.0 : 0.0);
+        StringArray in, out;
+        for (const auto& i : MidiInput::getAvailableDevices()) if (dm.isMidiInputDeviceEnabled (i.identifier)) in.addIfNotAlreadyThere (i.name);
+        for (const auto& i : MidiOutput::getAvailableDevices()) out.addIfNotAlreadyThere (i.name);
+        for (auto i = mouts.begin(); i != mouts.end();) if (out.contains (i->first) && i->second != nullptr) ++i; else i = mouts.erase (i); // unplugged: opened again when it is back
+        o->setProperty ("ins", strings (in)); o->setProperty ("mouts", strings (out));
+        return v;
+    }
+    static var audio (const var& a)
+    {
+        auto* o = new DynamicObject();
+        const var v (o);
+        auto* h = StandalonePluginHolder::getInstance();
+        if (h == nullptr) return v;
+        auto& dm = h->deviceManager;
+        String error;
+        if (a.hasProperty ("type")) dm.setCurrentAudioDeviceType (a["type"].toString(), true);
+        else if (a.hasProperty ("out") || a.hasProperty ("rate") || a.hasProperty ("buf"))
         {
-            const double sr = d->getCurrentSampleRate();
-            const int n = d->getCurrentBufferSizeSamples();
-            const double ms = sr > 0 ? (n + jmax (0, d->getOutputLatencyInSamples())) / sr * 1000 : 0;
-            o->setProperty ("snd", d->getName() + ", " + String (sr / 1000, sr == std::floor (sr / 1000) * 1000 ? 0 : 1) + " kHz, " + String (n) + " samples, " + String (ms, ms < 10 ? 1 : 0) + " ms");
-            o->setProperty ("sc", "ok");
+            auto s = dm.getAudioDeviceSetup();
+            if (a.hasProperty ("out")) { s.outputDeviceName = a["out"].toString(); s.useDefaultOutputChannels = true; }
+            if (a.hasProperty ("rate")) s.sampleRate = a["rate"];
+            if (a.hasProperty ("buf")) s.bufferSize = a["buf"];
+            error = dm.setAudioDeviceSetup (s, true);
         }
-        else { o->setProperty ("snd", "No sound card: click to choose one"); o->setProperty ("sc", "wait"); }
-        StringArray in;
-        for (const auto& i : MidiInput::getAvailableDevices()) if (dm.isMidiInputDeviceEnabled (i.identifier)) in.add (i.name);
-        o->setProperty ("midi", in.isEmpty() ? String ("MIDI: no keyboard connected") : "MIDI: " + in.joinIntoString (", "));
-        o->setProperty ("mc", in.isEmpty() ? "" : "ok");
-        o->setProperty ("mt", in.isEmpty() ? String ("Connect a keyboard, or click to choose one") : in.joinIntoString (", "));
+        else if (a.hasProperty ("scan")) { if (auto* t = dm.getCurrentDeviceTypeObject()) t->scanForDevices(); }
+        else if (a.hasProperty ("panel")) { if (auto* d = dm.getCurrentAudioDevice(); d != nullptr && d->hasControlPanel() && d->showControlPanel()) dm.restartLastAudioDevice(); }
+        StringArray types;
+        for (auto* t : dm.getAvailableDeviceTypes()) types.add (t->getTypeName());
+        o->setProperty ("types", strings (types)); o->setProperty ("type", dm.getCurrentAudioDeviceType()); o->setProperty ("error", error);
+        if (auto* t = dm.getCurrentDeviceTypeObject()) o->setProperty ("outs", strings (t->getDeviceNames (false)));
+        o->setProperty ("out", dm.getAudioDeviceSetup().outputDeviceName);
+        if (auto* d = dm.getCurrentAudioDevice())
+        {
+            Array<var> rates, sizes;
+            for (const double r : d->getAvailableSampleRates()) rates.add (r);
+            for (const int n : d->getAvailableBufferSizes()) sizes.add (n);
+            o->setProperty ("rates", rates); o->setProperty ("bufs", sizes); o->setProperty ("rate", d->getCurrentSampleRate()); o->setProperty ("buf", d->getCurrentBufferSizeSamples()); o->setProperty ("panel", d->hasControlPanel());
+        }
         return v;
     }
 
+    gab::Core* core = nullptr;
+    std::map<String, std::unique_ptr<MidiOutput>> mouts;
     ApplicationProperties settings;
     std::unique_ptr<Window> window;
     std::atomic<bool> changed { false };

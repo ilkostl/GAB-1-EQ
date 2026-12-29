@@ -69,7 +69,7 @@ void GabEditor::emit (const String& kind, const var& v)
 void GabEditor::receive (const var& text)
 {
     const auto v = JSON::parse (text.toString());
-    if (const auto* l = v["m"].getArray()) { for (const auto& m : *l) core.message (m); return; }
+    if (const auto* l = v["m"].getArray()) { core.messages (*l); return; }
     const auto id = v["i"];
     call (v["f"].toString(), v["a"], [me = SafePointer<GabEditor> (this), id] (const var& r) { if (me != nullptr) me->emit ("done", obj ({ { "i", id }, { "r", r } })); });
 }
@@ -83,14 +83,30 @@ void GabEditor::call (const String& f, const var& a, gab::Core::Done done)
        #if JUCE_MAC
         if (auto* p = getPeer()) letDropsThrough (p->getNativeHandle());
        #endif
-        done (obj ({ { "version", JucePlugin_VersionString }, { "standalone", JUCEApplicationBase::isStandaloneApp() }, { "session", core.getSession() }, { "links", core.getLinks() }, { "kits", core.kits() }, { "rate", core.rate() } }));
+        done (obj ({ { "version", JucePlugin_VersionString }, { "standalone", JUCEApplicationBase::isStandaloneApp() }, { "session", core.getSession() }, { "links", core.getLinks() }, { "kits", core.kits() }, { "rate", core.rate() }, { "pads", core.pads() }, { "folder", gab::Core::folder().getFullPathName() },
+                     { "io", gab::Core::misc ("io") }, { "sets", gab::Core::misc ("sets") }, { "view", gab::Core::misc ("view") }, { "library", gab::Core::misc ("library") } }));
     }
     else if (f == "session") { core.putSession (a.toString()); done (true); }
     else if (f == "links") { core.putLinks (a); done (true); }
     else if (f == "kit") done (core.putKit (a));
     else if (f == "delkit") { core.deleteKit (a.toString()); done (true); }
     else if (f == "ensure") core.ensure (a.toString(), done);
-    else if (f == "file") { const int i = a; if (i >= 0 && i < (int) files.size()) core.addFile (files[(size_t) i], done); else done (false); }
+    else if (f == "file") { if (const auto* x = file (a)) core.addFile (*x, done); else done (false); }
+    else if (f == "misc") done (StringArray { "io", "sets", "view", "library" }.contains (a["key"].toString()) && gab::Core::putMisc (a["key"].toString(), a["data"]));
+    else if (f == "sizes" && a.isArray()) core.sizes (*a.getArray(), done);
+    else if (f == "known") core.known (done);
+    else if (f == "modern" && a.isArray()) core.modern (*a.getArray(), done);
+    else if (f == "sha") { if (const auto* x = file (a)) core.shaOf (*x, done); else done (""); }
+    else if (f == "relink") { if (const auto* x = file (a["i"])) core.relink (a["id"].toString(), *x); done (true); }
+    else if (f == "forget") { core.forget (a.toString()); done (true); }
+    else if (f == "unpack") { if (const auto* x = file (a["i"])) core.unpack (*x, (int64) (double) a["from"], (int64) (double) a["size"], a["id"].toString(), done); else done ("damaged"); }
+    else if (f == "savewhere") saveWhere (a["name"].toString(), a["ext"].toString(), done);
+    else if (f == "write") { if (const auto* x = file (a["i"])) core.writePack (*x, a["head"].toString(), a["ids"].isArray() ? *a["ids"].getArray() : Array<var>(), done); else done (false); }
+    else if (f == "folder") listLater ({ File (a.toString()) }, done);
+    else if (f == "reveal") { const auto d = gab::Core::folder().getChildFile ("Kits"); d.createDirectory(); d.revealToUser(); done (true); }
+    else if (f == "muted") { StringArray l; if (a.isArray()) for (const auto& x : *a.getArray()) l.add (x.toString()); core.setMuted (l); done (true); }
+    else if (f == "audio") { if (const auto& s = StandaloneLink::get().audio) done (s (a)); else done ({}); }
+    else if (f == "midiout") { if (const auto& s = StandaloneLink::get().midiOut) s (a["d"].toString(), MidiMessage ((int) a["b"][0], (int) a["b"][1], (int) a["b"][2])); done (true); }
     else if (f == "part") // a piece of a sample, in base64
     {
         auto& b = parts[a["key"].toString()];
@@ -103,22 +119,21 @@ void GabEditor::call (const String& f, const var& a, gab::Core::Done done)
         if (i == parts.end()) { done (false); return; }
         const auto b = std::move (i->second);
         parts.erase (i);
-        core.addBytes (a["name"].toString(), b, done);
+        core.addBytes (a["name"].toString(), b, done, a["id"].toString());
     }
     else if (f == "pick") pick (a.toString(), done);
     else if (f == "beside") // files that an SFZ file names, looked for where it says
     {
         Array<var> r;
-        const int i = a["i"];
-        if (i >= 0 && i < (int) files.size())
+        if (const auto* sfz = file (a["i"]); sfz != nullptr && a["names"].isArray())
             for (const auto& n : *a["names"].getArray())
-                if (const auto x = files[(size_t) i].getParentDirectory().getChildFile (n.toString().replaceCharacter ('\\', '/')); x.existsAsFile()) r.add (entry (x, n.toString()));
+                if (const auto x = sfz->getParentDirectory().getChildFile (n.toString().replaceCharacter ('\\', '/')); x.existsAsFile()) r.add (entry (x, n.toString()));
         done (r);
     }
     else if (f == "size") { setSize (jlimit (760, 2600, (int) a["w"]), jlimit (500, 1800, (int) a["h"])); done (true); }
     else if (f == "settings") { if (const auto& s = StandaloneLink::get().settings) s(); done (true); }
     else if (f == "state" && testFolder != File()) done (JSON::parse (core.stateJson()));
-    else if (f == "midi" && testFolder != File()) { StandaloneLink::get().play (MidiMessage ((int) a[0], (int) a[1], (int) a[2])); done (true); }
+    else if (f == "midi" && testFolder != File()) { StandaloneLink::get().play (a[3].toString(), MidiMessage ((int) a[0], (int) a[1], (int) a[2])); done (true); }
     else if (f == "dropped" && testFolder != File()) { StringArray l; for (const auto& n : *a["files"].getArray()) l.add (testFolder.getChildFile (n.toString()).getFullPathName()); filesDropped (l, a["x"], a["y"]); done (true); }
     else if (f == "picked" && testFolder != File()) { testPick.clear(); for (const auto& n : *a.getArray()) testPick.add (testFolder.getChildFile (n.toString())); done (true); }
     else if (f == "log") { if (testFolder != File()) testFolder.getChildFile ("out.txt").appendText (a.toString() + "\n"); done (true); }
@@ -129,38 +144,80 @@ void GabEditor::call (const String& f, const var& a, gab::Core::Done done)
 var GabEditor::entry (const File& f, const String& rel)
 {
     files.push_back (f);
-    return obj ({ { "i", (int) files.size() - 1 }, { "name", f.getFileName() }, { "rel", rel }, { "size", (double) f.getSize() } });
+    return obj ({ { "i", (int) files.size() - 1 }, { "name", f.getFileName() }, { "rel", rel }, { "dir", f.getParentDirectory().getFullPathName() }, { "size", (double) f.getSize() } });
 }
-// a folder with everything in it. Bounded, in case somebody picks their whole disk
-void GabEditor::list (const File& d, Array<var>& l)
+const File* GabEditor::file (const var& i) const { const int n = i.isVoid() ? -1 : (int) i; return n >= 0 && n < (int) files.size() ? &files[(size_t) n] : nullptr; }
+
+// files, and folders with everything in them, looked through in the background. Bounded, in case somebody picks their whole disk
+void GabEditor::listLater (const Array<File>& l, gab::Core::Done done, bool dropped)
 {
-    const auto t = Time::getMillisecondCounter();
-    for (const auto& e : RangedDirectoryIterator (d, true, "*", File::findFiles | File::ignoreHiddenFiles))
+    struct Found { File f; String rel; };
+    core.background ([l, done, dropped, me = SafePointer<GabEditor> (this)]
     {
-        l.add (entry (e.getFile(), d.getFileName() + "/" + e.getFile().getRelativePathFrom (d).replaceCharacter ('\\', '/')));
-        if (l.size() >= 30000 || Time::getMillisecondCounter() - t > 8000) break;
-    }
+        auto o = std::make_shared<std::vector<Found>>();
+        const auto t = Time::getMillisecondCounter();
+        for (const auto& d : l)
+        {
+            if (! d.isDirectory()) { if (d.existsAsFile()) o->push_back ({ d, dropped ? d.getFileName() : String() }); continue; }
+            const auto top = d.getFullPathName().length() + (d.getFullPathName().endsWithChar (File::getSeparatorChar()) ? 0 : 1);
+            for (const auto& e : RangedDirectoryIterator (d, true, "*", File::findFiles | File::ignoreHiddenFiles))
+            {
+                o->push_back ({ e.getFile(), d.getFileName() + "/" + e.getFile().getFullPathName().substring (top).replaceCharacter ('\\', '/') });
+                if (o->size() >= 60000 || Time::getMillisecondCounter() - t > 20000) break;
+            }
+        }
+        MessageManager::callAsync ([o, done, me]
+        {
+            if (me == nullptr) return;
+            Array<var> r;
+            for (const auto& x : *o) r.add (me->entry (x.f, x.rel));
+            done (r);
+        });
+    });
 }
+static File lastPlace;
+static File place() { return lastPlace.exists() ? lastPlace : File::getSpecialLocation (File::userMusicDirectory); }
 void GabEditor::pick (const String& kind, gab::Core::Done done)
 {
-    static File last;
-    const auto answer = [this, done] (const Array<File>& l)
+    const bool whole = kind == "library"; // only which folder, not what is in it
+    const auto answer = [me = SafePointer<GabEditor> (this), done, whole] (const Array<File>& l)
     {
+        if (me == nullptr) return;
+        if (! whole) { me->listLater (l, done); return; }
         Array<var> r;
-        for (const auto& f : l) if (f.isDirectory()) list (f, r); else if (f.existsAsFile()) r.add (entry (f, {}));
+        for (const auto& f : l) if (f.isDirectory()) r.add (obj ({ { "name", f.getFileName() }, { "path", f.getFullPathName() } }));
         done (r);
     };
     if (testFolder != File()) { answer (testPick); return; } // no window that nobody could close
-    const bool dir = kind == "dir" || kind == "sfzdir";
-    const String what = kind == "sfzfile" ? "*.sfz" : kind == "sf2file" ? "*.sf2;*.sf3" : dir ? "" : "*.wav;*.aif;*.aiff;*.aifc;*.flac;*.mp3;*.ogg;*.m4a";
-    chooser = std::make_unique<FileChooser> (dir ? "Choose a folder" : "Choose", last.exists() ? last : File::getSpecialLocation (File::userMusicDirectory), what);
-    const int choose = FileBrowserComponent::openMode | (dir ? FileBrowserComponent::canSelectDirectories : FileBrowserComponent::canSelectFiles) | (kind == "file" || kind == "multi" ? FileBrowserComponent::canSelectMultipleItems : 0);
-    chooser->launchAsync (choose, [me = SafePointer<GabEditor> (this), dir, answer] (const FileChooser& c)
+    const bool dir = whole || kind == "dir" || kind == "sfzdir" || kind == "gapdir";
+    const String what = kind == "sfzfile" ? "*.sfz" : kind == "sf2file" ? "*.sf2;*.sf3" : kind.startsWith ("pffile") ? "*" + kind.fromFirstOccurrenceOf (":", false, false) : dir ? "" : kind == "gapfiles" ? "*" : "*.wav;*.aif;*.aiff;*.aifc;*.flac;*.mp3;*.ogg;*.m4a";
+    chooser = std::make_unique<FileChooser> (dir ? "Choose a folder" : "Choose", place(), what);
+    const bool several = kind == "file" || kind == "multi" || kind == "gapfiles" || kind.startsWith ("pffile");
+    chooser->launchAsync (FileBrowserComponent::openMode | (dir ? FileBrowserComponent::canSelectDirectories : FileBrowserComponent::canSelectFiles) | (several ? FileBrowserComponent::canSelectMultipleItems : 0), [dir, answer] (const FileChooser& c)
+    {
+        const auto l = c.getResults();
+        if (! l.isEmpty()) lastPlace = dir ? l[0] : l[0].getParentDirectory();
+        answer (l);
+    });
+}
+// where a preset or backup file goes. Answers { i, name }, or nothing when the window was closed
+void GabEditor::saveWhere (const String& name, const String& ext, gab::Core::Done done)
+{
+    const auto answer = [me = SafePointer<GabEditor> (this), done, ext] (const Array<File>& l)
     {
         if (me == nullptr) return;
-        const auto l = c.getResults();
-        if (! l.isEmpty()) last = dir ? l[0] : l[0].getParentDirectory();
-        answer (l);
+        if (l.isEmpty() || l[0] == File()) { done ({}); return; }
+        const auto f = l[0].hasFileExtension (ext) ? l[0] : l[0].getSiblingFile (l[0].getFileName() + ext);
+        me->files.push_back (f);
+        done (obj ({ { "i", (int) me->files.size() - 1 }, { "name", f.getFileName() } }));
+    };
+    if (testFolder != File()) { answer (testPick); return; }
+    static File last;
+    chooser = std::make_unique<FileChooser> ("Save", (last.isDirectory() ? last : File::getSpecialLocation (File::userDocumentsDirectory)).getChildFile (name + ext), "*" + ext);
+    chooser->launchAsync (FileBrowserComponent::saveMode | FileBrowserComponent::canSelectFiles | FileBrowserComponent::warnAboutOverwriting, [answer] (const FileChooser& c)
+    {
+        if (! c.getResults().isEmpty()) last = c.getResult().getParentDirectory();
+        answer (c.getResults());
     });
 }
 
@@ -168,9 +225,9 @@ void GabEditor::fileDragMove (const StringArray&, int x, int y) { emit ("drag", 
 void GabEditor::fileDragExit (const StringArray&) { emit ("drag", {}); }
 void GabEditor::filesDropped (const StringArray& l, int x, int y)
 {
-    Array<var> r;
-    for (const auto& p : l) { const File f (p); if (f.isDirectory()) list (f, r); else if (f.existsAsFile()) r.add (entry (f, f.getFileName())); }
-    emit ("drop", obj ({ { "x", x }, { "y", y }, { "files", r } }));
+    Array<File> f;
+    for (const auto& p : l) f.add (File (p));
+    listLater (f, [me = SafePointer<GabEditor> (this), x, y] (const var& r) { if (me != nullptr) me->emit ("drop", obj ({ { "x", x }, { "y", y }, { "files", r } })); }, true);
 }
 
 // the page itself, and pieces of the files that were picked: /f/number/from/length
@@ -201,7 +258,7 @@ void GabEditor::timerCallback()
     {
         const auto host = String (PluginHostType().getHostDescription());
         const auto name = host == "Unknown" ? String ("the host") : host;
-        s = obj ({ { "snd", "Sound through " + name + (core.rate() > 0 ? ", " + String (core.rate() / 1000, core.rate() == std::floor (core.rate() / 1000) * 1000 ? 0 : 1) + " kHz" : String()) }, { "sc", "ok" }, { "midi", "MIDI from " + name }, { "mc", "ok" }, { "mt", "Sound card, buffer size and MIDI keyboards are set in " + name } });
+s = obj ({ { "host", name }, { "khz", core.rate() > 0 ? String (core.rate() / 1000, core.rate() == std::floor (core.rate() / 1000) * 1000 ? 0 : 1) + " kHz" : String() } });
     }
     Array<var> outs;
     for (int i = 0; i < proc.getBusCount (false); ++i) if (i == 0 || proc.getBus (false, i)->isEnabled()) outs.add (i);
