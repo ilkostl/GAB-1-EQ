@@ -10,7 +10,7 @@ const mid=e=>{const r=e.getBoundingClientRect();return [r.left+r.width/2,r.top+r
 const click=q=>{const e=$(q);if(!e)return ok(false,'nothing to click: '+q);const [x,y]=mid(e);ev(e,'pointerdown',x,y);ev(e,'pointerup',x,y);e.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,clientX:x,clientY:y}));return W(150)};
 const T=q=>$(q)?.innerText||'',shown=q=>{const e=$(q);return !!e&&!!e.offsetWidth},pickKit=async v=>{const e=$('#kit');e.value=v;e.dispatchEvent(new Event('change',{bubbles:true}));await W(700)};
 const key=async k=>{document.dispatchEvent(new KeyboardEvent('keydown',{key:k,bubbles:true}));await W(200)};
-const midi=async(...d)=>{await ask('midi',d);await W(60)},level=async i=>{let m=0;for(let k=0;k<14;k++){m=Math.max(m,+$(`#strips .meter[data-lv="${i}"]`)?.style.getPropertyValue('--m')||0);await W(25)}return m};
+const midi=async(...d)=>{await ask('midi',d);await W(60)},level=async i=>{let m=0;for(let k=0;k<14;k++){m=Math.max(m,+$(`${shown('#mix')?'#mix':'#strips'} .meter[data-lv="${i}"]`)?.style.getPropertyValue('--m')||0);await W(25)}return m};
 const state=()=>ask('state'),V=k=>T(`.hs[data-i="0"] [data-k=${k}] .v`);
 const straight=async m=>{const r=q=>$(q).getBoundingClientRect(),a=r('.sarea'),b=r('#master');await ok(a.bottom<=b.bottom+.6&&a.bottom>b.bottom-24,m+': strips end with the master box, or above their scroll bar ('+a.bottom.toFixed(1)+', '+b.bottom.toFixed(1)+')')};
 const inside=async m=>{const w=$('.head').getBoundingClientRect(),l=[...$('.head').children].filter(e=>e.offsetWidth).map(e=>e.getBoundingClientRect());await ok(l.every((r,i)=>r.right<=w.right+.6&&(!i||r.left>=l[i-1].right+3)),m+': the top row fits')};
@@ -54,6 +54,38 @@ if(STEP==1){
  await click('[data-lay=inst]');await inside('instruments');await ask('picked',['test.sf2']);await click('[data-voice="0"]');await click('#sf2open');await click('#picksf2');await W(1500);await ok($$('[data-f2]').length==3,'a SoundFont file is read');await key('Escape');await key('Escape');
  await click('[data-slearn="0"]');await ok(T('[data-slearn="0"]').includes('DONE'),'MIDI LEARN starts');await click('[data-slearn="0"]');await click('[data-lay=drum]');await ask('size',{w:1200,h:700});await W(800);await ok(Math.abs(innerWidth-1200)<3,'the window can be resized: '+innerWidth+' x '+innerHeight);await straight('resized');
  const hits=async m=>{const l=['#reset','#ksave','.strip [data-ms=mute]','#master .mk'].filter(q=>{const e=$(q),h=document.elementFromPoint(...mid(e));return !(h&&e.contains(h))}).map(q=>q+' '+mid($(q)).map(Math.round)+' '+document.elementFromPoint(...mid($(q)))?.outerHTML.slice(0,60));await ok(!l.length,m+': everything is where it is measured '+l)};await hits('small');await ask('size',{w:1360,h:900});await W(800);await straight('large');await hits('large')
+}else if(STEP==5){ /* preset and backup files going out; see files.sh */
+ const save=async(what,file,n)=>{await ask('picked',[file]);await click(what);await W(300);if(shown('#qask')){await log(T('#qask').replace(/\s+/g,' '));await click(`[data-qa="${n}"]`)}await W(1200);return T('#toast')};
+ await click('[data-lay=inst]');await ask('picked',['sfz/piano.sfz']);await click('[data-voice="0"]');await click('#sfzopen');await click('#picksfz');await W(900);await click('#sload');await W(900);await key('Escape');await key('Escape');
+ await click('[data-modt=rot]');await W(200);
+ const name=async(b,t)=>{await click(b);$('#askname').value=t;$('#askname').dispatchEvent(new Event('input',{bubbles:true}));await click('#ask .btn');await W(500)};await name('#ksaveas','Piano \u00e4');
+ await click('[data-lay=drum]');await ask('dropped',{files:['b tone.wav'],x:mid($('.strip'))[0],y:mid($('.strip'))[1]});await W(900);await name('#ksaveas','Drums');await click('[data-lay=inst]');
+ await click('#kfiles');await W(600);await ok(/files on this computer/.test(T('#pfiles')),'the window says where presets are: '+T('.where').replace(/\s+/g,' '));await ok(/With your samples/.test(T('#pfiles')),'and that there are samples: '+T('#pfiles .sr').replace(/\s+/g,' '));
+ let t=await save('[data-fex]','full.scpreset',1);await ok(/^Exported "full.scpreset"/.test(t),t);t=await save('[data-fex]','bare.scpreset',0);await ok(/without its samples/.test(t),t);t=await save('[data-fback]','all.scbackup',1);await ok(/^Backup saved/.test(t)&&/1 preset and 1 kit/.test(t),t);
+ await ask('picked',['full.scpreset']);await click('[data-fimp]');await W(1200);await ok(/already, exactly the same/.test(T('#toast')),'the same preset again: '+T('#toast'))
+}else if(STEP==6||STEP==7||STEP==8){ /* and coming in, each time in a new copy that knows none of the samples: 6 whole, 7 without samples, 8 a backup */
+ await click('[data-lay=inst]');await click('#kfiles');await ask('picked',[STEP==6?'full.scpreset':STEP==7?'bare.scpreset':'all.scbackup']);await click(STEP==8?'[data-frest]':'[data-fimp]');for(let i=0;i<20&&(STEP==7?!shown('#gaps'):!T('#toast'));i++)await W(200);await W(300);
+ await log(T('#toast'));await ok(shown('#gaps')==(STEP==7),STEP==7?'the missing samples are listed: '+T('#gaps').replace(/\s+/g,' '):'nothing is missing');
+ if(STEP==7){await ask('picked',['keys']);await click('[data-gpd]');await W(1500);await ok(/MISSING/.test(T('#gptitle')),'not in this folder: '+T('.gs'));await ask('picked',['moved']);await click('[data-gpd]');await W(2000);await ok(/ALL SAMPLES FOUND/.test(T('#gptitle')),'found in the other one, under other names: '+T('#gaps').replace(/\s+/g,' '))}
+ await key('Escape');await key('Escape');await pickKit('=Piano \u00e4');await W(700);await midi(0x90,64,110);await ok(await level(0)>.05,'the preset plays');await midi(0x80,64,0);
+ if(STEP==8){await click('[data-lay=drum]');await pickKit('=Drums');await midi(0x90,36,120);await ok(await level(0)>.2,'and the kit')}
+ const s=await state();await log(JSON.stringify(s.files));await ok(Object.keys(s.files).length>=2&&Object.values(s.files).every(f=>STEP==7?/moved/.test(f):/data\d\/Samples|Samples/.test(f)),STEP==7?'they stay where they were found':'the samples are in the folder of the app')
+}else if(STEP==9){ /* LIVE VIEW, scenes, pads, controllers */
+ const add=async t=>{await click('#ksaveas');$('#askname').value=t;$('#askname').dispatchEvent(new Event('input',{bubbles:true}));await click('#ask .btn');await W(400);await click('#toast .btn');await W(200)};
+ await click('[data-lay=inst]');await add('Scene A');await ok(/as scene 1/.test(T('#toast')),T('#toast'));
+ await click('.hs[data-i="0"] [data-modt=pad]');await W(2200);await ok(await level(0)>.02,'the pad sounds by itself');
+ await click('#mixbtn');await click('[data-step="tr|1"]');await W(300);let s=await state();await ok(s.strips.find(x=>x.p.lay=='inst').p.tr==1,'TRANSPOSE for all reaches the engine: '+T('[data-tr0]').replace(/\s+/g,' '));await key('Escape');
+ await add('Scene B');await ok(/as scene 2/.test(T('#toast')),T('#toast'));await click('#mixbtn');await click('[data-setopen]');await click('[data-pedal="s.next"]');await midi(0xb0,80,127,'Pedal');await midi(0xb0,80,0,'Pedal');await click('[data-pedal="s.prev"]');await midi(0xb0,81,127,'Pedal');await midi(0xb0,81,0,'Pedal');await key('Escape');
+ await midi(0xb0,81,127,'Pedal');await midi(0xb0,81,0,'Pedal');await W(700);await ok($('#kit').value=='=Scene A','a pedal calls up the previous scene: '+$('#kit').value);s=await state();await ok(s.strips.find(x=>x.p.lay=='inst').p.tr==1,'with the transpose it had');
+ await midi(0xb0,80,127,'Pedal');await midi(0xb0,80,0,'Pedal');await W(3500);await ok($('#kit').value=='=Scene B','and the next: '+$('#kit').value);await midi(0x90,60,110);await ok(await level(0)>.05,'it plays');await midi(0x80,60,0);await log('strips known to the engine: '+(await state()).strips.length);
+ ev($('[data-panic]'),'pointerdown',...mid($('[data-panic]')));await W(400);await ok(await level(0)<.01,'PANIC ends everything');await key('Escape');
+ await click('.hs[data-i="0"] [data-modt=rot]');const f=()=>T('[data-rotf="0"]');const a=f();await click('[data-rotf="0"]');await ok(f()!=a,'Rotary goes from '+a+' to '+f());
+ await click('.hs[data-i="0"] [data-modt=pad]');await W(1500);await ok(await level(0)>.01,'the pad again')
+}else if(STEP==10){ /* the page was opened again while a pad was held */
+ await W(700);await ok(await level(0)>.02,'the pad goes on while the window is closed');await ok($$('.hs[data-i="0"] .fast').length>0,'and the button knows it');
+ await click('#mixbtn');await ok($$('[data-go]').length==2&&/Scene/.test(T('#mix')),'the set list is still there');await key('Escape');
+ await click('#setupb');await W(900);await ok(/OUTPUT/.test(T('#setup'))&&$('[data-au=buf]').options.length>1,'AUDIO / MIDI SETUP shows the sound card: '+$$('[data-au]').map(e=>e.dataset.au+' '+e.selectedOptions[0]?.textContent).join(', '));
+ const e=$('[data-au=buf]'),was=e.value;e.value=[...e.options].map(o=>o.value).find(v=>+v>=512);e.dispatchEvent(new Event('change',{bubbles:true}));await W(900);await ok($('[data-au=buf]').value!=was,'the buffer can be changed: '+was+' to '+$('[data-au=buf]').value);await key('Escape')
 }else{
  await log(innerWidth+' x '+innerHeight);
  await ok($$('.hs').length==3,'all three instruments are still there');await inside('instruments');await midi(0x90,64,110);await ok(await level(0)>.05,'the SFZ piano still plays');await midi(0x80,64,0);await midi(0x90,60,110);await ok(await level(1)>.05,'the SoundFont too');await midi(0x80,60,0);
