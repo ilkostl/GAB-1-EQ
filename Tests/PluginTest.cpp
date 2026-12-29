@@ -60,7 +60,7 @@ static double db (double x) { return 20 * std::log10 (x + 1e-12); }
 
 static void sound()
 {
-    Host h; h.start(); h.clean(); const auto id = h.file (tone44); check ("a 44.1 kHz file loads", id.startsWith ("p"));
+    Host h; h.start(); h.clean(); const auto id = h.file (tone44); check ("a 44.1 kHz file loads", id.length() == 40 && id.containsOnly ("0123456789abcdef"), id);
     h.strip ("s", id); h.lay ("inst");
     auto o = h.run (1, h.note (60, 127, 1000, 40000)); const double f = pitch (o, h.sr, 10000, 38000);
     check ("it plays at its own pitch at 48 kHz", std::abs (f - 441) < .01, String (f, 4) + " Hz, 441 expected");
@@ -115,7 +115,7 @@ static void files()
 {
     Host h; h.start(); h.clean(); var r; const auto text = folder.getChildFile ("no.wav"); text.replaceWithText ("this is not a sound file, only words");
     h.p.core.addFile (text, [&] (const var& v) { r = v; }); wait (300); check ("a file that is no sound says so", (bool) r["bad"]);
-    MemoryBlock b; tone48.loadFileAsData (b); r = var(); h.p.core.addBytes ("dropped thing", b, [&] (const var& v) { r = v; }); wait (400); const auto id = r["id"].toString(); check ("a dropped sample is kept in the app's folder", id.startsWith ("s") && gab::Core::folder().getChildFile ("Samples/" + id + ".wav").existsAsFile());
+    MemoryBlock b; tone48.loadFileAsData (b); r = var(); h.p.core.addBytes ("dropped thing", b, [&] (const var& v) { r = v; }); wait (400); const auto id = r["id"].toString(); check ("a dropped sample is kept in the app's folder", id.length() == 40 && gab::Core::folder().getChildFile ("Samples/" + id + ".wav").existsAsFile());
     { Host k; k.start(); r = var(); k.p.core.ensure (id, [&] (const var& v) { r = v; }); wait (300); check ("and found again by its name", r["id"].toString() == id); }
     const auto kit = json ("{'key':'inst|My: \\\"Piano\\\"/1','lay':'inst','name':'x','data':'{}'}"); kit.getDynamicObject()->setProperty ("data", "{\"strips\":[{\"slots\":[{\"id\":\"" + h.file (tone44) + "\"},null,{\"id\":\"b:kick.h\"}]}]}");
     check ("a preset is saved", h.p.core.putKit (kit)); { Host k; const auto l = k.p.core.kits(); check ("another plugin sees it", l.size() == 1 && l[0]["key"] == kit["key"] && l[0]["data"] == kit["data"]); k.start(); r = var(); k.p.core.ensure (h.file (tone44), [&] (const var& v) { r = v; }); wait (300); check ("with the places of its samples", r["n"].toString().getIntValue() > 1000, JSON::toString (r, true)); }
@@ -133,13 +133,78 @@ static void midi()
     check ("without the window, a linked fader works", l1 < -100 && std::abs (l2 - l0 + (.75 - 64 / 127.0) * 48) < .05 && std::abs (l3 - l0) < .2, String (l0, 2) + ", at 0: " + String (l1, 1) + ", at 64: " + String (l2, 2)); check ("and the project knows", changes > 0 && std::abs ((double) JSON::parse (h.p.core.getSession())["st"]["inst"][0]["fv"] - 95 / 127.0) < 1e-9);
     cc (22, 127); const double right = level (1), left = level (0); check ("a linked PAN", right - left > 100, String (right - left, 1)); cc (22, 64);
     cc (21, 127); check ("a linked MUTE, pressed", level() < -100); cc (21, 0); wait (400); cc (21, 127); check ("pressed again", level() > -40);
-    { MidiBuffer m; m.addEvent (MidiMessage::noteOn (1, 30, (uint8) 100), 0); m.addEvent (MidiMessage::noteOff (1, 30), 300); const auto o = h.run (.3, m); check ("a key that is linked to SOLO plays nothing", o.getMagnitude (0, o.getNumSamples()) < 1e-5f); wait (400); const auto s = JSON::parse (h.p.core.getSession())["st"]["inst"][1]; check ("and switches it", (bool) s["solo"] && (bool) s["mute"]); check ("a muted strip stays silent on solo, the other goes silent", (h.run (.3), level()) < -100); }
+    { MidiBuffer m; m.addEvent (MidiMessage::noteOn (1, 30, (uint8) 100), 0); m.addEvent (MidiMessage::noteOff (1, 30), 300); const auto o = h.run (.3, m); check ("a key that is linked to SOLO plays nothing", o.getMagnitude (0, o.getNumSamples()) < 1e-5f); wait (400); const auto s = JSON::parse (h.p.core.getSession())["st"]["inst"][1]; check ("and switches it", (bool) s["solo"] && (bool) s["mute"]); check ("solo wins over mute", (h.run (.3), std::abs (level() - l0) < .3), String (level(), 1)); }
     { MidiBuffer m; m.addEvent (MidiMessage::noteOn (1, 30, (uint8) 100), 0); h.run (.05, m); wait (400); } cc (23, 0); check ("the master", level() < -100); cc (23, 95); check ("and back", std::abs (level() - l0) < .3, String (level() - l0, 2));
     { MidiBuffer m; m.addEvent (MidiMessage::noteOn (1, 60, (uint8) 100), 0); m.addEvent (MidiMessage::controllerEvent (1, 64, 127), 10); m.addEvent (MidiMessage::noteOff (1, 60), 2000); const auto o = h.run (.3, m); m.clear(); m.addEvent (MidiMessage::controllerEvent (1, 64, 0), 0); const auto o2 = h.run (.3, m); check ("the pedal holds and lets go", rms (o, 0, .2, .3, h.sr) > .05 && rms (o2, 0, .2, .3, h.sr) < 1e-4); }
     { h.strip ("a", id, ",'ch':3"); const auto o = h.run (.3, h.note (60, 127, 0, 9000, 2)), p = h.run (.3, h.note (60, 127, 0, 9000, 3)); check ("MIDI CH", rms (o, 0, .05, .15, h.sr) < 1e-5 && rms (p, 0, .05, .15, h.sr) > .05); }
     // with the page there, the plugin leaves linked controls to it
     wait (80); Array<var> got; h.p.core.message (json ("{'t':'begin'}")); h.strip ("a", id); h.strip ("b", id, ",'on':false"); h.p.core.toPage = [&] (const String& k, const var& v) { if (k == "midi") for (const auto& x : *v.getArray()) got.add (x); }; h.p.core.message (json ("{'t':'end'}")); const auto before = h.p.core.getSession(); cc (20, 10);
     check ("with the window open, the page gets the message", got.size() == 1 && (int) got[0][0] == 0xb0 && (int) got[0][1] == 20 && (int) got[0][2] == 10 && h.p.core.getSession() == before); h.p.core.toPage = nullptr;
+}
+
+// controls of version 28 without the window. What reaches the engine is compared with the sums the page does (push() in ui.js), worked out in JavaScript
+static void closedWindow()
+{
+    Host h; h.start(); h.clean(); const auto id = h.file (loop44); h.strip ("a", id); h.strip ("d", id, "", "", true); h.lay ("inst", 1);
+    const String strip = "'fv':0.75,'mute':false,'solo':false,'eqOn':true,'mch':0,'eq':[{'f':90,'g':0,'q':0.7},{'f':350,'g':0,'q':1}],'hc':{'on':false,'v':[0.595,0.25]},'dyn':{'on':false,'v':[0.5,0.5,0.5,1]},'rot':{'r':3,'on':false,'fast':false,'v':[0.37,0.517,0.4695,0.4365,0.8,1],'mode':'A'},'hold':{'on':false,'auto':true,'v':[0.3,0.8,0.6,1,0]},'pad':{'on':false,'v':[0.588,0.651,0.8],'oct':0,'keys':'low','last':5,'no5':false,'sh':{'on':false,'v':[0.5,0.55,0.5,0.5,0,0.436]}},'slots':[{'id':'" + id + "','rt':60}]";
+    const String fx = "[{'t':'hall','sync':true,'p':{'hall':[0.7,0.55,0.5,0.75,0,1,0]}},{'t':'delay','sync':false,'p':{'delay':[0.5,0.35,1,0.75,0,0,1]}},{'t':'mod','sync':true,'p':{'mod':[0,0.52,0.5,0.2,1,1]}}]";
+    const auto session = [&] (const char* lay) { h.p.core.putSession (JSON::toString (json ("{'lay':'" + String (lay) + "','master':0.75,'fx':" + fx + ",'st':{'bpm':120,'gt':2,'inst':[{'uid':'a'," + strip + "}],'drum':[{'uid':'d'," + strip + "}]}}"))); };
+    session ("inst"); h.p.core.message (json ("{'t':'fx','fx':[{'type':'hall'},{'type':'delay'},{'type':'mod'}]}"));
+    StringArray l; int n = 20; const char* const ids[] { "0.r0", "0.r3", "0.p0", "0.p2", "0.g1", "0.g5", "0.s4", "0.s1", "0.e1g", "0.e0f", "0.e0q", "x0.decay", "x0.lowcut", "x0.predelay", "x0.highcut", "x2.rate", "x1.time", "0.tr", "0.pad", "0.rotf", "0.pk7", "0.pstop", "d0.fv", "d0.y0", "d0.h0", "0.hold" };
+    std::map<String, int> cc; for (const auto* i : ids) { cc[i] = n; l.add ("'" + String (i) + "':{'t':'c','n':" + String (n++) + ",'c':0}"); if (n == 64) ++n; }
+    h.p.core.putLinks (json ("{" + l.joinIntoString (",") + "}")); h.p.core.message (json ("{'t':'lay','lay':'inst','n':1,'d':1,'pads':[[21,35,0]]}"));
+    const auto turn = [&] (const String& i, int v) { MidiBuffer m; m.addEvent (MidiMessage::controllerEvent (1, cc[i], v), 5); h.run (.02, m); wait (70); };
+    const auto now = [&] (const String& u) { const auto s = JSON::parse (h.p.core.stateJson()); for (int i = 0; i < s["strips"].size(); ++i) if (s["strips"][i]["id"].toString() == u) return s["strips"][i]["p"]; return var(); };
+    const auto is = [&] (const String& what, const var& v, double want) { check (what, std::abs ((double) v - want) <= 1e-9 * jmax (1.0, std::abs (want)), String ((double) v, 9)); };
+    turn ("0.r0", 100); turn ("0.r3", 100); is ("closed window: Rotary DRIVE", now ("a")["rot"]["drive"], 0.9169812178136257); is ("the others stay", now ("a")["rot"]["slow"], 0.7999854234722182); is ("RAMP", now ("a")["rot"]["ramp"], 3.6516954952824507);
+    turn ("0.g1", 100); turn ("0.g5", 100); is ("Shimmer DECAY", now ("a")["sh"]["t"], 7.712332359115467); is ("Shimmer FADE OUT", now ("a")["sh"]["fo"], 5.477543242923676);
+    turn ("0.s4", 100); turn ("0.s1", 100); is ("LOOP SUSTAIN FADE OUT", now ("a")["hold"]["f"], 2.2185334401824717); check ("its loop starts from the one that was found", ! (bool) now ("a")["hold"]["auto"] && (double) now ("a")["hold"]["a"] < .5);
+    turn ("0.e1g", 100); turn ("0.e0f", 100); turn ("0.e0q", 100); is ("EQ GAIN", now ("a")["eq"][1]["g"], 8.6); is ("EQ FREQ", now ("a")["eq"][0]["f"], 4605.053924358662); is ("EQ WIDTH", now ("a")["eq"][0]["q"], 4.367258078581426);
+    turn ("0.tr", 127); is ("TRANSPOSE adds to the one for all", now ("a")["tr"], 14);
+    for (const auto* i : { "x0.decay", "x0.lowcut", "x0.predelay", "x0.highcut", "x2.rate", "x1.time" }) turn (i, 100);
+    const auto f = JSON::parse (h.p.core.stateJson())["fx"]; is ("reverb DECAY", f[0]["decay"], 3.6516954952824507); is ("LOW CUT", f[0]["low"], 435.31301572379095); is ("PRE-DELAY", f[0]["pre"], 0.12400024800049601); is ("HIGH CUT", f[0]["tone"], 0.7420482284898688); is ("modulation RATE", f[2]["rate"], 2.719553142486167); is ("delay TIME", f[1]["time"], 0.5025150700508022);
+    turn ("0.rotf", 100); check ("a wheel on Rotary's speed: up is fast", (bool) now ("a")["rot"]["fast"]); turn ("0.rotf", 10); check ("down is slow", ! (bool) now ("a")["rot"]["fast"]);
+    const auto press = [&] (const String& i) { turn (i, 127); turn (i, 0); wait (400); }; const auto loud = [&] { const auto o = h.run (1.5); return rms (o, 0, 1.2, 1.5, h.sr); };
+    press ("0.pad"); is ("PAD HOLD starts", now ("a")["pad"]["fade"], .1 * std::pow (100, .588)); check ("and sounds", loud() > 1e-3, String (loud(), 4)); check ("with the key it had", (int) h.p.core.pads()["a"] == 5);
+    press ("0.pk7"); check ("another key", (int) h.p.core.pads()["a"] == 7); { const auto o = h.run (.1, h.note (24, 100, 5, 900)); wait (80); check ("the low keys choose it too", (int) h.p.core.pads()["a"] == 0, JSON::toString (h.p.core.pads(), true)); }
+    press ("0.pstop"); h.run (3); check ("and it ends", loud() < 1e-3 && h.p.core.pads()["a"].isVoid(), String (loud(), 5));
+    press ("0.hold"); check ("LOOP SUSTAIN on", (bool) now ("a")["hold"]["on"]);
+    turn ("d0.fv", 0); check ("a drum's fader rests in the instrument layout", (double) now ("d")["g"] == 1.0); session ("drum"); h.p.core.message (json ("{'t':'lay','lay':'drum','n':1,'d':1,'pads':[]}")); turn ("d0.fv", 0); check ("and works in its own", (double) now ("d")["g"] == 0.0);
+    turn ("d0.y0", 100); is ("dynamics THRESHOLD", now ("d")["comp"]["thr"], -12.755905511811022); turn ("d0.h0", 100); is ("HIGH CUT of a drum", now ("d")["hc"]["f"], 9129.238738206126);
+}
+
+// songs run into each other, preset files, devices heard one by one
+static void version28()
+{
+    {
+        Host h; h.start(); h.clean(); h.lay ("inst"); const auto id = h.file (tone48), id2 = h.file (loop44); h.strip ("a", id, ",'rel':0.3");
+        MidiBuffer on; on.addEvent (MidiMessage::noteOn (1, 60, (uint8) 100), 0); h.run (.3, on);
+        Array<var> l; l.add (json ("{'t':'swap','g':1}")); h.p.core.messages (l); h.strip ("a", id2, ",'tr':12"); const auto o = h.run (.3);
+        check ("a held note goes on through a change of song", rms (o, 0, .1, .2, h.sr) > .05 && std::abs (pitch (o, h.sr, 2000, 12000) - 480) < .1, String (pitch (o, h.sr, 2000, 12000), 2) + " Hz"); MidiBuffer off; off.addEvent (MidiMessage::noteOff (1, 60), 0); h.run (1.5, off);
+        const auto p = h.run (.3, h.note (60, 100, 0, 12000)); check ("and the next one plays the new song", std::abs (pitch (p, h.sr, 2000, 11000) - 882) < .1, String (pitch (p, h.sr, 2000, 11000), 2) + " Hz");
+        h.run (.1, on); h.p.core.message (json ("{'t':'panic','all':true}")); check ("PANIC", rms (h.run (.3), 0, .2, .3, h.sr) < 1e-5);
+        // Rotary and Shimmer switched on while it plays, and the project opened again with them
+        h.strip ("a", id, ",'rot':{'mode':'A','on':true,'fast':true,'drive':0.3,'slow':0.8,'quick':6.7,'ramp':1,'width':0.8,'mix':1},'sh':{'v':0.5,'t':4,'tone':0.5,'mo':0.5,'fi':0,'fo':1.5}"); const auto w = h.run (2, h.note (48, 100, 0, 80000)); check ("Rotary and Shimmer sound", rms (w, 0, 1, 1.5, h.sr) > .02 && w.getMagnitude (0, w.getNumSamples()) < 1.01f, String (rms (w, 0, 1, 1.5, h.sr), 3));
+        MemoryBlock b; h.p.getStateInformation (b); Host k; k.start(); k.p.setStateInformation (b.getData(), (int) b.getSize()); for (int i = 0; i < 300 && k.p.core.stillLoading(); ++i) wait (10); const auto z = k.run (2, k.note (48, 100, 0, 80000)); check ("also from a project", std::abs (db (rms (z, 0, 1, 1.5, k.sr) / rms (w, 0, 1, 1.5, h.sr))) < 3, String (rms (z, 0, 1, 1.5, k.sr), 3));
+    }
+    {   // version 0.1.0 named a sample after its place on the disk
+        Host h; h.start(); const auto old = "p0123456789abcdef0123456789abcdef"; const auto q = [] (const File& f) { return JSON::toString (var (f.getFullPathName())); };
+        const auto s = JSON::parse ("{\"v\":1,\"lay\":\"inst\",\"insts\":1,\"master\":1,\"fx\":[],\"strips\":[{\"id\":\"a\",\"p\":{\"lay\":\"inst\",\"on\":true,\"g\":1,\"cut\":20000,\"atk\":0.5,\"rel\":0.05,\"mode\":\"single\",\"from\":21,\"to\":108},\"z\":{\"all\":[{\"id\":\"" + String (old) + "\",\"a\":1,\"b\":127,\"lo\":21,\"hi\":108,\"rt\":60,\"lv\":0,\"tn\":0}],\"keys\":[],\"off\":[],\"layers\":[]},\"x\":null}],\"files\":{\"" + String (old) + "\":" + q (tone48) + "},\"session\":\"{}\",\"w\":1140,\"h\":750}");
+        h.p.core.loadDefault (JSON::toString (s)); for (int i = 0; i < 300 && h.p.core.stillLoading(); ++i) wait (10); const auto o = h.run (.3, h.note (60, 127, 0, 9000)); check ("a project of version 0.1.0 plays", std::abs (pitch (o, h.sr, 1000, 9000) - 480) < .1);
+        const auto answer = [] (const std::function<void (gab::Core::Done)>& f) { var r; bool there = false; f ([&] (const var& v) { r = v; there = true; }); for (int i = 0; i < 500 && ! there; ++i) wait (10); return r; };
+        const auto sha = h.file (tone48); auto r = answer ([&] (auto d) { h.p.core.modern ({ var (old) }, d); }); check ("its samples get the name every SoundCrate knows", r[Identifier (old)].toString() == sha);
+        const auto pack = folder.getChildFile ("One.scpreset"); const String head = String::fromUTF8 ("{\"name\":\"\xd0\x96\"}"); r = answer ([&] (auto d) { h.p.core.writePack (pack, head, { var (sha), var (h.file (tone44)) }, d); });
+        MemoryBlock b, one; pack.loadFileAsData (b); tone48.loadFileAsData (one); const auto n = (int64) head.getNumBytesAsUTF8(); check ("a preset file is written", (int64) (double) r["size"] == 16 + n + tone48.getSize() + tone44.getSize() && (int64) b.getSize() == pack.getSize() && std::memcmp (b.getData(), "SNDCRATE\1\0\0", 11) == 0 && ByteOrder::littleEndianInt (addBytesToPointer (b.getData(), 12)) == (uint32) n && std::memcmp (addBytesToPointer (b.getData(), 16 + n), one.getData(), one.getSize()) == 0, JSON::toString (r, true));
+        const auto kept = gab::Core::folder().getChildFile ("Samples"); r = answer ([&] (auto d) { h.p.core.unpack (pack, 16 + n, tone48.getSize(), "0" + sha.substring (1), d); }); check ("a sample that is not what its name says is refused", r.toString() == "damaged" && ! kept.getChildFile ("0" + sha.substring (1) + ".wav").exists());
+        const auto sha44 = h.file (tone44); r = answer ([&] (auto d) { h.p.core.unpack (pack, 16 + n + tone48.getSize(), tone44.getSize(), sha44, d); }); check ("a good one is taken out", r.toString().isEmpty() && kept.getChildFile (sha44 + ".wav").hasIdenticalContentTo (tone44));
+        r = answer ([&] (auto d) { h.p.core.writePack (pack, head, { var ("nothere") }, d); }); check ("a file with a missing sample is not written over the good one", r["error"].toString() == "sample" && pack.getSize() == (int64) b.getSize() && ! folder.getChildFile ("One.scpreset.part").exists());
+        r = answer ([&] (auto d) { h.p.core.sizes ({ var (sha), var ("nothere") }, d); }); check ("sizes", (double) r[0] == (double) tone48.getSize() && (double) r[1] == -1);
+    }
+    {
+        Host h; h.start(); h.clean(); h.lay ("inst"); h.p.core.useDevices(); h.p.core.putLinks (json ("{'0.fv':{'t':'c','n':20,'c':0}}")); h.p.core.setMuted ({ "Knobs" }); int played = 0; const auto play = [&] (const MidiMessage&) { ++played; };
+        h.p.core.fromDevice ("Keys", MidiMessage::noteOn (1, 60, (uint8) 90), play); h.p.core.fromDevice ("Knobs", MidiMessage::noteOn (1, 61, (uint8) 90), play); h.p.core.fromDevice ("Keys", MidiMessage::controllerEvent (1, 20, 90), play); h.p.core.fromDevice ("Keys", MidiMessage::controllerEvent (1, 1, 90), play);
+        check ("a controller that is not the keyboard plays no notes", played == 2, String (played)); h.p.core.putLinks (json ("{}"));
+    }
 }
 
 static void drumsAndTempo()
@@ -162,12 +227,14 @@ static void stress (double seconds)
     while (Time::getMillisecondCounterHiRes() - t0 < seconds * 1000)
     {
         const auto uid = String::charToString ((juce_wchar) ('a' + r.nextInt (5))); const int what = r.nextInt (30); ++moves;
-        if (what < 16) h.strip (uid, r.nextBool() ? id : id2, ",'f1':" + String (r.nextFloat()) + ",'g':" + String (r.nextFloat()) + ",'tr':" + String (r.nextInt (12)), r.nextBool() ? ",'lm':'loop_continuous'" : "");
+        if (what < 16) h.strip (uid, r.nextBool() ? id : id2, ",'f1':" + String (r.nextFloat()) + ",'g':" + String (r.nextFloat()) + ",'tr':" + String (r.nextInt (12)) + (r.nextInt (3) == 0 ? ",'rot':{'mode':'A','on':true,'fast':true,'drive':0.3,'slow':0.8,'quick':6.7,'ramp':1,'width':0.8,'mix':1}" : "") + (r.nextInt (6) == 0 ? ",'sh':{'v':0.5,'t':4,'tone':0.5,'mo':0.5,'fi':0,'fo':1.5}" : ""), r.nextBool() ? ",'lm':'loop_continuous'" : "");
         else if (what < 19) h.p.core.message (json ("{'t':'drop','id':'" + uid + "'}"));
         else if (what < 22) h.p.core.message (json ("{'t':'fx','fx':[{'type':'" + String (types[r.nextInt (6)]) + "','level':1,'mode':" + String (r.nextInt (3)) + "},{'type':'" + String (types[r.nextInt (6)]) + "','level':1}]}"));
         else if (what < 24) { h.p.core.message (json ("{'t':'free','id':'" + id2 + "'}")); h.p.core.ensure (id2, {}); }
         else if (what == 24) h.p.setStateInformation (state.getData(), (int) state.getSize());
-        else if (what == 25) h.p.core.message (json ("{'t':'panic'}"));
+        else if (what == 25) h.p.core.message (json (r.nextBool() ? "{'t':'panic'}" : "{'t':'panic','all':true}"));
+        else if (what == 26) { h.p.core.message (json ("{'t':'swap','g':0.8}")); h.strip (uid, id); h.p.core.message (json ("{'t':'padgo','T':0.5}")); }
+        else if (what == 27) { h.strip (uid, id2, ",'pad':{'fade':0.3,'fin':0.2,'lv':0.5,'no5':false},'hold':{'on':true,'auto':true,'a':0.3,'b':0.8,'x':0.6,'m':1,'f':0}"); h.p.core.message (json ("{'t':'pad','id':'" + uid + "','root':" + String (r.nextInt (12)) + ",'oct':0}")); }
         else h.p.core.message (json ("{'t':'on','lay':'inst','n':" + String (40 + r.nextInt (40)) + ",'v':100}"));
         if (moves % 4 == 0) wait (2);
     }
@@ -183,6 +250,6 @@ int main (int argc, char** argv)
     setenv ("GAB_SAMPLER_FOLDER", folder.getChildFile ("app").getFullPathName().toRawUTF8(), 1);
    #endif
     tone44 = folder.getChildFile ("tone 44.wav"); tone48 = folder.getChildFile ("tone 48.wav"); loop44 = folder.getChildFile ("loop 44.wav"); wav (tone44, 44100, 441, 2, 2, .5); wav (tone48, 48000, 480, 2, 1, .5); wav (loop44, 44100, 441, 1, 1, .5, true);
-    sound(); outputs(); projects(); files(); midi(); drumsAndTempo(); stress (argc > 1 ? atof (argv[1]) : 5);
+    sound(); outputs(); projects(); files(); midi(); closedWindow(); version28(); drumsAndTempo(); stress (argc > 1 ? atof (argv[1]) : 5);
     folder.deleteRecursively(); printf ("%d of %d checks failed\n", bad, done); return bad ? 1 : 0;
 }

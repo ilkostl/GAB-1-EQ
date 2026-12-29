@@ -7,7 +7,7 @@ const t0=performance.now(),log=x=>ask('log',((performance.now()-t0)/1000).toFixe
 window.addEventListener('error',e=>ok(false,'page error: '+e.message+' '+e.lineno));window.addEventListener('unhandledrejection',e=>ok(false,'page error: '+(e.reason?.message||e.reason)));
 const ev=(e,t,x,y,o)=>e.dispatchEvent(new PointerEvent(t,{bubbles:true,cancelable:true,pointerId:1,isPrimary:true,button:0,buttons:t=='pointerup'?0:1,clientX:x,clientY:y,...o}));
 const mid=e=>{const r=e.getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]};
-const click=q=>{const e=$(q);if(!e)return ok(false,'nothing to click: '+q);const [x,y]=mid(e);ev(e,'pointerdown',x,y);ev(e,'pointerup',x,y);e.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,clientX:x,clientY:y}));return W(150)};
+const click=q=>{const e=$(q);if(!e)return ok(false,'nothing to click: '+q);const [x,y]=mid(e);ev(e,'pointerdown',x,y);ev(e,'pointerup',x,y);e.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,detail:1,clientX:x,clientY:y}));return W(150)};
 const T=q=>$(q)?.innerText||'',shown=q=>{const e=$(q);return !!e&&!!e.offsetWidth},pickKit=async v=>{const e=$('#kit');e.value=v;e.dispatchEvent(new Event('change',{bubbles:true}));await W(700)};
 const key=async k=>{document.dispatchEvent(new KeyboardEvent('keydown',{key:k,bubbles:true}));await W(200)};
 const midi=async(...d)=>{await ask('midi',d);await W(60)},level=async i=>{let m=0;for(let k=0;k<14;k++){m=Math.max(m,+$(`${shown('#mix')?'#mix':'#strips'} .meter[data-lv="${i}"]`)?.style.getPropertyValue('--m')||0);await W(25)}return m};
@@ -76,8 +76,8 @@ if(STEP==1){
  await click('.hs[data-i="0"] [data-modt=pad]');await W(2200);await ok(await level(0)>.02,'the pad sounds by itself');
  await click('#mixbtn');await click('[data-step="tr|1"]');await W(300);let s=await state();await ok(s.strips.find(x=>x.p.lay=='inst').p.tr==1,'TRANSPOSE for all reaches the engine: '+T('[data-tr0]').replace(/\s+/g,' '));await key('Escape');
  await add('Scene B');await ok(/as scene 2/.test(T('#toast')),T('#toast'));await click('#mixbtn');await click('[data-setopen]');await click('[data-pedal="s.next"]');await midi(0xb0,80,127,'Pedal');await midi(0xb0,80,0,'Pedal');await click('[data-pedal="s.prev"]');await midi(0xb0,81,127,'Pedal');await midi(0xb0,81,0,'Pedal');await key('Escape');
- await midi(0xb0,81,127,'Pedal');await midi(0xb0,81,0,'Pedal');await W(700);await ok($('#kit').value=='=Scene A','a pedal calls up the previous scene: '+$('#kit').value);s=await state();await ok(s.strips.find(x=>x.p.lay=='inst').p.tr==1,'with the transpose it had');
- await midi(0xb0,80,127,'Pedal');await midi(0xb0,80,0,'Pedal');await W(3500);await ok($('#kit').value=='=Scene B','and the next: '+$('#kit').value);await midi(0x90,60,110);await ok(await level(0)>.05,'it plays');await midi(0x80,60,0);await log('strips known to the engine: '+(await state()).strips.length);
+ await midi(0xb0,81,127,'Pedal');await midi(0xb0,81,0,'Pedal');await W(700);await ok($('#kit').value=='=Scene A','a pedal calls up the previous scene: '+$('#kit').value);s=await state();await ok(s.strips.find(x=>x.p.lay=='inst').p.tr==1,'with the transpose it had');await midi(0x90,60,110);await ok(await level(0)>.05,'it plays');await midi(0x80,60,0);
+ await midi(0xb0,80,127,'Pedal');await midi(0xb0,80,0,'Pedal');await W(3500);await ok($('#kit').value=='=Scene B','and the next: '+$('#kit').value);await log('strips known to the engine: '+(await state()).strips.length);
  ev($('[data-panic]'),'pointerdown',...mid($('[data-panic]')));await W(400);await ok(await level(0)<.01,'PANIC ends everything');await key('Escape');
  await click('.hs[data-i="0"] [data-modt=rot]');const f=()=>T('[data-rotf="0"]');const a=f();await click('[data-rotf="0"]');await ok(f()!=a,'Rotary goes from '+a+' to '+f());
  await click('.hs[data-i="0"] [data-modt=pad]');await W(1500);await ok(await level(0)>.01,'the pad again')
