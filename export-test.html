@@ -25,6 +25,10 @@ table{border-collapse:collapse;width:100%;font-size:15px}td{border-top:1px solid
 <h2>3. CHECK THE FILE YOU SAVED</h2>
 <div class="row"><button id="check">CHECK SAVED FILES</button></div>
 <input type="file" id="file" multiple hidden>
+<h2>4. FOLDER TEST, FOR PRESETS WITHOUT SAMPLES</h2>
+<div class="row"><button id="bdir">CHOOSE A FOLDER</button><button id="bmany">CHOOSE SEVERAL FILES</button></div>
+<p style="margin-top:8px">Pick a folder with samples, best one with folders inside. The page only counts the files.</p>
+<input type="file" id="dir" webkitdirectory hidden><input type="file" id="many" multiple hidden>
 <h2>RESULTS <span id="spin"></span> (the ring turns while the page is alive)</h2>
 <table id="log"></table>
 <p id="info"></p>
@@ -44,7 +48,7 @@ const say=(t,f)=>{$('#msg').textContent=t;if(f!=null)$('#fill').style.width=f*10
 let last=performance.now(),gap=0,turn=0;(function beat(){const n=performance.now();if(!document.hidden)gap=Math.max(gap,n-last);last=n;$('#spin').style.transform=`rotate(${turn+=6}deg)`;requestAnimationFrame(beat)})();
 document.addEventListener('visibilitychange',()=>last=performance.now());
 const secs=ms=>(ms/1000).toFixed(1)+' s',still=()=>gap>400?`, page stood still for ${secs(gap)}`:'';
-function lock(b){busy=b;document.querySelectorAll('#sizes button,#parts button,#check,#clear').forEach(x=>x.disabled=b);$('#save').disabled=b||!file}
+function lock(b){busy=b;document.querySelectorAll('#sizes button,#parts button,#check,#clear,#bdir,#bmany').forEach(x=>x.disabled=b);$('#save').disabled=b||!file}
 /* the dummy file: pieces of 4 MB, each with its number and the full size at the front, so that a saved copy can be checked */
 async function make(mb,step,nr=0,of=0){const total=mb*MB,parts=[];
  for(let o=0,k=0;o<total;o+=CH,k++){const n=Math.min(CH,total-o),a=new Uint32Array(n/4);let x=(k+1)*2654435761>>>0;for(let i=4;i<a.length;i++){x^=x<<13;x^=x>>>17;x^=x<<5;a[i]=x}
@@ -74,6 +78,11 @@ async function check(f){lock(true);say('Checking '+f.name);let i=add('Check',f.n
 SIZES.forEach(mb=>{const b=document.createElement('button');b.textContent=mb+' MB';b.onclick=()=>prepare(1,mb,b);$('#sizes').append(b)});
 PARTS.forEach(([n,mb])=>{const b=document.createElement('button');b.textContent=`${n} x ${mb} MB`;b.onclick=()=>prepare(n,mb,b);$('#parts').append(b)});
 $('#save').onclick=save;$('#check').onclick=()=>$('#file').click();$('#file').onchange=async e=>{const l=[...e.target.files];e.target.value='';for(const f of l)await check(f)};
+/* what a folder or a choice of files gives: how many, how much, folders inside, and whether the first file can really be read */
+for(const [b,i,n] of [['#bdir','#dir','Folder'],['#bmany','#many','Files']]){let t=0;$(b).onclick=()=>{t=performance.now();$(i).click()};$(i).oncancel=()=>add(n,'Closed without choosing.');
+ $(i).onchange=async e=>{const l=[...e.target.files],d=new Set(l.map(f=>f.webkitRelativePath.split('/').slice(0,-1).join('/')).filter(Boolean)),k=add(n,'Reading...',2);e.target.value='';
+  try{if(!l.length){put(k,'The browser gave no files.',2);return}const m=l.reduce((a,f)=>a+f.size,0)/MB;await l[0].slice(0,1024).arrayBuffer();put(k,`${l.length} files, ${m.toFixed(1)} MB${n=='Folder'?`, ${d.size} folder${d.size==1?'':'s'}`:''}, readable. First: ${l[0].webkitRelativePath||l[0].name}`,n=='Folder'&&!d.size?2:1);say('Done. See the results below.')}
+  catch(x){put(k,`${l.length} files, but the first could not be read (${x.name})`,2)}}}
 $('#clear').onclick=()=>{log=[];keep();draw()};
 $('#info').textContent=`This browser: share window ${navigator.share?'yes':'NO'}, save window ${typeof showSaveFilePicker=='function'?'yes':'no'}, folder choice for import ${'webkitdirectory' in document.createElement('input')?'yes':'no'}, screen ${screen.width} x ${screen.height}. ${navigator.userAgent}`;
 if(log.length)say('The page was loaded again. The earlier results are below.');draw();
