@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>SoundCrate export test</title>
+<!-- A test only: dummy files, no samples, no presets. Nothing is stored; the results live in the address of the page (after the #), so that they survive a reload. -->
+<style>
+*{box-sizing:border-box}body{margin:0;background:#16181d;color:#d9dee6;font:17px/1.4 -apple-system,system-ui,sans-serif;padding:18px;-webkit-text-size-adjust:100%}
+main{max-width:860px;margin:auto}h1{font-size:23px;margin:0 0 2px}h2{font-size:15px;letter-spacing:.06em;color:#8f99a8;margin:20px 0 8px}p{margin:4px 0 10px;color:#aab3c0}
+button{font-family:inherit;font-size:17px;font-weight:600;line-height:1;color:#d9dee6;background:#262a32;border:1px solid #3b414c;border-radius:9px;padding:15px 17px;min-height:50px;touch-action:manipulation}
+button.on{background:#4089c6;border-color:#4089c6;color:#0b0c0f}button.save{background:#d3953a;border-color:#d3953a;color:#14100a;width:100%;font-size:20px;min-height:66px}
+button:disabled{opacity:.35}.row{display:flex;flex-wrap:wrap;gap:9px}
+#now{border:1px solid #3b414c;border-radius:11px;padding:14px;margin:12px 0;background:#1d2026}#msg{font-weight:600;font-size:18px;color:#d9dee6;margin:0 0 10px}
+.bar{height:10px;border-radius:5px;background:#0e0f12;overflow:hidden;margin:0 0 12px}.bar i{display:block;height:100%;width:0;background:#4089c6}
+table{border-collapse:collapse;width:100%;font-size:15px}td{border-top:1px solid #2c313a;padding:7px 8px 7px 0;vertical-align:top}td:first-child{white-space:nowrap;font-weight:600}
+.ok{color:#5bc48a}.bad{color:#ef8a7e}#spin{display:inline-block;width:14px;height:14px;border:3px solid #4089c6;border-top-color:transparent;border-radius:50%;vertical-align:-1px}
+#info{font-size:14px;color:#8f99a8;overflow-wrap:anywhere}
+</style></head><body><main>
+<h1>SoundCrate export test</h1>
+<p>Dummy files only. Your presets and SoundCrate are not touched.</p>
+<h2>1. CHOOSE A SIZE, START WITH THE SMALLEST</h2>
+<div class="row" id="sizes"></div>
+<div id="now"><p id="msg">Tap 5 MB to begin.</p><div class="bar"><i id="fill"></i></div>
+<button class="save" id="save" disabled>2. SAVE THE FILE</button></div>
+<h2>3. CHECK THE FILE YOU SAVED</h2>
+<div class="row"><button id="check">CHECK A SAVED FILE</button><button id="plain">PLAIN DOWNLOAD, 5 MB</button></div>
+<p style="margin-top:8px">PLAIN DOWNLOAD is only for when SAVE THE FILE does not open a window.</p>
+<input type="file" id="file" hidden>
+<h2>RESULTS <span id="spin"></span> (the ring turns while the page is alive)</h2>
+<table id="log"></table>
+<p id="info"></p>
+<div class="row"><button id="clear">CLEAR RESULTS</button></div>
+</main><script>
+const $=s=>document.querySelector(s),MB=1048576,CH=4*MB,SIZES=[5,50,150,300,552];
+let file=null,size=0,busy=false,log=[];
+/* results: kept in the address only, never in the browser's storage */
+try{log=JSON.parse(decodeURIComponent(location.hash.slice(1)))||[];if(!Array.isArray(log))log=[]}catch(e){log=[]}
+const keep=()=>{try{history.replaceState(null,'',log.length?'#'+encodeURIComponent(JSON.stringify(log)):location.pathname)}catch(e){}};
+function draw(){const t=$('#log');t.textContent='';if(!log.length){t.insertRow().insertCell().textContent='Nothing yet.';return}
+ for(const [a,b,c] of log){const r=t.insertRow();r.insertCell().textContent=a;const d=r.insertCell();d.textContent=b;d.className=c==1?'ok':c==2?'bad':''}}
+const add=(a,b,c=0)=>{log.push([String(a),String(b),c]);if(log.length>40)log.shift();keep();draw();return log.length-1};
+const put=(i,b,c=0)=>{if(log[i]){log[i][1]=String(b);log[i][2]=c;keep();draw()}};
+const say=(t,f)=>{$('#msg').textContent=t;if(f!=null)$('#fill').style.width=f*100+'%'};
+/* the longest moment the page stood still */
+let last=performance.now(),gap=0,turn=0;(function beat(){const n=performance.now();if(!document.hidden)gap=Math.max(gap,n-last);last=n;$('#spin').style.transform=`rotate(${turn+=6}deg)`;requestAnimationFrame(beat)})();
+document.addEventListener('visibilitychange',()=>last=performance.now());
+const secs=ms=>(ms/1000).toFixed(1)+' s',still=()=>gap>400?`, page stood still for ${secs(gap)}`:'';
+function lock(b){busy=b;document.querySelectorAll('#sizes button,#check,#plain,#clear').forEach(x=>x.disabled=b);$('#save').disabled=b||!file}
+/* the dummy file: pieces of 4 MB, each with its number and the full size at the front, so that a saved copy can be checked */
+async function make(mb,step){const total=mb*MB,parts=[];
+ for(let o=0,k=0;o<total;o+=CH,k++){const n=Math.min(CH,total-o),a=new Uint32Array(n/4);let x=(k+1)*2654435761>>>0;for(let i=4;i<a.length;i++){x^=x<<13;x^=x>>>17;x^=x<<5;a[i]=x}
+  a[0]=0x54534554;a[1]=k;a[2]=total;a[3]=a[a.length-1];parts.push(new Blob([a]));step?.((o+n)/total);await new Promise(r=>setTimeout(r))}
+ return new File(parts,`SoundCrate TEST ${mb} MB.scpreset`,{type:'application/octet-stream'})}
+async function prepare(mb,b){if(busy)return;file=null;size=mb;gap=0;lock(true);document.querySelectorAll('#sizes button').forEach(x=>x.classList.toggle('on',x==b));
+ const i=add(mb+' MB','Preparing. If this line stays, the page stopped here.',2),t=performance.now();
+ try{file=await make(mb,f=>say(`Preparing ${mb} MB, ${Math.round(f*100)}%`,f));put(i,`Prepared in ${secs(performance.now()-t)}${still()}`,1);say(`${mb} MB is ready. Now tap SAVE THE FILE.`,1)}
+ catch(e){file=null;put(i,`Could not prepare: ${e.name}, ${e.message}`,2);say('That did not work. Please take a photo of the results.',0)}
+ lock(false)}
+async function save(){if(busy||!file)return;const f=file,n=size+' MB';
+ if(!navigator.share){add(n,'This browser has no share window for pages.',2);say('No share window here. Please try PLAIN DOWNLOAD.');return}
+ let can;try{can=navigator.canShare?navigator.canShare({files:[f]}):null}catch(e){can=false}
+ if(can===false){add(n,'The browser refuses to share this file.',2);say('Refused. Please try PLAIN DOWNLOAD.');return}
+ gap=0;const t=performance.now();let p;try{p=navigator.share({files:[f]})}catch(e){p=Promise.reject(e)}/* first, straight from the tap */
+ $('#save').disabled=true;const i=add(n,'Share window asked for. If this line stays, it froze or closed here.',2);say('Choose "Save to Files", then the folder, then Save.');
+ try{await p;put(i,`Share window finished after ${secs(performance.now()-t)}${still()}`,1);say(`${n} handed over. Look for it in the Files app, or tap CHECK A SAVED FILE.`)}
+ catch(e){const c=e.name=='AbortError';put(i,c?`Window closed without saving, or stopped, after ${secs(performance.now()-t)}${still()}`:`Error: ${e.name}, ${e.message}`,c?0:2);say(c?'The window was closed. You can tap SAVE THE FILE again.':'That did not work. Please take a photo of the results.')}
+ if(!busy)lock(false)}
+async function check(f){lock(true);say('Checking '+f.name);let i=add('Check',f.name,2);
+ try{const h=async o=>new Uint32Array(await f.slice(o,o+16).arrayBuffer());
+  if(f.size<16||(await h(0))[0]!=0x54534554)put(i,`${f.name}: this is not one of the test files.`,2);
+  else{const want=(await h(0))[2];let bad=want!=f.size;for(let o=0,k=0;!bad&&o<want;o+=CH,k++){const a=await h(o),e=new Uint32Array(await f.slice(Math.min(o+CH,want)-4,Math.min(o+CH,want)).arrayBuffer());bad=a[0]!=0x54534554||a[1]!=k||a[3]!=e[0]}
+   put(i,bad?`${f.name}: damaged or cut, ${(f.size/MB).toFixed(1)} of ${want/MB} MB`:`${f.name}: complete, ${want/MB} MB`,bad?2:1)}say('Checked. See the results below.')}
+ catch(e){put(i,`${f.name}: could not be read (${e.name})`,2);say('That did not work. Please take a photo of the results.')}
+ lock(false)}
+SIZES.forEach(mb=>{const b=document.createElement('button');b.textContent=mb+' MB';b.onclick=()=>prepare(mb,b);$('#sizes').append(b)});
+$('#save').onclick=save;$('#check').onclick=()=>$('#file').click();$('#file').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)check(f)};
+$('#plain').onclick=async()=>{lock(true);const f=await make(5),u=URL.createObjectURL(f),a=document.createElement('a');a.href=u;a.download=f.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);add('5 MB','Plain download started. Only the Files app can show whether it arrived.');say('Download started. Please look for it in the Files app.');lock(false)};
+$('#clear').onclick=()=>{log=[];keep();draw()};
+$('#info').textContent=`This browser: share window ${navigator.share?'yes':'NO'}, save window ${typeof showSaveFilePicker=='function'?'yes':'no'}, folder choice for import ${'webkitdirectory' in document.createElement('input')?'yes':'no'}, screen ${screen.width} x ${screen.height}. ${navigator.userAgent}`;
+if(log.length)say('The page was loaded again. The earlier results are below.');draw();
+</script></body></html>
