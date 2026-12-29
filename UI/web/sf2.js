@@ -84,7 +84,7 @@ async function setSf2(f){sf2Open=true;Object.assign(s2,{sf:null,name:f.name,sel:
  try{const x=await openSf2(f);if(s2.name!=f.name)return;s2.sf=x;if(!x.presets.length)s2.err='There are no instruments in this file.'}catch(e){s2.err=/SoundFont/.test(e.message)?e.message:'This file could not be read.'}
  s2.busy=false;sf2Win()}
 function sf2Win(){
- $('#sf2').hidden=!sf2Open;if(!sf2Open)return;$('#dim2').hidden=false;const n=s2.sf?.presets.length||0;
+ $('#sf2').hidden=!sf2Open;if(!sf2Open)return;const n=s2.sf?.presets.length||0;
  $('#sf2').innerHTML=`<div class="ph"><span class="t" id="f2title">${esc(ch().n)} · LOAD SOUNDFONT</span><button class="x" aria-label="Close">✕</button></div>
  <div class="r"><span class="lbl">SF2 FILE</span><button class="ld big" id="picksf2">CHOOSE SF2 FILE</button><b class="name">${esc(s2.name)||'<span class="sum">None chosen</span>'}</b><span class="sum">${s2.busy?'Reading…':s2.sf?`${mb(s2.sf.file.size)}, ${pl(n,'instrument')}`:''}</span></div>
  <div class="r"${n?'':' hidden'}><label class="lbl" for="f2find">SEARCH</label><input type="text" id="f2find" autocomplete="off" spellcheck="false" placeholder="Name or number" value="${esc(s2.find)}"></div>
@@ -106,6 +106,6 @@ async function applySf2(){
  const x=s2.x,p=s2.sf?.presets[s2.sel],cu=ch().uid;if(!x?.slots.length)return;sf2Open=false;all();
  if(!await loadAll(x.jobs))return;const c=[...st.inst].find(c=>c.uid==cu);if(!c)return;
  const l=x.slots.filter(y=>y.job.id).map(({job,...y})=>({...y,id:job.id}));if(!l.length)return;
- c.slots=l;c.rs=0;delete c.sfz;c.src='SF2 · '+p.name;c.off.clear();c.from=Math.min(...l.map(y=>y.lo));c.to=Math.max(...l.map(y=>y.hi));
+ c.slots=l;c.rs=0;delete c.sfz;c.src=`SF2 · ${p.name} (${s2.name})`;c.off.clear();c.from=Math.min(...l.map(y=>y.lo));c.to=Math.max(...l.map(y=>y.hi));
  c.att=Math.min(1,Math.sqrt(x.att/5));c.rel=Math.min(1,Math.sqrt(x.rel/8));
  $('#list').scrollTop=0;all();commit()}

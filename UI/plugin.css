@@ -1,0 +1,11 @@
+/* what the page needs on top of the web app's own style to be a window of its own */
+html,body{overflow:hidden;-webkit-user-select:none;user-select:none}
+input{-webkit-user-select:text;user-select:text}
+#grip{position:fixed;right:0;bottom:0;width:18px;height:18px;z-index:99;cursor:nwse-resize;opacity:.45;touch-action:none;background:repeating-linear-gradient(135deg,transparent 0 3px,#8b93a3 3px 4px);clip-path:polygon(100% 25%,100% 100%,25% 100%)}
+#grip:hover{opacity:1}
+#bpm[hidden],#tap[hidden],#hbpm[hidden]{display:none!important}
+.hosted .ctl [data-step^="bpm"],.hosted .ctl [data-ltap]{visibility:hidden}
+.daw [data-ioscan]{display:none}
+.where [data-reveal]{padding:2px 8px;font-size:10px;vertical-align:1px}
+@supports (-webkit-nbsp-mode:space){.out:not(.hs .out) select{padding-left:9px}}
+.head .title{font-size:18px;letter-spacing:.3px}

@@ -119,6 +119,7 @@ void GabEditor::call (const String& f, const var& a, gab::Core::Done done)
         if (i == parts.end()) { done (false); return; }
         const auto b = std::move (i->second);
         parts.erase (i);
+        if (a.hasProperty ("sha")) { done (obj ({ { "sha", gab::Core::shaOf (b) } })); return; }
         core.addBytes (a["name"].toString(), b, done, a["id"].toString());
     }
     else if (f == "pick") pick (a.toString(), done);

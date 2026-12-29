@@ -43,6 +43,7 @@ public:
     void sizes (const juce::Array<juce::var>& ids, Done);    // of the files, -1 for a missing one
     void known (Done);                                  // every sample whose file is there
     void shaOf (const juce::File&, Done);
+    static juce::String shaOf (const juce::MemoryBlock&);
     void modern (const juce::Array<juce::var>& ids, Done);   // { name of version 0.1.0: SHA-1 }
     void unpack (const juce::File&, juce::int64 from, juce::int64 size, const juce::String& id, Done); // out of a preset file. Answers "", "damaged" or "full"
     void writePack (const juce::File& to, const juce::String& head, const juce::Array<juce::var>& ids, Done); // a preset or backup file. Answers { size } or { error }

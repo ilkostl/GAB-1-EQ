@@ -608,6 +608,7 @@ String Core::find (const String& id)
 }
 void Core::background (std::function<void()> f) { ++jobs; loader->pool.addJob ([this, f = std::move (f)] { if (! closing) f(); --jobs; }); }
 
+String Core::shaOf (const MemoryBlock& b) { return sha1 (b.getData(), b.getSize()); }
 void Core::shaOf (const File& f, Done d)
 {
     const auto k = stamp (f);

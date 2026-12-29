@@ -1,3 +1,8 @@
+const VERSION='@VERSION@';
+/* an iPad may call itself a Mac; its touch screen gives it away */
+const TABLET=/iPad|iPhone|Android/.test(navigator.userAgent)||/Mac/.test(navigator.userAgent)&&navigator.maxTouchPoints>1;
+/* what the AUDIO / MIDI SETUP window decides, kept in the browser (misc / io). out: sound output, lat: size of the sound buffer, kb: the keyboard, ct: which devices are controllers. Empty = as it comes */
+const io={out:'',outN:'',lat:'normal',kb:'',ct:{}},LAT={low:['LOWEST',0],normal:['NORMAL','interactive'],safe:['SAFE',.05]};
 /* storage, sample loading, the audio thread and MIDI */
 const store={ok:false,db:null,
  open(){return new Promise(r=>{try{const q=indexedDB.open('gab-drums',1);q.onupgradeneeded=()=>{q.result.createObjectStore('samples',{keyPath:'key'});q.result.createObjectStore('kits',{keyPath:'key'});q.result.createObjectStore('misc',{keyPath:'key'})};q.onsuccess=()=>{this.db=q.result;this.ok=true;navigator.storage?.persist?.().catch(()=>{});r()};q.onerror=q.onblocked=()=>r()}catch{r()}})},
@@ -20,6 +25,7 @@ function aiffToWav(buf){
 /* the file's own sample rate and loop, which decoding throws away */
 function info(buf){const d=new DataView(buf),o={};if(d.byteLength<44)return o;const t=tag(d,0);
  if(t=='RIFF'){const c=chunks(d,true);if(c['fmt '])o.sr=d.getUint32(c['fmt '][0]+4,true);if(c.smpl&&c.smpl[1]>=60&&d.getUint32(c.smpl[0]+28,true)){o.ls=d.getUint32(c.smpl[0]+44,true);o.le=d.getUint32(c.smpl[0]+48,true)+1}}
+ else if(t=='OggS'&&d.byteLength>60){/* samples of .sf3 files: without the rate, a short loop would be too long or too short, and so out of tune */const h=tag(d,28);if(h=='\x01vor')o.sr=d.getUint32(40,true);else if(h=='Opus')o.sr=48000}
  else if(t=='fLaC')o.sr=d.getUint8(18)<<12|d.getUint8(19)<<4|d.getUint8(20)>>4;return o}
 /* what the RING knob copies from a sample: how fast its body and its wires die away, how bright it is, and how much of it is noise */
 function character(m,n,on,f0,sr){
@@ -43,14 +49,17 @@ function fft(re,im){
  const n=re.length;for(let i=1,j=0;i<n;i++){let b=n>>1;for(;j&b;b>>=1)j^=b;j^=b;if(i<j){[re[i],re[j]]=[re[j],re[i]];[im[i],im[j]]=[im[j],im[i]]}}
  for(let s=2;s<=n;s*=2)for(let k=0;k<s/2;k++){const c=Math.cos(2*Math.PI*k/s),d=-Math.sin(2*Math.PI*k/s);for(let i=k;i<n;i+=s){const j=i+s/2,x=re[j]*c-im[j]*d,y=re[j]*d+im[j]*c;re[j]=re[i]-x;im[j]=im[i]-y;re[i]+=x;im[i]+=y}}}
 function study(id,l,r,sr,x={}){
- const n=l.length,m=i=>r?(l[i]+r[i])*.5:l[i];let pk=0;for(let i=0;i<n;i++){const a=Math.abs(l[i]);if(a>pk)pk=a}
+ const n=l.length,m=i=>r?(l[i]+r[i])*.5:l[i];let pk=0;for(let i=0;i<n;i++){const a=Math.abs(l[i]);if(a>pk)pk=a}let top=pk;if(r)for(let i=0;i<n;i++){const a=Math.abs(r[i]);if(a>top)top=a}
  /* where the hit starts to be loud: used by the attack knob and to line up blended samples */
  let st=0;while(st<n&&Math.abs(l[st])<pk*.02)st++;const end=Math.min(n,st+Math.round(.1*sr));let lp=0;for(let i=st;i<end;i++)lp=Math.max(lp,Math.abs(l[i]));let on=st;while(on<end&&Math.abs(l[on])<lp*.5)on++;if(on>=n)on=0;
  /* strongest low tone, for the Ring knob */
  let f0=180,best=0;const a=Math.min(n,on+Math.round(.02*sr)),len=Math.min(n-a,Math.round(.2*sr));if(len>2000)for(let k=0;k<56;k++){const f=55*10**(k/55),w=2*Math.PI*f*6/sr;let re=0,im=0;for(let i=0,j=0;i<len;i+=6,j++){const v=m(a+i)*(1-i/len);re+=v*Math.cos(w*j);im+=v*Math.sin(w*j)}const p=re*re+im*im;if(p>best){best=p;f0=f}}
+ /* for LOOP SUSTAIN: the picture of the sample, and the part of it that sounds steadily (between coming up to 3 dB below its loudest and falling 10 dB below) */
+ const wn=300,wv=new Float32Array(wn),ev=new Float32Array(wn);for(let k=0;k<wn;k++){const a=Math.floor(k*n/wn),b=Math.max(a+1,Math.floor((k+1)*n/wn)),q=Math.max(1,(b-a)>>9);let p=0,e=0,c=0;for(let i=a;i<b&&i<n;i+=q){const v=Math.abs(m(i));if(v>p)p=v;e+=v*v;c++}wv[k]=p;ev[k]=Math.sqrt(e/c)}
+ const sm=ev.map((_,k)=>{let s=0,c=0;for(let j=Math.max(0,k-4);j<=Math.min(wn-1,k+4);j++){s+=ev[j];c++}return s/c}),tp=Math.max(...sm);let s0=sm.findIndex(v=>v>=tp*.7),s1=wn-1;while(s1>s0&&sm[s1]<tp*.316)s1--;const al=[(s0+.3*(s1-s0))/wn,(s1-.08*(s1-s0))/wn];
  const hl=Math.min(n,Math.round(.2*sr)),head=new Float32Array(hl);for(let i=0;i<hl;i++)head[i]=m(i);
- const rt=sr/(x.sr||sr),rg=character(m,n,on,f0,sr);meta.set(id,{on,head,rt,n,bytes:n*4*(r?2:1),sr,x:{l:head,r:null,n:hl,on,f0,pk,rg}});
- host.send({t:'smp',id,l,r,n,on,f0,pk,rt,rg,...x.le&&{ls:x.ls*rt,le:Math.min(n,x.le*rt)}},r?[l.buffer,r.buffer]:[l.buffer]);status()}
+ const rt=sr/(x.sr||sr),rg=character(m,n,on,f0,sr);meta.set(id,{on,top,head,rt,n,bytes:n*4*(r?2:1),sr,wv,al,x:{l:head,r:null,n:hl,on,f0,pk,rg}});
+ host.send({t:'smp',id,l,r,n,on,f0,pk,rt,rg,al,be:DSP.bandEnv(l,r,sr),...x.le&&{ls:x.ls*rt,le:Math.min(n,x.le*rt)}},r?[l.buffer,r.buffer]:[l.buffer]);status()}
 async function decode(id,buf){
  const t=tag(new DataView(buf),0);if(t=='FORM')buf=aiffToWav(buf);const x=info(buf),b=await host.ctx.decodeAudioData(buf),l=b.getChannelData(0).slice(),r=b.numberOfChannels>1?b.getChannelData(1).slice():null;
  study(id,l,r&&r.some((v,i)=>v!=l[i])?r:null,b.sampleRate,x)}
@@ -87,9 +96,13 @@ function builtIn(k,sr){
 
 const host={ctx:null,node:null,q:[],eng:null,ports:[],err:'',mAcc:null,mErr:'',onreport(){},
  send(m,tr){if(this.eng)this.eng.msg(m);else if(this.node)this.node.port.postMessage(m,tr||[]);else this.q.push([m,tr])},
- outs(){const n=Math.max(2,Math.min(8,this.ctx?.destination.maxChannelCount||2));return Array.from({length:n>>1},(_,i)=>`${i*2+1}-${i*2+2}`)},
+ outs(){/* always all eight pairs; the ones the sound card does not have play on 1/2 */return Array.from({length:8},(_,i)=>`${i*2+1}/${i*2+2}`)},
+ pairs(){return Math.max(2,Math.min(16,this.ctx?.destination.maxChannelCount||2))>>1},
  async start(){
-  const c=this.ctx=new AudioContext({latencyHint:'interactive'}),n=this.outs().length*2;c.onstatechange=status;
+  let c;const want={latencyHint:LAT[io.lat]?.[1]??'interactive'};this.lost=false;try{c=new AudioContext({...want,...io.out&&this.canOut()&&{sinkId:io.out}})}catch(e){console.warn(e);c=new AudioContext(want);this.lost=!!io.out}
+  /* an output that is not there any more only shows here, and the browser's own one is used instead */
+  c.onerror=()=>{if(io.out&&!this.lost&&c==this.ctx){this.lost=true;c.setSinkId?.('').catch(()=>{});status()}};
+  this.ctx=c;const n=this.pairs()*2;c.onstatechange=status;
   try{c.destination.channelCount=n;c.destination.channelInterpretation='discrete'}catch{}
   const code=`const E=(${soundEngine})();registerProcessor('gab',class extends AudioWorkletProcessor{constructor(){super();this.e=new E.Engine(sampleRate);this.c=0;this.port.onmessage=m=>this.e.msg(m.data)}process(i,o){const b=o[0];this.e.process(b,b[0].length);if(++this.c%8==0)this.port.postMessage(this.e.report());return true}})`;
   let ok=false;for(const u of [()=>URL.createObjectURL(new Blob([code],{type:'text/javascript'})),()=>'data:text/javascript;charset=utf-8,'+encodeURIComponent(code)]){try{await c.audioWorklet.addModule(u());ok=true;break}catch(e){this.err=String(e)}}
@@ -97,15 +110,43 @@ const host={ctx:null,node:null,q:[],eng:null,ports:[],err:'',mAcc:null,mErr:'',o
   else{/* where the audio thread is not allowed, the same engine runs in the page, with more delay */
    const e=new (soundEngine().Engine)(c.sampleRate),s=c.createScriptProcessor(512,0,2);let k=0;this.eng=e;s.onaudioprocess=x=>{const o=x.outputBuffer;e.process([o.getChannelData(0),o.getChannelData(1)],o.length);if(++k%2==0)this.onreport(e.report())};s.connect(c.destination);this.keep=s}
   const q=this.q;this.q=[];q.forEach(x=>this.send(...x));
-  const wake=()=>this.wake();for(const t of ['pointerdown','pointerup','keydown'])document.addEventListener(t,wake,true);
-  if(navigator.userActivation?.hasBeenActive)wake();status()},
+  if(!this.woken){this.woken=1;const wake=()=>this.wake();for(const t of ['pointerdown','pointerup','keydown'])document.addEventListener(t,wake,true)}
+  if(navigator.userActivation?.hasBeenActive)this.wake();status()},
+ canOut:()=>'setSinkId' in AudioContext.prototype&&!TABLET,
+ /* a new sound output or buffer size needs a new audio context; everything the engine knew is sent again */
+ async restart(){const old=this.ctx,n=this.node;this.node=this.eng=this.keep=null;this.q=[];this.err='';if(n)n.port.onmessage=null;await old?.close().catch(()=>{});await this.start()},
+ names(){return this.mAcc?[...new Set([...this.mAcc.inputs.values()].filter(i=>i.state!='disconnected').map(i=>i.name||'MIDI device'))]:[]},
+ has(n){return this.names().includes(n)},
+ async scan(){if(this.mAcc){this.mAcc.onstatechange=null;this.mAcc.inputs.forEach(i=>i.onmidimessage=null)}this.mAcc=null;await this.midi(true)},
  wake(){if(this.ctx&&this.ctx.state!='running')this.ctx.resume().then(status).catch(()=>{});if(!this.asked&&this.ctx){this.asked=1;this.midi(true)}},
  async midi(ask){
   if(this.mAcc)return;if(!navigator.requestMIDIAccess){this.mErr='no';status();return}
   if(!ask){try{const p=await navigator.permissions.query({name:'midi'});if(p.state!='granted')return}catch{return}}
-  try{const a=this.mAcc=await navigator.requestMIDIAccess(),bind=()=>{a.inputs.forEach(i=>i.onmidimessage=e=>midi(e.data));status()};a.onstatechange=bind;this.mErr='';bind()}catch(e){this.mErr=/polic|secur|disallow/i.test(e.message+e.name)&&self!==top?'frame':'denied';status()}},
- state(){const c=this.ctx,r=c?.state=='running',ins=this.mAcc?[...this.mAcc.inputs.values()].filter(i=>i.state!='disconnected').map(i=>i.name):[],lat=c?Math.round(((c.baseLatency||0)+(c.outputLatency||0))*1000):0;
-  return {snd:this.err&&!this.node&&!this.eng?'Sound could not start':!r?'Click to turn the sound on':`Sound on, ${lat} ms latency`,sc:r?'ok':'wait',
-   midi:ins.length?'MIDI: '+ins.join(', '):this.mAcc?'MIDI: no keyboard connected':this.mErr=='frame'?'No MIDI in this preview':this.mErr=='no'?'No MIDI in this browser':this.mErr?'MIDI is blocked':'Click to connect MIDI',mc:ins.length?'ok':'',
-   mt:this.mErr=='frame'?'Open the downloaded app in Chrome to use a MIDI keyboard':this.mErr=='no'?'Use Chrome for a MIDI keyboard':this.mErr?'Allow MIDI in Chrome: click the icon at the left of the address bar':ins.join(', ')}}
+  try{const a=this.mAcc=await navigator.requestMIDIAccess(),bind=()=>{a.inputs.forEach(i=>i.onmidimessage=e=>midi(e.data,i.name||'MIDI device'));portsChanged();status()};a.onstatechange=bind;this.mErr='';bind()}catch(e){this.mErr=/polic|secur|disallow/i.test(e.message+e.name)&&self!==top?'frame':'denied';status()}},
+ state(){const c=this.ctx,r=c?.state=='running',ins=this.names(),lat=c?Math.round(((c.baseLatency||0)+(c.outputLatency||0))*1000):0,dead=this.err&&!this.node&&!this.eng;
+  return {snd:dead?'Sound could not start':this.err&&/stopped/.test(this.err)?this.err:!r?'Click to turn the sound on':'',sc:dead||this.err&&/stopped/.test(this.err)?'bad':r?'ok':'wait',lat,run:r,mc:ins.length?'ok':'',
+   midi:this.mErr=='frame'?'No MIDI in this preview. Open the downloaded app in Chrome.':this.mErr=='no'?'This browser has no MIDI. Use Chrome, or a Web MIDI browser on the iPad.':this.mErr?'MIDI is blocked. Allow it in Chrome: click the icon at the left of the address bar.':!this.mAcc?'MIDI is not connected yet. Press SCAN.':ins.length?'':'Nothing found. Connect your keyboard or controller, then press SCAN.',blocked:this.mErr=='denied'}}
+};
+
+/* folders the app may look into for the samples of an SFZ file. Chrome lets a page see only folders that were picked by hand; it can keep them,
+   and asks again after a restart. Elsewhere a picked folder is known until the page is closed */
+const lib={roots:[],
+ can:()=>typeof showDirectoryPicker=='function'&&self===top,
+ async load(){try{this.roots=(await store.get('misc','library'))?.data?.map(h=>({name:h.name,h}))||[]}catch{}},
+ save(){store.put('misc',{key:'library',data:this.roots.filter(r=>r.h).map(r=>r.h)}).catch(()=>{})},
+ forget(){this.roots=[];this.save()},
+ async allowed(r){if(!r.h||!r.h.queryPermission)return true;try{return await r.h.queryPermission({mode:'read'})=='granted'}catch{return false}},
+ /* only from a click */
+ async allow(){for(const r of this.roots)if(!await this.allowed(r))try{await r.h.requestPermission({mode:'read'})}catch{}},
+ async pickSfz(){const o={types:[{description:'SFZ instrument',accept:{'text/plain':['.sfz']}}]};for(const r of this.roots)if(r.h&&await this.allowed(r)){o.startIn=r.h;break}
+  let h;try{[h]=await showOpenFilePicker(o)}catch(e){if(e.name=='AbortError')return null;delete o.startIn;[h]=await showOpenFilePicker(o)}return {file:await h.getFile(),h}},
+ async pickDir(){const h=await showDirectoryPicker({mode:'read'}),l=[];/* a folder inside one that is known already, or the other way round, is kept once */
+  for(const r of this.roots)if(!r.h||!(await h.resolve(r.h).catch(()=>null)))l.push(r);this.roots=[{name:h.name,h},...l].slice(0,12);this.save();return this.roots[0]},
+ addFiles(files){const name=(files[0].webkitRelativePath||files[0].path||'').split('/')[0]||'Folder',r={name,list:files.map(f=>({name:f.name,path:f.webkitRelativePath||f.path||f.name,file:async()=>f,arrayBuffer:()=>f.arrayBuffer(),text:()=>f.text()}))};this.roots=[r,...this.roots.filter(x=>x.h||x.name!=name)];return r},
+ /* every file in a folder and the folders inside it: names only, nothing is read */
+ async files(r){if(r.list)return r.list;const o=[],walk=async(d,p)=>{const sub=[];for await(const e of d.values()){if(e.name[0]=='.')continue;if(e.kind=='directory')sub.push(e);else o.push({name:e.name,path:p+e.name,file:()=>e.getFile(),arrayBuffer:async()=>(await e.getFile()).arrayBuffer(),text:async()=>(await e.getFile()).text()})}await Promise.all(sub.map(e=>walk(e,p+e.name+'/')))};
+  await walk(r.h,r.name+'/');return o},
+ /* where the SFZ file itself is */
+ async dirOf(r,list,name,h){if(r.h&&h)try{const p=await r.h.resolve(h);if(p)return [r.name,...p.slice(0,-1)].join('/')}catch{}
+  const l=list.filter(f=>f.name.toLowerCase()==name.toLowerCase());return l.length==1?l[0].path.split('/').slice(0,-1).join('/'):null}
 };
