@@ -1814,7 +1814,7 @@ async function openSfz(f){
   if(!want.length)break;want.forEach(x=>seen.add(x));
   const l=(await plug.ask('beside',{i:f.disk,names:want})||[]).map(x=>Object.assign(diskFile(x),{path:x.rel}));if(!l.length)break;
   have.push(...l);const auto=sf.auto;sf.have=sfzIndex(have);sf.txt=await sfzJoin(sf.raw);sf.auto=auto}
- if(have.length&&!sf.where)sf.dir='found beside the SFZ file';sfzWin()}
+ if(have.length&&!sf.where)sf.dir=(f.dir||'').split(/[\\/]/).pop()||'the same folder';sfzWin()}
 
 /* files dropped on the window. On the Mac the plugin gets them, with their places on the disk, and they are handed to the page as
    if the browser had brought them. On Windows the browser part brings them itself, and they are copied into the app's folder */

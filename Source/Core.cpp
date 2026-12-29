@@ -882,13 +882,14 @@ void Core::readLinks()
         }
     for (int k = 0; k < 2; ++k) for (int c = 0; c < 16; ++c) for (int n = 0; n < 128; ++n) linked[k][c][n] = t[k][c][n];
 }
+static var item (const var& l, int i) { return i >= 0 && i < json::size (l) ? l[i] : var(); }
 void Core::readZones()
 {
     uint32 t[128] {};
     for (int i = 0; i < json::size (zones); ++i)
     {
-        const int ch = json::num (zones[i][2]) > 0 ? jlimit (1, 16, (int) json::num (zones[i][2])) : 0;
-        for (int n = jmax (0, (int) json::num (zones[i][0])); n <= jmin (127, (int) json::num (zones[i][1])); ++n) t[n] |= ch > 0 ? 1u << (ch - 1) : 0xffffu;
+        const int ch = json::num (item (zones[i], 2)) > 0 ? jlimit (1, 16, (int) json::num (item (zones[i], 2))) : 0;
+        for (int n = jmax (0, (int) json::num (item (zones[i], 0))); n <= jmin (127, (int) json::num (item (zones[i], 1))); ++n) t[n] |= ch > 0 ? 1u << (ch - 1) : 0xffffu;
     }
     for (int n = 0; n < 128; ++n) padKeys[n] = t[n];
 }
@@ -973,7 +974,7 @@ static var effectOf (const var& x, double bpm)
 }
 void Core::applyFx (int i)
 {
-    const auto x = closed["fx"][i];
+    const auto x = item (closed["fx"], i);
     if (! x.isObject() || ! fx.isArray() || i >= fx.size()) return;
     fx.getArray()->set (i, effectOf (x, jlimit (40.0, 240.0, json::num (closed["st"], "bpm", 120))));
     sendFx();
@@ -994,7 +995,7 @@ bool Core::offIsPress (const String& id, const var& l, double t)
 
 void Core::padPress (int i, int key)
 {
-    const auto me = closed["st"]["inst"][i];
+    const auto me = item (closed["st"]["inst"], i);
     const auto s = strips.find (me["uid"].toString());
     const auto pad = me["pad"];
     if (s == strips.end() || ! pad.isObject()) return;
@@ -1024,7 +1025,7 @@ void Core::apply (const String& id, const var& link, int v, bool note)
     if (id.startsWithChar ('x'))
     {
         const int n = id.substring (1).getIntValue();
-        const auto x = closed["fx"][n]; const auto t = x["t"].toString(); const int p = fxKey (t, k);
+        const auto x = item (closed["fx"], n); const auto t = x["t"].toString(); const int p = fxKey (t, k);
         const auto l = x["p"][Identifier (t)];
         if (p < 0 || ! l.isArray() || p >= l.size()) return;
         l.getArray()->set (p, t == "mod" && p == 0 ? jsRound (v / 127.0 * 2) / 2 : v / 127.0);
@@ -1116,7 +1117,7 @@ void Core::apply (const String& id, const var& link, int v, bool note)
     }
     if (k.length() == 3 && k[0] == 'e' && CharacterFunctions::isDigit (k[1]))
     {
-        const auto b = me["eq"][k[1] - '0'];
+        const auto b = item (me["eq"], k[1] - '0');
         if (! b.isObject()) return;
         if (k[2] == 'f') set (b, "f", 20 * std::pow (1000, x0));
         else if (k[2] == 'q') set (b, "q", .3 * std::pow (30, x0));

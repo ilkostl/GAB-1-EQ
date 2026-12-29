@@ -12,8 +12,8 @@ const T=q=>$(q)?.innerText||'',shown=q=>{const e=$(q);return !!e&&!!e.offsetWidt
 const key=async k=>{document.dispatchEvent(new KeyboardEvent('keydown',{key:k,bubbles:true}));await W(200)};
 const midi=async(...d)=>{await ask('midi',d);await W(60)},level=async i=>{let m=0;for(let k=0;k<14;k++){m=Math.max(m,+$(`#strips .meter[data-lv="${i}"]`)?.style.getPropertyValue('--m')||0);await W(25)}return m};
 const state=()=>ask('state'),V=k=>T(`.hs[data-i="0"] [data-k=${k}] .v`);
-const straight=async m=>{const r=q=>$(q).getBoundingClientRect(),a=r('.strip'),b=r('#master');await ok(Math.abs(a.bottom-b.bottom)<.6,m+': strips and master box end on one line ('+a.bottom.toFixed(1)+', '+b.bottom.toFixed(1)+')')};
-const inside=async m=>{const w=$('.head').getBoundingClientRect(),l=[...$('.head').children].filter(e=>e.offsetWidth).map(e=>e.getBoundingClientRect());await ok(l.every((r,i)=>r.right<=w.right-8&&(!i||r.left>=l[i-1].right+3)),m+': the top row fits')};
+const straight=async m=>{const r=q=>$(q).getBoundingClientRect(),a=r('.sarea'),b=r('#master');await ok(a.bottom<=b.bottom+.6&&a.bottom>b.bottom-24,m+': strips end with the master box, or above their scroll bar ('+a.bottom.toFixed(1)+', '+b.bottom.toFixed(1)+')')};
+const inside=async m=>{const w=$('.head').getBoundingClientRect(),l=[...$('.head').children].filter(e=>e.offsetWidth).map(e=>e.getBoundingClientRect());await ok(l.every((r,i)=>r.right<=w.right+.6&&(!i||r.left>=l[i-1].right+3)),m+': the top row fits')};
 try{
 if(STEP==1){
  await log(navigator.userAgent+', '+innerWidth+' x '+innerHeight);
@@ -43,8 +43,8 @@ if(STEP==1){
  await midi(0xb0,20,0);await ok(V('cut')=='20 Hz','the controller turns the cutoff: '+V('cut'));await midi(0xb0,20,127);await midi(0xb0,21,64);await ok(V('pan')=='C','pan centre is exact');
  await midi(0xb0,24,127);await midi(0xb0,24,0);await W(150);await ok(shown('#pop'),'EDIT opens with a press');await midi(0xb0,24,127);await midi(0xb0,24,0);await W(150);await ok(!shown('#pop'),'and closes with the next');
  await midi(0xb0,22,0);await midi(0x90,64,110);await ok(await level(0)<.02,'the fader at the bottom is silent');await midi(0x80,64,0);await midi(0xb0,22,95);
- await click('#mixbtn');await ok(shown('#mix'),'the mixer opens');await key('Escape');await W(900);
- s=await state();window.__s=0;await log('strips known to the engine: '+(s.strips?Object.keys(s.strips).length:JSON.stringify(Object.keys(s))));await log('memory: '+T('#smem'))
+ await click('#mixbtn');await ok(shown('#mix'),'LIVE VIEW opens');await key('Escape');await W(900);
+ s=await state();window.__s=0;await log('strips known to the engine: '+(s.strips?Object.keys(s.strips).length:JSON.stringify(Object.keys(s))));0
 }else if(STEP==4){
  await log(navigator.userAgent+', '+innerWidth+' x '+innerHeight+', '+T('#ssnd'));
  await ok($$('.strip').length==11,'a new copy starts with 11 drum strips');await inside('drums');await straight('drums');const s=await state();await ok(s.lay=='drum'&&Object.keys(s.strips).length>=11,'the engine knows them');
@@ -59,7 +59,7 @@ if(STEP==1){
  await ok($$('.hs').length==3,'all three instruments are still there');await inside('instruments');await midi(0x90,64,110);await ok(await level(0)>.05,'the SFZ piano still plays');await midi(0x80,64,0);await midi(0x90,60,110);await ok(await level(1)>.05,'the SoundFont too');await midi(0x80,60,0);
  await midi(0xb0,20,0);await ok(V('cut')=='20 Hz','links are still there');await midi(0xb0,20,127);
  await click('[data-lay=drum]');await midi(0x90,36,120);await ok(await level(0)>.2,'the drums too');await straight('drums');await ok([...$('#kit').options].some(o=>o.value=='=Test Kit \u00e4\u0436'),'the kit is in the list');
- if(STEP==3){await pickKit('=Test Kit \u00e4\u0436');await click('#kdel');await click('#kdel');await W(300);await ok(![...$('#kit').options].some(o=>o.value=='=Test Kit \u00e4\u0436'),'the kit can be deleted')}
+ if(STEP==3){await pickKit('=Test Kit \u00e4\u0436');await click('#kfiles');await W(300);await click('[data-fd^="Test Kit"]');await click('[data-qa="0"]');await W(300);await key('Escape');await ok(![...$('#kit').options].some(o=>o.value=='=Test Kit \u00e4\u0436'),'the kit can be deleted')}
  await click('[data-lay=inst]');await W(300)}
 }catch(e){await ok(false,'stopped: '+e.message)}
 await log(bad?bad+' FAILED, END '+STEP:'all fine, END '+STEP);

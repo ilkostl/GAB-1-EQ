@@ -1,5 +1,6 @@
 #pragma once
 #include "PluginProcessor.h"
+#include <deque>
 #include <juce_gui_extra/juce_gui_extra.h>
 
 // What the standalone app adds; empty in a plugin, where the host looks after sound card and MIDI
@@ -34,7 +35,7 @@ private:
     gab::Core& core;
     std::unique_ptr<Web> web;
     std::unique_ptr<juce::FileChooser> chooser;
-    std::vector<juce::File> files;           // what the page may read: only what was picked or dropped
+    std::deque<juce::File> files;            // what the page may read: only what was picked or dropped
     std::map<juce::String, juce::MemoryBlock> parts; // samples on their way over from the page
     juce::String lastStatus;
     bool pageOpen = false;

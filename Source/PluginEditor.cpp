@@ -106,7 +106,7 @@ void GabEditor::call (const String& f, const var& a, gab::Core::Done done)
     else if (f == "reveal") { const auto d = gab::Core::folder().getChildFile ("Kits"); d.createDirectory(); d.revealToUser(); done (true); }
     else if (f == "muted") { StringArray l; if (a.isArray()) for (const auto& x : *a.getArray()) l.add (x.toString()); core.setMuted (l); done (true); }
     else if (f == "audio") { if (const auto& s = StandaloneLink::get().audio) done (s (a)); else done ({}); }
-    else if (f == "midiout") { if (const auto& s = StandaloneLink::get().midiOut) s (a["d"].toString(), MidiMessage ((int) a["b"][0], (int) a["b"][1], (int) a["b"][2])); done (true); }
+    else if (f == "midiout" && a["b"].size() == 3) { if (const auto& s = StandaloneLink::get().midiOut) s (a["d"].toString(), MidiMessage ((int) a["b"][0], (int) a["b"][1], (int) a["b"][2])); done (true); }
     else if (f == "part") // a piece of a sample, in base64
     {
         auto& b = parts[a["key"].toString()];
@@ -134,7 +134,7 @@ void GabEditor::call (const String& f, const var& a, gab::Core::Done done)
     else if (f == "size") { setSize (jlimit (760, 2600, (int) a["w"]), jlimit (500, 1800, (int) a["h"])); done (true); }
     else if (f == "settings") { if (const auto& s = StandaloneLink::get().settings) s(); done (true); }
     else if (f == "state" && testFolder != File()) done (JSON::parse (core.stateJson()));
-    else if (f == "midi" && testFolder != File()) { StandaloneLink::get().play (a[3].toString(), MidiMessage ((int) a[0], (int) a[1], (int) a[2])); done (true); }
+    else if (f == "midi" && testFolder != File()) { StandaloneLink::get().play (a.size() > 3 ? a[3].toString() : String(), MidiMessage ((int) a[0], (int) a[1], (int) a[2])); done (true); }
     else if (f == "dropped" && testFolder != File()) { StringArray l; for (const auto& n : *a["files"].getArray()) l.add (testFolder.getChildFile (n.toString()).getFullPathName()); filesDropped (l, a["x"], a["y"]); done (true); }
     else if (f == "picked" && testFolder != File()) { testPick.clear(); for (const auto& n : *a.getArray()) testPick.add (testFolder.getChildFile (n.toString())); done (true); }
     else if (f == "log") { if (testFolder != File()) testFolder.getChildFile ("out.txt").appendText (a.toString() + "\n"); done (true); }
