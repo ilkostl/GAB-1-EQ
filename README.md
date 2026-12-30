@@ -14,7 +14,7 @@ A sampler for drums and instruments, as a plugin (AU and VST3) and as an app of 
 - **Effects:** three slots, each with a reverb, a delay or modulation (chorus, phaser, flanger). Synced delays follow the DAW's tempo.
 - **MIDI LEARN:** right-click any knob, fader or button. In the app, the lights and rings of a controller follow the screen. The links are kept for all projects, and linked controls also work while the window is closed (scenes need it open).
 - **Kits and presets:** saved on the disk and offered in every project and in the app. FILES exports them, with or without their samples, and makes backups. The files are the same as the SoundCrate web app's, both ways. Samples that are missing are listed and found again in a folder you choose, even under another name.
-- **16 stereo outputs** for DAWs that can use them.
+- **16 stereo outputs** for DAWs that can use them, and in the app for sound cards that have them.
 
 In a DAW, sound card, sample rate and buffer size are the DAW's. The app has its own settings for them: AUDIO / MIDI SETUP at the bottom left.
 

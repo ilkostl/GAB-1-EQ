@@ -17,6 +17,68 @@ struct Window : StandaloneFilterWindow
     }
 };
 
+// Plays the sampler on every output pair the sound card has. JUCE's own player only knows the first pair.
+struct SoundCard final : AudioIODeviceCallback
+{
+    explicit SoundCard (AudioProcessor& a) : p (a) {}
+    void audioDeviceAboutToStart (AudioIODevice* d) override { start (d->getCurrentSampleRate(), d->getCurrentBufferSizeSamples(), d->getActiveOutputChannels().countNumberOfSetBits()); }
+    void audioDeviceStopped() override
+    {
+        const ScopedLock sl (lock);
+        if (ready) p.releaseResources();
+        ready = false;
+    }
+    void start (double sr, int block, int channels)
+    {
+        const ScopedLock sl (lock);
+        if (ready) p.releaseResources();
+        ready = false;
+        if (sr <= 0 || block <= 0) return;
+        most = block; pairs = jlimit (1, p.getBusCount (false), channels / 2);
+        auto l = p.getBusesLayout();
+        for (int i = 0; i < l.outputBuses.size(); ++i) l.outputBuses.getReference (i) = i < pairs ? AudioChannelSet::stereo() : AudioChannelSet::disabled();
+        if (! p.setBusesLayout (l)) { p.enableAllBuses(); pairs = p.getBusCount (false); }
+        buffer.setSize (jmax (2, p.getTotalNumOutputChannels()), block);
+        midi.reset (sr);
+        p.setProcessingPrecision (AudioProcessor::singlePrecision);
+        p.setRateAndBufferSizeDetails (sr, block);
+        p.prepareToPlay (sr, block);
+        ready = true;
+    }
+    void audioDeviceIOCallbackWithContext (const float* const*, int, float* const* out, int outs, int n, const AudioIODeviceCallbackContext&) override
+    {
+        const ScopedLock sl (lock);
+        for (int at = 0; at < n;)
+        {
+            const int m = ready ? jmin (most, n - at) : n - at;
+            bool sound = false;
+            if (ready)
+            {
+                AudioBuffer<float> b (buffer.getArrayOfWritePointers(), buffer.getNumChannels(), m);
+                b.clear(); notes.clear();
+                midi.removeNextBlockOfMessages (notes, m);
+                const ScopedLock pl (p.getCallbackLock());
+                if (! p.isSuspended()) { p.processBlock (b, notes); sound = true; }
+            }
+            for (int c = 0; c < outs; ++c)
+            {
+                if (out[c] == nullptr) continue;
+                if (! sound || c >= buffer.getNumChannels()) FloatVectorOperations::clear (out[c] + at, m);
+                else if (outs == 1) { FloatVectorOperations::copyWithMultiply (out[c] + at, buffer.getReadPointer (0), .5f, m); FloatVectorOperations::addWithMultiply (out[c] + at, buffer.getReadPointer (1), .5f, m); }
+                else FloatVectorOperations::copy (out[c] + at, buffer.getReadPointer (c), m);
+            }
+            at += m;
+        }
+    }
+    AudioProcessor& p;
+    MidiMessageCollector midi;
+    MidiBuffer notes;
+    AudioBuffer<float> buffer;
+    CriticalSection lock;
+    int most = 0, pairs = 1;
+    bool ready = false;
+};
+
 class App final : public JUCEApplication, private AudioProcessorListener, private MidiInputCallback, private Timer
 {
 public:
@@ -37,7 +99,10 @@ public:
     {
         AudioDeviceManager::AudioDeviceSetup first; // used until something else is chosen in the audio settings
         first.bufferSize = 128;
-        auto holder = std::make_unique<StandalonePluginHolder> (settings.getUserSettings(), false, String(), &first, Array<StandalonePluginHolder::PluginInOuts>(), true);
+        auto holder = std::make_unique<StandalonePluginHolder> (settings.getUserSettings(), false, String(), &first, Array<StandalonePluginHolder::PluginInOuts> { { 0, (short) (gab::MAXPAIRS * 2) } }, true);
+        holder->player.setProcessor (nullptr); // SoundCard plays instead
+        card = std::make_unique<SoundCard> (*holder->processor);
+        holder->deviceManager.addAudioCallback (card.get());
         holder->processor->addListener (this);
         StandaloneLink::get().settings = [] { if (auto* h = StandalonePluginHolder::getInstance()) h->showAudioSettingsDialog(); };
         StandaloneLink::get().status = [this] { return statusNow(); };
@@ -66,7 +131,8 @@ public:
     {
         stopTimer();
         StandaloneLink::get() = {};
-        if (window != nullptr) { window->pluginHolder->deviceManager.removeMidiInputDeviceCallback ({}, this); window->pluginHolder->processor->removeListener (this); }
+        if (window != nullptr) { window->pluginHolder->deviceManager.removeMidiInputDeviceCallback ({}, this); window->pluginHolder->deviceManager.removeAudioCallback (card.get()); window->pluginHolder->processor->removeListener (this); }
+        card = nullptr;
         core = nullptr; mouts.clear();
         window = nullptr;
         settings.saveIfNeeded();
@@ -93,7 +159,7 @@ private:
     void handleIncomingMidiMessage (MidiInput* from, const MidiMessage& m) override { hear (from != nullptr ? from->getName() : String (), m); }
     void hear (const String& device, const MidiMessage& m)
     {
-        if (core != nullptr) core->fromDevice (device, m, [] (const MidiMessage& x) { if (auto* h = StandalonePluginHolder::getInstance()) h->player.getMidiMessageCollector().addMessageToQueue (x); });
+        if (core != nullptr) core->fromDevice (device, m, [this] (const MidiMessage& x) { if (card != nullptr) card->midi.addMessageToQueue (x); });
     }
     void send (const String& device, const MidiMessage& m)
     {
@@ -158,6 +224,7 @@ private:
     }
 
     gab::Core* core = nullptr;
+    std::unique_ptr<SoundCard> card;
     std::map<String, std::unique_ptr<MidiOutput>> mouts;
     ApplicationProperties settings;
     std::unique_ptr<Window> window;
