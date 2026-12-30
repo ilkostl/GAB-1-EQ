@@ -241,6 +241,31 @@ static void stress (double seconds)
     stop = true; audio.join(); saver.join(); check ("playing on while everything changes", blocks > 100 && std::isfinite (top.load()) && top < 1.01f, String (blocks.load()) + " blocks, " + String (moves) + " changes, highest peak " + String (top.load(), 3));
 }
 
+// How much of one core a large preset takes, in blocks of 128 at 48 kHz: 8 instruments with 25 stereo samples each, 10 notes held on all of them,
+// then also LOOP SUSTAIN everywhere, Rotary on two and Shimmer on two. usage: SamplerTests load
+static void load()
+{
+    Host h (48000, 128); h.start(); h.clean(); h.lay ("inst", 8); Array<File> f; for (int i = 0; i < 200; ++i) { f.add (folder.getChildFile ("s" + String (i) + ".wav")); wav (f[i], 48000, 100 + i, 5, 2, .1); }
+    const auto t0 = Time::getMillisecondCounterHiRes(); StringArray ids; for (const auto& x : f) h.p.core.addFile (x, [&] (const var& r) { ids.add (r["id"].toString()); });
+    double worst = 0; while (ids.size() < 200) { wait (1); const auto a = Time::getMillisecondCounterHiRes(); h.run (128 / 48000.0); worst = jmax (worst, Time::getMillisecondCounterHiRes() - a); }
+    printf ("200 stereo samples of 5 s loaded in %.1f s, the longest block meanwhile took %.2f of 2.67 ms\n", (Time::getMillisecondCounterHiRes() - t0) / 1000, worst);
+    const String hold = ",'hold':{'on':true,'auto':true,'a':0.3,'b':0.8,'x':0.62,'m':1,'f':0}", rot = ",'rot':{'mode':'A','on':true,'fast':true,'drive':0.3,'slow':0.8,'quick':6.7,'ramp':1,'width':0.8,'mix':1}", glow = ",'sh':{'v':0.5,'t':4,'tone':0.5,'mo':0.5,'fi':0.3,'fo':1.5}";
+    h.p.core.message (json ("{'t':'fx','fx':[{'type':'hall','level':1,'decay':2},{'type':'delay','level':1},{'type':'mod','level':1}]}"));
+    for (int what = 0; what < 4; ++what)
+    {
+        for (int i = 0; i < 8; ++i)
+        {
+            String z; for (int k = 0; k < 25; ++k) z << (k ? "," : "") << "{'id':'" << ids[i * 25 + k] << "','a':1,'b':127,'lo':" << 21 + k * 4 << ",'hi':" << 24 + k * 4 << ",'rt':" << 22 + k * 4 << ",'lv':0,'tn':0}";
+            h.p.core.message (json ("{'t':'strip','id':'i" + String (i) + "','p':{'lay':'inst','on':true,'g':0.3,'pan':0.1,'f1':0.3,'f2':0.2,'f3':0.1,'out':0,'tune':0,'atk':0.5,'att':0,'rel':0.5,'cut':8000,'poly':true,'choke':'','rr':false,'rrn':4,'ring':0,'mode':'range','from':21,'to':127,'eqOn':true,'eq':[{'f':90,'g':3,'q':0.7},{'f':350,'g':-2,'q':1},{'f':2500,'g':2,'q':1},{'f':9000,'g':3,'q':0.7}]" + (what > 0 ? hold : String()) + (what > 1 && i < 2 ? rot : String()) + (what > 2 && i < 2 ? glow : String()) + "},'z':{'all':[" + z + "],'keys':[],'off':[],'layers':[]},'x':null}"));
+        }
+        MidiBuffer m; for (int k = 0; k < 10; ++k) m.addEvent (MidiMessage::noteOn (1, 40 + k * 5, (uint8) 90), 0);
+        std::vector<double> t; AudioBuffer<float> b (2, 128); for (int i = 0; i < 48000 / 128 * 4; ++i) { const auto a = Time::getHighResolutionTicks(); h.p.processBlock (b, m); m.clear(); t.push_back (Time::highResolutionTicksToSeconds (Time::getHighResolutionTicks() - a) * 48000 / 128 * 100); if (i % 64 == 0) wait (1); }
+        double sum = 0; for (const auto x : t) sum += x; std::sort (t.begin(), t.end());
+        printf ("80 notes%s: %.0f %% of one core, 99 of 100 blocks under %.0f %%, the longest %.0f %%\n", what == 0 ? "" : what == 1 ? " with LOOP SUSTAIN" : what == 2 ? ", also Rotary on two" : ", also Shimmer on two", sum / (double) t.size(), t[t.size() * 99 / 100], t.back()); fflush (stdout);
+        h.p.core.message (json ("{'t':'panic','all':true}")); h.run (.2);
+    }
+}
+
 int main (int argc, char** argv)
 {
     const ScopedJuceInitialiser_GUI init; folder = File::getSpecialLocation (File::tempDirectory).getChildFile ("Sampler test " + String (Time::currentTimeMillis())); folder.createDirectory();
@@ -250,6 +275,7 @@ int main (int argc, char** argv)
     setenv ("GAB_SAMPLER_FOLDER", folder.getChildFile ("app").getFullPathName().toRawUTF8(), 1);
    #endif
     tone44 = folder.getChildFile ("tone 44.wav"); tone48 = folder.getChildFile ("tone 48.wav"); loop44 = folder.getChildFile ("loop 44.wav"); wav (tone44, 44100, 441, 2, 2, .5); wav (tone48, 48000, 480, 2, 1, .5); wav (loop44, 44100, 441, 1, 1, .5, true);
+    if (argc > 1 && String (argv[1]) == "load") { load(); folder.deleteRecursively(); return 0; }
     sound(); outputs(); projects(); files(); midi(); closedWindow(); version28(); drumsAndTempo(); stress (argc > 1 ? atof (argv[1]) : 5);
     folder.deleteRecursively(); printf ("%d of %d checks failed\n", bad, done); return bad ? 1 : 0;
 }

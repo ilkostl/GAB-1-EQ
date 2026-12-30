@@ -197,6 +197,7 @@ private:
     int slotOf (const juce::String& id) { return id.isEmpty() ? -1 : source (id).slot; }
     void queue (const juce::String& id, Done);
     void loadJob (const juce::String& id);
+    HoldParams holdFor (const juce::String& id);
     std::shared_ptr<const Sample> read (const juce::String& id, const juce::String& path, double rate);
     juce::var meta (const juce::String& id, const Sample&) const;
     void addPairs (ZoneSet&, const juce::var& z);

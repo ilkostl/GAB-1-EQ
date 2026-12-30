@@ -545,6 +545,18 @@ void Core::queue (const String& id, Done d)
     ++loading;
     loader->pool.addJob ([this, id] { loadJob (id); });
 }
+// how LOOP SUSTAIN is set on the first strip that uses this sample, or as a new instrument has it
+HoldParams Core::holdFor (const String& id)
+{
+    HoldParams h; h.x = .62;
+    const ScopedLock l (lock);
+    for (const auto& s : strips)
+    {
+        const auto all = s.second.z["all"];
+        for (int i = 0; i < json::size (all); ++i) if (all[i].isObject() && all[i]["id"].toString() == id) return s.second.p["hold"].isObject() ? json::strip (s.second.p).hold : h;
+    }
+    return h;
+}
 void Core::loadJob (const String& id)
 {
     for (;;)
@@ -554,6 +566,7 @@ void Core::loadJob (const String& id)
         { const ScopedLock l (lock); auto& s = source (id); path = s.path; rate = sr.load(); wanted = s.wanted; }
         std::shared_ptr<const Sample> x;
         if (wanted) { try { x = read (id, path, rate); } catch (const std::exception&) {} } // out of memory, most likely
+        if (x) { const auto h = holdFor (id); padLoop (*x, h, false, rate); } // the loop for LOOP SUSTAIN, so that the audio thread finds it ready
         const ScopedLock l (lock);
         auto& s = source (id);
         if (s.wanted && (! wanted || rate != sr.load() || path != s.path)) continue; // things changed meanwhile: once more
