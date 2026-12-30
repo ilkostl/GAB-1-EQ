@@ -9,13 +9,14 @@ A sampler for drums and instruments, as a plugin (AU and VST3) and as an app of 
 
 - **Drum layout:** up to 24 channels with velocity layers, round robin, tune, attack, EQ, dynamics, three effect sends, pan and output.
 - **Instrument layout:** up to 16 instruments on one keyboard, each with its own MIDI channel, key range, transpose, cutoff, attack, release, EQ, effects and output.
+- **For playing live:** LIVE VIEW with set lists and scenes, smooth changes from one sound to the next, PAD HOLD, SHIMMER, LOOP SUSTAIN and a rotary speaker on every instrument.
 - **Loads:** WAV, AIFF, FLAC, MP3 and OGG files (M4A on the Mac), folders of samples, SFZ files and SoundFont (SF2). An SFZ file finds the samples it names by itself.
 - **Effects:** three slots, each with a reverb, a delay or modulation (chorus, phaser, flanger). Synced delays follow the DAW's tempo.
-- **MIDI LEARN:** on every instrument strip and in the mixer. The links are kept for all projects.
-- **Kits and presets:** saved on the disk and offered in every project and in the app.
+- **MIDI LEARN:** right-click any knob, fader or button. In the app, the lights and rings of a controller follow the screen. The links are kept for all projects, and linked controls also work while the window is closed (scenes need it open).
+- **Kits and presets:** saved on the disk and offered in every project and in the app. FILES exports them, with or without their samples, and makes backups. The files are the same as the SoundCrate web app's, both ways. Samples that are missing are listed and found again in a folder you choose, even under another name.
 - **16 stereo outputs** for DAWs that can use them.
 
-In a DAW, sound card, sample rate and buffer size are the DAW's. The app has its own settings for them: click the text at the bottom left.
+In a DAW, sound card, sample rate and buffer size are the DAW's. The app has its own settings for them: AUDIO / MIDI SETUP at the bottom left.
 
 ## Where things are kept
 
@@ -33,7 +34,8 @@ Every push builds everything on GitHub and puts **GAB-SOUNDCRATE-Mac.zip** and *
 ## Not in this version
 
 - Automation of the knobs from the DAW (use MIDI LEARN with a controller)
-- Taking over kits that were saved in the web app
+- Calling up scenes with a pedal while the window is closed
+- Lights of a controller when it plays through a DAW
 
 ## Changing the name
 
@@ -47,7 +49,7 @@ Source/Core.*                         files, kits, projects, MIDI links, and the
 Source/PluginProcessor.*              the plugin as the DAW sees it
 Source/PluginEditor.*, UI/            the window: the web app's page (UI/web, unchanged) and its connection (UI/host.js)
 Source/Standalone.cpp                 the app
-Tests/                                PluginTest (without a DAW), Parity (against the web app), window.sh (the real window)
+Tests/                                PluginTest (without a DAW), Parity (against the web app), window.sh and files.sh (the real window)
 ```
 
 `UI/index.html` is made by `UI/build.py`. Built with JUCE 8 (downloaded automatically during the build).

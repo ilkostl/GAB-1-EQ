@@ -1747,7 +1747,7 @@ const plug={n:0,wait:new Map(),info:null,st:{},
  on:{}};
 __JUCE__.backend.addEventListener('gab',t=>{const {k,v}=JSON.parse(t);if(k=='done'){const f=plug.wait.get(v.i);plug.wait.delete(v.i);f&&f(v.r)}else plug.on[k]?.(v)});
 
-const VERSION='0.1.0',TABLET=false;
+const VERSION='0.2.0',TABLET=false;
 /* which device is the keyboard and which are controllers; in a DAW it does not matter, there all MIDI comes from the track */
 const io={out:'',lat:'normal',kb:'',ct:{}},LAT={};
 const parts=async(b,then)=>{const u=new Uint8Array(b),key='u'+(++plug.n);for(let i=0;i<u.length;i+=1572864)await plug.ask('part',{key,data:b64(u.subarray(i,i+1572864))});return plug.ask('whole',{key,name:'',...then})};

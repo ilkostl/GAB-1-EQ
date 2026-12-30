@@ -52,6 +52,11 @@ if(STEP==1){
  await ask('picked',['b tone.wav']);await click('#slots [data-load="1"]');await W(1500);await ok(/b tone/.test(T('#slots')),'a picked one too');await key('Escape');
  await click('#ksaveas');$('#askname').value='Test Kit \u00e4\u0436';$('#askname').dispatchEvent(new Event('input',{bubbles:true}));await click('#ask .btn');await W(700);await ok($('#kit').value=='=Test Kit \u00e4\u0436','kit saved: '+$('#kit').value);
  await click('[data-lay=inst]');await inside('instruments');await ask('picked',['test.sf2']);await click('[data-voice="0"]');await click('#sf2open');await click('#picksf2');await W(1500);await ok($$('[data-f2]').length==3,'a SoundFont file is read');await key('Escape');await key('Escape');
+ const say=async(t,v)=>{await click(t);$('#askname').value=v;$('#askname').dispatchEvent(new Event('input',{bubbles:true}));await click('#ask .btn');await W(700)};await say('#ksaveas','Pad');
+ await click('.hs [data-modo=pad]');await ok(shown('#mod'),'the PAD HOLD window opens');await key('Escape');await click('#mixbtn');await ok(shown('#mix'),'LIVE VIEW opens');await key('Escape');
+ await click('[data-lay=drum]');await click('#kfiles');await W(500);await ask('picked',['out.scpreset']);await click('[data-fex]');await W(500);await click('[data-qa="1"]');await W(1500);await ok(/^Exported "out.scpreset"/.test(T('#toast')),'a kit is exported: '+T('#toast'));
+ await click('[data-fimp]');await W(1500);await ok(/already, exactly the same/.test(T('#toast')),'and read again: '+T('#toast'));await key('Escape');await click('[data-lay=inst]');
+ await click('#setupb');await W(1000);await ok(/AUDIO/.test(T('#setup')),'the setup window: '+$$('[data-au]').map(e=>e.dataset.au+' '+(e.selectedOptions[0]?.textContent||'')).join(', '));await key('Escape');
  await click('[data-slearn="0"]');await ok(T('[data-slearn="0"]').includes('DONE'),'MIDI LEARN starts');await click('[data-slearn="0"]');await click('[data-lay=drum]');await ask('size',{w:1200,h:700});await W(800);await ok(Math.abs(innerWidth-1200)<3,'the window can be resized: '+innerWidth+' x '+innerHeight);await straight('resized');
  const hits=async m=>{const l=['#reset','#ksave','.strip [data-ms=mute]','#master .mk'].filter(q=>{const e=$(q),h=document.elementFromPoint(...mid(e));return !(h&&e.contains(h))}).map(q=>q+' '+mid($(q)).map(Math.round)+' '+document.elementFromPoint(...mid($(q)))?.outerHTML.slice(0,60));await ok(!l.length,m+': everything is where it is measured '+l)};await hits('small');await ask('size',{w:1360,h:900});await W(800);await straight('large');await hits('large')
 }else if(STEP==5){ /* preset and backup files going out; see files.sh */
@@ -87,7 +92,8 @@ if(STEP==1){
  await click('#setupb');await W(900);await ok(/OUTPUT/.test(T('#setup'))&&$('[data-au=buf]').options.length>1,'AUDIO / MIDI SETUP shows the sound card: '+$$('[data-au]').map(e=>e.dataset.au+' '+e.selectedOptions[0]?.textContent).join(', '));
  const e=$('[data-au=buf]'),was=e.value;e.value=[...e.options].map(o=>o.value).find(v=>+v>=512);e.dispatchEvent(new Event('change',{bubbles:true}));await W(900);await ok($('[data-au=buf]').value!=was,'the buffer can be changed: '+was+' to '+$('[data-au=buf]').value);await key('Escape')
 }else{
- await log(innerWidth+' x '+innerHeight);
+ for(let i=0;i<40&&$$('.hs').length<3;i++)await W(250); /* the page may still be loading */
+ await W(500);await log(innerWidth+' x '+innerHeight);
  await ok($$('.hs').length==3,'all three instruments are still there');await inside('instruments');await midi(0x90,64,110);await ok(await level(0)>.05,'the SFZ piano still plays');await midi(0x80,64,0);await midi(0x90,60,110);await ok(await level(1)>.05,'the SoundFont too');await midi(0x80,60,0);
  await midi(0xb0,20,0);await ok(V('cut')=='20 Hz','links are still there');await midi(0xb0,20,127);
  await click('[data-lay=drum]');await midi(0x90,36,120);await ok(await level(0)>.2,'the drums too');await straight('drums');await ok([...$('#kit').options].some(o=>o.value=='=Test Kit \u00e4\u0436'),'the kit is in the list');
