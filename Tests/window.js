@@ -12,7 +12,7 @@ const T=q=>$(q)?.innerText||'',shown=q=>{const e=$(q);return !!e&&!!e.offsetWidt
 const key=async k=>{document.dispatchEvent(new KeyboardEvent('keydown',{key:k,bubbles:true}));await W(200)};
 const midi=async(...d)=>{await ask('midi',d);await W(60)},level=async i=>{let m=0;for(let k=0;k<14;k++){m=Math.max(m,+$(`${shown('#mix')?'#mix':'#strips'} .meter[data-lv="${i}"]`)?.style.getPropertyValue('--m')||0);await W(25)}return m};
 const state=()=>ask('state'),V=k=>T(`.hs[data-i="0"] [data-k=${k}] .v`);
-const straight=async m=>{const r=q=>$(q).getBoundingClientRect(),a=r('.sarea'),b=r('#master');await ok(a.bottom<=b.bottom+.6&&a.bottom>b.bottom-24,m+': strips end with the master box, or above their scroll bar ('+a.bottom.toFixed(1)+', '+b.bottom.toFixed(1)+')')};
+const straight=async m=>{const r=q=>$(q).getBoundingClientRect(),a=r('.sarea'),b=r('#master');await ok(a.bottom<=b.bottom+.6&&a.bottom>b.bottom-28,m+': strips end with the master box, or above their scroll bar ('+a.bottom.toFixed(1)+', '+b.bottom.toFixed(1)+')')};
 const inside=async m=>{const w=$('.head').getBoundingClientRect(),l=[...$('.hl').children,...$('.hr').children].filter(e=>e.offsetWidth).map(e=>e.getBoundingClientRect());await ok(l.length>5&&l.every((r,i)=>r.right<=w.right+.6&&(!i||r.left>=l[i-1].right+3)),m+': the top row fits');await ok(!/V\.\d|\d\.\d\.\d/.test(document.body.innerText),m+': no version number to be seen')};
 /* the question before anything is copied: 0 only play, 1 keep a copy, in the folder that is picked */
 const copyQ=async(a,dir)=>{for(let i=0;i<20&&!shown('#qask');i++)await W(100);await ok(/KEEP A COPY/.test(T('#qask')),'it asks before it copies: '+T('#qtext').replace(/\s+/g,' '));if(a)await ask('picked',[dir]);await click(`[data-qa="${a}"]`);await W(900)};

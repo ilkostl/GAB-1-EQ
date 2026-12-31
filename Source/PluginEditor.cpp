@@ -43,7 +43,9 @@ GabEditor::GabEditor (GabSampler& p) : AudioProcessorEditor (p), proc (p), core 
 void GabEditor::uncover()
 {
     if (! covered()) return;
-    dots.stopTimer(); shown = true; resized(); repaint();
+    dots.stopTimer(); shown = true;
+    web->setBounds (getLocalBounds().withTrimmedBottom (1)); // a new size makes every web view draw all of itself again
+    Timer::callAfterDelay (30, [me = SafePointer<GabEditor> (this)] { if (me != nullptr) me->resized(); });
 }
 Rectangle<int> GabEditor::windowSize (int w, int h)
 {
