@@ -3,7 +3,7 @@
 # usage: files.sh app new-folder all|live. Sound card as for window.sh. Each run writes to a folder of its own, so they can run side by side.
 here=$(cd "$(dirname "$0")" && pwd); app=$1; D=$2; what=$3
 [ -e "$D/keys" ] && { echo "use a new folder"; exit 2; }
-mkdir -p "$D/sfz" "$D/keys" "$D/moved/deep"
+mkdir -p "$D/sfz" "$D/keys" "$D/copies" "$D/moved/deep"
 export GAB_SAMPLER_TEST=$D DISPLAY=:77 WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1 WEBKIT_DISABLE_COMPOSITING_MODE=1 LIBGL_ALWAYS_SOFTWARE=1
 python3 "$here/files.py" "$D"
 start() { export GAB_SAMPLER_FOLDER=$D/data$1 XDG_CONFIG_HOME=$D/home$1; mkdir -p "$XDG_CONFIG_HOME"; "$app" > "$D/app.log" 2>&1 & pid=$!; }

@@ -106,6 +106,6 @@ async function applySf2(){
  const x=s2.x,p=s2.sf?.presets[s2.sel],cu=ch().uid;if(!x?.slots.length)return;sf2Open=false;all();
  if(!await loadAll(x.jobs))return;const c=[...st.inst].find(c=>c.uid==cu);if(!c)return;
  const l=x.slots.filter(y=>y.job.id).map(({job,...y})=>({...y,id:job.id}));if(!l.length)return;
- c.slots=l;c.rs=0;delete c.sfz;c.src=`SF2 · ${p.name} (${s2.name})`;c.off.clear();c.from=Math.min(...l.map(y=>y.lo));c.to=Math.max(...l.map(y=>y.hi));
+ c.slots=l;c.rs=0;delete c.sfz;delete c.fold;c.src=`SF2 · ${p.name} (${s2.name})`;c.off.clear();c.from=Math.min(...l.map(y=>y.lo));c.to=Math.max(...l.map(y=>y.hi));
  c.att=Math.min(1,Math.sqrt(x.att/5));c.rel=Math.min(1,Math.sqrt(x.rel/8));
  $('#list').scrollTop=0;all();commit()}

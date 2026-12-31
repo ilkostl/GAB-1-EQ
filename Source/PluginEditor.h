@@ -19,6 +19,7 @@ class GabEditor : public juce::AudioProcessorEditor, public juce::FileDragAndDro
 {
 public:
     explicit GabEditor (GabSampler&);
+    static juce::Rectangle<int> windowSize (int w, int h); // as asked for, as far as the screen allows
     ~GabEditor() override;
 
     void resized() override;
@@ -38,7 +39,11 @@ private:
     std::deque<juce::File> files;            // what the page may read: only what was picked or dropped
     std::map<juce::String, juce::MemoryBlock> parts; // samples on their way over from the page
     juce::String lastStatus;
-    bool pageOpen = false;
+    bool pageOpen = false, shown = false;    // shown: the page covers the window
+    juce::uint32 opened = 0;
+    struct Dots final : juce::Timer { std::function<void()> f; void timerCallback() override { f(); } } dots;
+    bool covered() const { return web != nullptr && ! shown; }
+    void uncover();
     juce::File testFolder;
     juce::Array<juce::File> testPick;
 

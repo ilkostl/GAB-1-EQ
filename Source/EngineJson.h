@@ -16,7 +16,7 @@ inline int whole (const var& o, const char* k, int d = 0) { return (int) std::lr
 inline int size (const var& v) { return v.isArray() ? v.size() : 0; }
 using Ids = std::function<int (const juce::String&)>; // sample name to its number in the engine
 
-inline EqBand band (const var& v) { return { juce::jlimit (10.0, 24000.0, num (v, "f", 1000)), juce::jlimit (-40.0, 40.0, num (v, "g")), juce::jlimit (.05, 40.0, num (v, "q", .7)) }; }
+inline EqBand band (const var& v) { return { juce::jlimit (10.0, 24000.0, num (v, "f", 1000)), juce::jlimit (-40.0, 40.0, num (v, "g")), juce::jlimit (.05, 40.0, num (v, "q", .7)), flag (v, "b"), flag (v, "off") }; }
 
 inline StripP strip (const var& p)
 {
@@ -24,7 +24,7 @@ inline StripP strip (const var& p)
     o.ch = juce::jlimit (0, 16, whole (p, "ch")); o.tr = juce::jlimit (-48, 48, whole (p, "tr")); o.rs = whole (p, "rs"); o.out = juce::jlimit (0, MAXPAIRS - 1, whole (p, "out")); o.choke = p["choke"].toString().getIntValue();
     o.rrn = juce::jlimit (2, 4, whole (p, "rrn", 4)); o.from = whole (p, "from", 21); o.to = whole (p, "to", 108); o.bpm = num (p, "bpm");
     o.g = juce::jlimit (0.0, 4.0, num (p, "g", 1)); o.pan = juce::jlimit (-1.0, 1.0, num (p, "pan")); o.f1 = juce::jlimit (0.0, 2.0, num (p, "f1")); o.f2 = juce::jlimit (0.0, 2.0, num (p, "f2")); o.f3 = juce::jlimit (0.0, 2.0, num (p, "f3"));
-    o.tune = num (p, "tune"); o.atk = juce::jlimit (0.0, 1.0, num (p, "atk", .5)); o.att = std::max (0.0, num (p, "att")); o.rel = std::max (0.0, num (p, "rel", .16)); o.cut = juce::jlimit (10.0, 20000.0, num (p, "cut", 20000)); o.ring = num (p, "ring");
+    o.tune = num (p, "tune"); o.atk = juce::jlimit (0.0, 1.0, num (p, "atk", .5)); o.att = std::max (0.0, num (p, "att")); o.rel = std::max (0.0, num (p, "rel", .16)); o.cut = juce::jlimit (10.0, 20000.0, num (p, "cut", 20000)); o.low = juce::jlimit (0.0, 20000.0, num (p, "low")); o.ring = num (p, "ring");
     for (int i = 0; i < 4 && i < size (p["eq"]); ++i) o.eq[i] = band (p["eq"][i]);
     if (const auto c = p["comp"]; c.isObject()) { o.hasComp = true; o.comp = { flag (c, "on"), num (c, "thr", -18), num (c, "att", .01), num (c, "rel", .15), num (c, "mix", 1) }; }
     if (const auto h = p["hc"]; h.isObject()) { o.hasHc = true; o.hc = { flag (h, "on"), juce::jlimit (20.0, 40000.0, num (h, "f", 4500)), juce::jlimit (1.0, 18.0, num (h, "slope", 6)) }; }

@@ -29,7 +29,7 @@ struct StripP
 {
     bool inst = false, on = true, poly = true, rr = false, buzz = false, range = false, eqOn = true, hasComp = false, hasHc = false;
     int ch = 0, tr = 0, rs = 0, out = 0, choke = 0, rrn = 4, from = 21, to = 108;
-    double bpm = 0, g = 1, pan = 0, f1 = 0, f2 = 0, f3 = 0, tune = 0, atk = .5, att = 0, rel = .16, cut = 20000, ring = 0;
+    double bpm = 0, g = 1, pan = 0, f1 = 0, f2 = 0, f3 = 0, tune = 0, atk = .5, att = 0, rel = .16, cut = 20000, low = 0, ring = 0; // low: LOW CUT in Hz, 0 = off
     int fix = 0;                        // fixed velocity, 0 = off
     EqBand eq[4]; CompParams comp; HcParams hc; RotaryParams rot; HoldParams hold; PadParams pad; ShimmerParams sh;
 };
@@ -116,7 +116,7 @@ struct EffectSet
 struct Strip
 {
     explicit Strip (int i, double sr, bool inst = true) : id (i), eq (sr), co (sr), ro (sr, inst) { held.reserve (256); rq.reserve (256); }
-    int id; bool hasP = false, gone = false, fresh = true, idle = false, hasCut = false;
+    int id; bool hasP = false, gone = false, fresh = true, idle = false, hasCut = false, hasLow = false;
     bool left = false;                  // it belongs to a song that was left, and only rings out
     StripP p; Eq eq; Comp co; Rotary ro; double b0 = 0, b1 = 0;
     std::shared_ptr<EffectSet> set;
@@ -125,7 +125,7 @@ struct Strip
     int pad = -1, pb = 0; bool no5 = false, hd = false; double padT = NONE; // PAD HOLD: the key that sounds, -1 = none; LOOP SUSTAIN as it was last
     size_t warm = 0;                    // how far its loops have been worked out ahead
     std::shared_ptr<const ZoneSet> z; std::shared_ptr<const SfzX> x;
-    double lp[4] {}, cut = 0, gl = 0, gr = 0, s1 = 0, s2 = 0, s3 = 0, pk = 0, quiet = 0;
+    double lp[4] {}, hp[4] {}, cut = 0, low = 0, wb = 0, wm = NONE, gl = 0, gr = 0, s1 = 0, s2 = 0, s3 = 0, pk = 0, quiet = 0;
     struct RR { int a = 0, b = 0, last = -1, bn = 0, n = 0; int bag[4] {}; }; RR rr[64]; int rrN = 0, rrAt = 0;
     struct Held { int n, v, ch; }; std::vector<Held> held;
     struct Rec { bool has = false; int v = 0, ch = 0; double t = 0; }; Rec dn[128]; int dnN = 0;
@@ -181,6 +181,8 @@ public:
     void slotOff() { hush (.25); }
     void sustain (bool on, int ch) { sus[ch] = on; lift(); }
     void controller (int n, int v, int ch);
+    // the PITCH and MOD wheels on the screen belong to one instrument. x in half steps, mod 0 to 127; NONE: as it was
+    void wheel (int id, double x, double mod);
     void aftertouch (int note, int v, int ch);
     void bender (double x, int ch) { bend[ch] = bendAny = x; }
     void panic (int ch, bool all = false);

@@ -13,16 +13,16 @@ const kitWord=(l=lay)=>l=='drum'?'kit':'preset',ownIds=k=>[...new Set(usedIds(ba
 
 /* a question above everything else. Gives the number of the button, or -1 when it is closed. The last button is the easy choice */
 let answer=()=>{};
-const choice=(title,text,btns)=>new Promise(r=>{$('#qtitle').textContent=title;$('#qtext').textContent=text;$('#qbtns').innerHTML=btns.map((b,i)=>`<button class="btn${b.red?' red':i==btns.length-1?' on':''}" data-qa="${i}">${b.t||b}</button>`).join('');
- answer=n=>{answer=()=>{};$('#qask').hidden=true;r(n)};$('#qask').hidden=false;$('#qbtns').lastChild.focus()});
+const choice=(title,text,btns)=>new Promise(r=>{$('#qtitle').textContent=title;$('#qtext').textContent=text;$('#qbtns').innerHTML=btns.map((b,i)=>`<button class="btn${b.red?' red':(btns.some(b=>b.on)?b.on:i==btns.length-1)?' on':''}" data-qa="${i}">${b.t||b}</button>`).join('');
+ answer=n=>{answer=()=>{};$('#qask').hidden=true;r(n)};$('#qbtns').classList.toggle('g3',btns.length==3);$('#qask').hidden=false;($('#qbtns .on')||$('#qbtns').lastChild).focus()});
 
 /* ---- the window ---- */
 const openFiles=()=>{filesOpen=true;filesSig='';sizeOf.clear();filesWin();measure()};
 /* how big the samples are, without reading them */
-async function measure(){const l=[...new Set(kits.flatMap(ownIds))].filter(id=>!sizeOf.has(id));await pool(l,async id=>{let n=-1;try{n=(await store.get('samples',id))?.blob.size??-1}catch{}sizeOf.set(id,n)},16);if(filesOpen)filesWin()}
+async function measure(){const l=[...new Set(kits.flatMap(ownIds))].filter(id=>!sizeOf.has(id));await pool(l,async id=>{let n=-1;try{n=(await smpGet(id))?.blob.size??-1}catch{}sizeOf.set(id,n)},16);if(filesOpen)filesWin()}
 /* where presets live. A page cannot put them into a folder one can open, so that is said plainly, with the room they take */
-function whereText(){const n=l=>kits.filter(k=>k.lay==l).length,ids=[...new Set(kits.flatMap(ownIds))],wait=ids.some(i=>!sizeOf.has(i)),sum=kits.reduce((a,k)=>a+k.data.length,0)+ids.reduce((a,i)=>a+Math.max(0,sizeOf.get(i)||0),0),at=location.protocol=='file:'?'this SoundCrate file':location.host||'this page';
- return `<b>WHERE THEY ARE</b> Your ${pl(n('inst'),'preset')} and ${pl(n('drum'),'kit')} (${wait?'…':fsize(sum)}, samples included) are kept inside this ${TABLET?'browser app, in its storage for':"browser, in its storage for"} <i>${esc(at)}</i>. ${TABLET?'You cannot see them in the Files app.':'They are not files in a folder.'} Clearing the browser's website data deletes them, so keep a BACKUP.`}
+function whereText(){const n=l=>kits.filter(k=>k.lay==l).length,all=[...new Set(kits.flatMap(ownIds))],ids=all.filter(i=>!ram.has(i)),only=all.length-ids.length,wait=ids.some(i=>!sizeOf.has(i)),sum=kits.reduce((a,k)=>a+k.data.length,0)+ids.reduce((a,i)=>a+Math.max(0,sizeOf.get(i)||0),0),at=location.protocol=='file:'?'this SoundCrate file':location.host||'this page';
+ return `<b>WHERE THEY ARE</b> Your ${pl(n('inst'),'preset')} and ${pl(n('drum'),'kit')} (${wait?'…':fsize(sum)}, ${only?`without ${pl(only,'sample')} that ${only==1?'plays':'play'} from ${only==1?'its':'their'} own place`:'samples included'}) are kept inside this ${TABLET?'browser app, in its storage for':"browser, in its storage for"} <i>${esc(at)}</i>. ${TABLET?'You cannot see them in the Files app.':'They are not files in a folder.'} Clearing the browser's website data deletes them, so keep a BACKUP.`}
 function filesWin(){const w=$('#pfiles');w.hidden=!filesOpen;$('#kfiles').classList.toggle('on',filesOpen);if(!filesOpen)return;const K=kitWord(),on=st.kn[lay],l=kits.filter(k=>k.lay==lay).sort((a,b)=>(b.name==on)-(a.name==on)||a.name.localeCompare(b.name,undefined,{numeric:true}));
  const row=k=>{const ids=ownIds(k),wait=ids.some(i=>!sizeOf.has(i)),miss=wait?0:ids.filter(i=>sizeOf.get(i)<0).length;return `<div class="sr${k.name==on?' cur':''}"><span class="nw"><b title="${esc(k.name)}">${esc(k.name)}</b>${k.name==on?'<span class="tag">ON SCREEN</span>':''}</span><span class="d${miss?' miss':''}">${miss?`${pl(miss,'sample')} missing <button class="btn" data-fgap="${esc(k.name)}" aria-label="Find the missing samples of ${esc(k.name)}">FIND</button>`:ids.length?'With your samples':back(k.data).strips.some(c=>c.slots.some(Boolean))?'Built-in sounds only':'No samples'}</span><span class="s">${wait?'…':fsize(k.data.length+ids.reduce((a,i)=>a+Math.max(0,sizeOf.get(i)),0))}</span><button class="btn" data-fex="${esc(k.name)}" aria-label="Export ${esc(k.name)}">EXPORT</button><button class="z" data-fd="${esc(k.name)}" aria-label="Delete ${esc(k.name)}" title="Delete this ${K}">✕</button></div>`};
  const h=`<div class="ph hd"><span class="t" id="pftitle">${K.toUpperCase()} FILES</span><span class="sp"></span><button class="x" aria-label="Close">✕</button></div>
@@ -38,7 +38,7 @@ async function pack(kind,ks,more,name,{bare=false,one=Infinity,piece=one}={}){
  await Promise.all(saving);const all=[],missing=[],left=[],ext=PACK[kind];
  /* the waves an SFZ file asks for by name are made by the app and small: nobody could find them in a folder, so they always go along */
  const made=new Set(ks.flatMap(k=>back(k.data).strips).flatMap(c=>c.slots).filter(s=>s?.id&&/^Wave: /.test(s.f)).map(s=>s.id));
- for(const id of new Set(ks.flatMap(ownIds))){const r=await store.get('samples',id);if(!r)missing.push(id);else(bare&&!made.has(id)?left:all).push({id,size:r.blob.size,blob:r.blob})}
+ for(const id of new Set(ks.flatMap(ownIds))){const r=await smpGet(id);if(!r)missing.push(id);else(bare&&!made.has(id)?left:all).push({id,size:r.blob.size,blob:r.blob})}
  const kk=ks.map(({lay,name,data})=>({lay,name,data})),whole=all.reduce((a,s)=>a+s.size,0)<one-2e6,room=whole?Infinity:Math.max(piece/4,piece-JSON.stringify(kk).length*1.3-all.length*120-5e4),bins=[[]];let n=0;
  for(const s of all){if(n&&n+s.size>room){bins.push([]);n=0}bins.at(-1).push(s);n+=s.size}
  const set=uid(),date=new Date().toISOString(),files=bins.map((b,i)=>{const out=[...left,...bins.flatMap((x,j)=>j==i?[]:x)],many=bins.length>1;
@@ -57,7 +57,7 @@ async function saveAs(name,ext,make){let h=null;
  if(h){const w=await h.createWritable();try{await w.write(b);await w.close()}catch(e){await w.abort?.().catch(()=>{});throw e}return {...p,name:h.name||name+ext,where:''}}
  const a=document.createElement('a'),u=URL.createObjectURL(b);a.href=u;a.download=name+ext;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),6e5);return {...p,name:name+ext,where:' Your browser saves it where it keeps downloads. Please check that it is there.'}}
 /* with or without the samples? Asked only when there are any. Gives null when the question is closed */
-async function askBare(what,ks){const ids=[...new Set(ks.flatMap(ownIds))];let n=0;for(const i of ids){if(!sizeOf.has(i))sizeOf.set(i,(await store.get('samples',i).catch(()=>null))?.blob.size??-1);n+=Math.max(0,sizeOf.get(i))}if(!n)return {};
+async function askBare(what,ks){const ids=[...new Set(ks.flatMap(ownIds))];let n=0;for(const i of ids){if(!sizeOf.has(i))sizeOf.set(i,(await smpGet(i).catch(()=>null))?.blob.size??-1);n+=Math.max(0,sizeOf.get(i))}if(!n)return {};
  const b=ks.reduce((a,k)=>a+k.data.length,0),a=await choice(what,'With the samples, everything is in the file and it opens anywhere.\nWithout them the file is small. When it is opened, the app lists the samples that are missing and you choose where they are.',[{t:`WITHOUT SAMPLES<small>${fsize(b)}</small>`},{t:`WITH SAMPLES<small>${fsize(n+b)}</small>`}]);return a<0?null:{bare:a==0}}
 const one=async f=>{if(filesBusy)return;filesBusy=true;try{await f()}finally{filesBusy=false}};
 const writeErr=e=>{console.warn(e);toast('The file could not be written. Is there enough room on the disk?')};
@@ -86,15 +86,15 @@ async function readPack(file){
  return {kind:j.kind=='backup'?'backup':'preset',kits:ks,samples,lists:ls,links:li,glide:GLIDES.includes(j.sets?.glide)?j.sets.glide:null,missing:(j.missing||[]).filter(x=>!j.left?.includes(x)).length,sizes:sizesOf(j),part:Array.isArray(j.part)&&j.part.every(x=>x>0&&Number.isInteger(x))?j.part:null,set:String(j.set||'')}}
 const sizesOf=j=>new Map(Object.entries(j.sizes&&typeof j.sizes=='object'?j.sizes:{}).filter(([k,v])=>/^[\w-]{4,80}$/.test(k)&&v>=0))
 /* the samples that are not here yet. Each is checked against its name; if anything goes wrong, those already copied go out again */
-async function takeSamples(p){const have=new Set(await store.keys('samples')),put=[];let i=0;
+async function takeSamples(p){const have=new Set(await smpKeys()),put=[],fresh=p.samples.filter(s=>!have.has(s.id));let i=0;if(fresh.length)await askCopy(fresh.reduce((a,x)=>a+x.blob.size,0));
  try{for(const s of p.samples){i++;if(have.has(s.id))continue;if(p.samples.length>3||p.samples.reduce((a,x)=>a+x.blob.size,0)>2e7)toast(`Importing sample ${i} of ${p.samples.length}…`);const b=await s.blob.arrayBuffer();
    if(/^[0-9a-f]{40}$/.test(s.id)&&crypto.subtle&&[...new Uint8Array(await crypto.subtle.digest('SHA-1',b))].map(x=>x.toString(16).padStart(2,'0')).join('')!=s.id)throw bad('damaged');
-   await store.put('samples',{key:s.id,blob:new Blob([b])});put.push(s.id);have.add(s.id)}}
- catch(e){for(const id of put)await store.del('samples',id).catch(()=>{});throw e.told?e:bad('full')}}
+   await smpPut(s.id,new Blob([b]),s.blob);put.push(s.id);have.add(s.id)}}
+ catch(e){copies.n=copies.b=0;for(const id of put){ram.delete(id);await store.del('samples',id).catch(()=>{})}throw e.told?e:bad('full')}}
 const WHY={other:'is not a SoundCrate file.',newer:'was made with a newer version of SoundCrate.',damaged:'is damaged or not complete. Nothing was imported from it.',full:'does not fit: this browser has no storage left. Nothing was imported from it.'};
 const freeKit=(l,n)=>{let k=n,i=2;while(kits.some(x=>x.lay==l&&x.name==k)){const e=' '+i++;k=n.slice(0,60-e.length)+e}return k};
 /* two presets are the same when everything but their inner numbers is */
-const same=(a,b)=>{const f=k=>JSON.stringify(back(k.data),(q,v)=>q=='uid'||q=='rrl'?undefined:packed(q,v));return a.data==b.data||f(a)==f(b)};
+const same=(a,b)=>{const f=k=>JSON.stringify(back(k.data),(q,v)=>q=='uid'||q=='rrl'||q=='fold'?undefined:packed(q,v));return a.data==b.data||f(a)==f(b)};
 const listKey=l=>JSON.stringify(l.songs.map(({n,lay,kit,tr,bpm,pk})=>[n,lay,kit,tr,bpm,Object.entries(pk||{})]));
 /* everything an import changes, kept for UNDO */
 const mark=()=>({kits:[...kits],sets:structuredClone(sets),links:{...links}});
@@ -128,16 +128,30 @@ const importFiles=files=>one(async()=>{const was=mark(),got=[],same=[],bads=[];l
  for(const f of files)try{const p=await readPack(f),r=await(p.kind=='backup'?importBackup:importPreset)(p,f,said);p.sizes.forEach((v,k)=>sizeHint.set(k,v));if(p.part){const q=parts.get(p.set)||{set:p.set,n:p.part[1],got:new Set()};q.got.add(p.part[0]);parts.set(p.set,q)}if(!r)continue;got.push(...r.new);same.push(...r.same||[]);lists+=r.lists||0;Object.assign(lk,r.links);if(r.kept)kept=true;if(!p.part||p.part[0]==1)miss+=r.miss;if(p.kind=='backup')back1=true}catch(e){if(!e.told)console.warn(e);bads.push(`"${f.name}" ${WHY[e.told?e.message:'damaged']}`)}
  toast('');if(got.length||back1)settle();else if(same.length)ensure();
  for(let i=same.length-1;i>=0;i--)if(got.some(k=>k.key==same[i].key)||same.findIndex(k=>k.key==same[i].key)<i)same.splice(i,1);
- const gaps=await openGaps([...got,...same],[...parts.values()]);
+ /* exactly one preset or kit: it comes on screen. A backup or several at once change nothing there */
+ const all1=[...got,...same],one1=!back1&&all1.length==1&&new Set(files.map(f=>f.name)).size==(parts.size?files.length:1)?all1[0]:null;let sh=null;
+ if(one1){sh=await showNew(kits.find(k=>k.key==one1.key)||one1);if(sh.saved)was.kits=[...was.kits.filter(k=>k.key!=sh.saved.key),sh.saved]}
+ const gaps=await openGaps(all1,[...parts.values()]);
  const other=got.find(k=>k.lay!=lay),t=[],news=got.length||lists||Object.keys(lk).length;
  if(back1)t.push(news?`Backup imported: ${count(got,Array(lists),lk)} added or changed.`:kept?'Yours stayed as they are. There was nothing else new in the backup.':'You have all of this backup already.');
- else if(got.length==1)t.push(`Imported "${got[0].name}".${TABLET&&!other?' It is kept in this browser app now: FILES shows it.':''}${other?` It is a ${kitWord(other.lay)}: you find it in the ${other.lay=='drum'?'DRUM':'INSTRUMENT'} LAYOUT.`:''}`);else if(got.length)t.push(`Imported ${count(got,[],{})}.`);
+ else if(got.length==1)t.push(`Imported "${got[0].name}".${TABLET&&!other?' It is kept in this browser app now: FILES shows it.':''}${other?` It is a ${kitWord(other.lay)}: you find it in the ${other.lay=='drum'?'DRUM':'INSTRUMENT'} LAYOUT.`:''}${sh&&!sh.on?' What is on screen stays as it was.':''}`);else if(got.length)t.push(`Imported ${count(got,[],{})}.`);
  if(!back1&&same.length)t.push(same.length==1?`You have "${same[0].name}" already, exactly the same.`:`${same.length} were here already, exactly the same.`);
  if(gaps)t.push(`${pl(gaps,'sample')} to find: choose where ${gaps==1?'it is':'they are'}.`);else if(miss)t.push(`${pl(miss,'sample')} ${miss==1?'was':'were'} already missing when the file was made.`);t.push(...bads);
- if(t.length)news?toast(t.join(' '),'UNDO',()=>putBack(was)):toast(t.join(' '))});
+ /* the samples come first: their own message would push this one away */if(one1)for(let i=0;i<400&&busy.size;i++)await new Promise(r=>setTimeout(r,50));
+ if(t.length)news?toast(t.join(' '),'UNDO',()=>{sh?.back?.();putBack(was)}):toast(t.join(' '));copyTold()});
 const pickPack=ext=>{const f=$('#pffile');/* an iPad would grey out files it does not know, so there every file can be picked */f.accept=matchMedia('(pointer:coarse)').matches?'':ext;f.value='';f.click()};
 /* one choice after the other, so that nothing is lost when an iPad hands the files over in two goes */
 let pfLast=Promise.resolve();$('#pffile').addEventListener('change',e=>{const l=[...e.target.files];if(l.length)pfLast=pfLast.then(()=>importFiles(l)).catch(x=>console.warn(x))});
+
+/* one imported preset or kit comes on screen (version 30). Changes there that are not saved are asked about first. Gives {on: it is on screen, back: puts the screen back, saved: the kit that was saved} */
+async function showNew(k){const from=lay,W=kitWord(k.lay);
+ const go=l=>{lay=l;cur=0;armed=offMode=open=mLearn=modOpen=pLearn=false;sLearn=mSel=galFor=null;$('#strips').scrollLeft=0;all()};if(k.lay!=lay)go(k.lay);
+ const n=st.kn[lay];if(n==k.name&&!changed())return {on:true};let saved=null;
+ if(changed()){const a=await choice(own(n)?`SAVE "${n.toUpperCase()}" FIRST?`:`SAVE THE ${W.toUpperCase()} ON SCREEN FIRST?`,`The ${W} on screen has changes that aren't saved. "${k.name}" will be loaded in its place.`,[{t:'SAVE',on:1},"DON'T SAVE",'CANCEL']);
+  if(a==0){let ok;if(own(n)&&n!=k.name)ok=await saveKit(n,()=>{});else{ok=await new Promise(r=>{ask(()=>r(true));askNo=()=>r(false);if(own(n))$('#askname').value=freeKit(lay,n);$('#askname').select()});askNo=null}
+   if(!ok){if(from!=lay)go(from);return {on:false}}saved=kits.find(x=>x.lay==lay&&x.name==st.kn[lay])}
+  else if(a!=1){if(from!=lay)go(from);return {on:false}}}
+ loadKit(k.name);return {on:true,saved,back:()=>step(past,next)}}
 
 async function deleteKit(name){const k=kits.find(x=>x.lay==lay&&x.name==name),W=kitWord();if(!k)return;const used=sets.lists.filter(l=>l.songs.some(s=>s.lay==k.lay&&s.kit==name)).length;
  if(await choice(`DELETE THIS ${W.toUpperCase()}?`,`"${name}" will be deleted from the app.${used?` ${used==1?'A set list uses':'Set lists use'} it.`:''} Files you exported stay on your computer.`,[{t:'DELETE',red:1},'CANCEL'])!=0)return;

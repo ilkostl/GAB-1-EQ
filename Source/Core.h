@@ -38,14 +38,19 @@ public:
     // loading answers with { id, n, bytes, wv, al, top }, or with { missing: path } or { bad: true }
     void ensure (const juce::String& id, Done);         // a sample that was used before
     void addFile (const juce::File&, Done);
-    void addBytes (const juce::String& name, const juce::MemoryBlock&, Done, const juce::String& as = {});
+    // where samples without a place on the disk go: own: the app's own folder (small waves the page makes itself), copy: the folder the user
+    // chose for copies, memory: nowhere, they only play until the app is closed
+    enum class Keep { own, copy, memory };
+    void addBytes (const juce::String& name, const juce::MemoryBlock&, Done, const juce::String& as = {}, Keep = Keep::copy);
+    void setCopyFolder (const juce::String& path);      // empty: the app's own folder
+    void keepAll (const juce::Array<juce::var>& ids, Done);  // what only plays now, from a preset file or from memory, is copied after all. Answers { n, b, bad }
     void relink (const juce::String& id, const juce::File&); // a sample that was missing has been found here
     void sizes (const juce::Array<juce::var>& ids, Done);    // of the files, -1 for a missing one
     void known (Done);                                  // every sample whose file is there
     void shaOf (const juce::File&, Done);
     static juce::String shaOf (const juce::MemoryBlock&);
     void modern (const juce::Array<juce::var>& ids, Done);   // { name of version 0.1.0: SHA-1 }
-    void unpack (const juce::File&, juce::int64 from, juce::int64 size, const juce::String& id, Done); // out of a preset file. Answers "", "damaged" or "full"
+    void unpack (const juce::File&, juce::int64 from, juce::int64 size, const juce::String& id, bool copy, Done); // out of a preset file, or only played from there. Answers "", "damaged" or "full"
     void writePack (const juce::File& to, const juce::String& head, const juce::Array<juce::var>& ids, Done); // a preset or backup file. Answers { size } or { error }
     void forget (const juce::String& id);               // only a copy in the app's own folder that was made just now
     void background (std::function<void()>);
@@ -77,15 +82,15 @@ public:
     int stillLoading() const { return loading.load(); }
     double rate() const { return sr; }
     double tempo() const { return hostBpm; }
-    std::atomic<int> width { 1140 }, height { 750 };    // of the window
+    std::atomic<int> width { 1440 }, height { 900 };    // of the window
 
 private:
     //------------------------------------------------------------------------------------------------ queue to the audio thread
     struct Cmd
     {
-        enum T { sample, unload, strip, drop, fx, master, on, off, hit, slot, slotOff, sus, cc, aft, bend, panic, swap, padGo, pad } t = panic;
+        enum T { sample, unload, strip, drop, fx, master, on, off, hit, slot, slotOff, sus, cc, aft, bend, panic, swap, padGo, pad, wheel } t = panic;
         int id = -1, n = 0, v = 0, ch = 0;
-        double x = 0;
+        double x = 0, y = 0;
         bool flag = false;
         std::shared_ptr<const Sample> s;
         std::shared_ptr<Strip> st;
@@ -176,7 +181,8 @@ private:
     struct Src
     {
         int slot = -1;                                  // its number in the engine
-        juce::String path;
+        juce::String path;                              // see Place in Core.cpp
+        juce::StringArray more;                         // other places where it may be
         std::shared_ptr<const Sample> s;
         bool wanted = false, running = false;
         std::vector<Done> waiting;
@@ -184,10 +190,23 @@ private:
     std::map<juce::String, Src> src;
     int nextSlot = 0;
     std::atomic<int> loading { 0 }, jobs { 0 };
-    std::map<juce::String, juce::String> shas, ownFiles; // of files read before; what is in the app's own folder
-    juce::Time ownSeen;
-    juce::String find (const juce::String& id);         // where its file is, or empty; with lock
-    juce::File store (const juce::String& id, const juce::MemoryBlock& head) const;
+    std::map<juce::String, juce::String> shas;          // of files read before
+    std::map<juce::String, std::shared_ptr<juce::MemoryBlock>> memory; // samples that are kept nowhere else
+    juce::String copyFolder;
+    juce::CriticalSection ownLock;                      // for the next two. Taken before `lock`, never while it is held
+    std::map<juce::String, juce::String> ownFiles;      // what is in the app's own folder and the one for copies
+    juce::Time ownSeen[2];
+    juce::String ownSeenFolder;
+    // Where its file is, or empty. Asks the disk, which can take seconds when a drive is asleep or gone: never on the message thread and
+    // never while `lock` is held, or the window would stand still
+    juce::String find (const juce::String& id);
+    juce::String ownFile (const juce::String& id);
+    bool there (const juce::String& path) const;
+    juce::int64 bytesOf (const juce::String& path) const;
+    std::unique_ptr<juce::InputStream> open (const juce::String& path) const;
+    void setPath (const juce::String& id, const juce::String& path); // the one before stays as another place
+    juce::File samplesFolder (Keep) const;
+    juce::File store (const juce::File& folder, const juce::String& id, const juce::MemoryBlock& head) const;
     std::map<juce::String, Pair> pairs;
     juce::AudioFormatManager formats;
     struct Loader { juce::ThreadPool pool { juce::ThreadPoolOptions{}.withThreadName ("Sampler loader").withNumberOfThreads (juce::jlimit (2, 6, juce::SystemStats::getNumCpus() / 2)) }; };

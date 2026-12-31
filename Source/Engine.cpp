@@ -218,7 +218,8 @@ void Engine::slot (int id, int i, int x)
     play (*s, *m, o);
 }
 
-void Engine::controller (int n, int x, int ch) { cc[ch][n] = x; cc[0][n] = x; ccStart (n, x, ch); }
+void Engine::controller (int n, int x, int ch) { cc[ch][n] = x; cc[0][n] = x; if (n == 1) for (auto& s : st) s->wm = NONE; ccStart (n, x, ch); }
+void Engine::wheel (int id, double x, double mod) { if (auto* s = find (id)) { if (given (x)) s->wb = x; if (given (mod)) { s->wm = mod; ccStart (1, (int) jsRound (mod), 0); } } }
 void Engine::aftertouch (int note, int x, int ch) { if (note < 0) aft[ch] = aft[0] = x; else pa[note] = x; }
 
 // all: the PANIC button. Everything goes down in 30 ms, echoes and reverbs too, and is then empty
@@ -376,11 +377,12 @@ double Engine::ctl (const Strip& s, int n, const Voice* x) const
     const int c = s.p.ch;
     switch (n)
     {
-        case 128: return (c ? bend[c] : bendAny) / 2; case 129: return aft[c] / 127; case 130: return x != nullptr && x->note >= 0 && x->note < 128 ? pa[x->note] / 127 : 0;
+        case 128: return ((c ? bend[c] : bendAny) + s.wb) / 2; case 129: return aft[c] / 127; case 130: return x != nullptr && x->note >= 0 && x->note < 128 ? pa[x->note] / 127 : 0;
         case 131: return x ? x->vl / 127 : 0; case 133: return x ? x->key / 127 : 0; case 135: return x ? x->r1 : 0; case 136: return x ? 2 * x->r1 - 1 : 0; case 137: return x ? x->alt : 0;
         default: break;
     }
     if (n < 0 || n > 127) return 0;
+    if (n == 1 && given (s.wm)) return s.wm / 127;
     const double a = cc[c][n], b = given (a) ? a : s.x ? s.x->cc[(size_t) n] : NONE;
     return (given (b) ? b : n == 7 ? 100 : n == 10 ? 64 : n == 11 ? 127 : 0) / 127;
 }
@@ -830,7 +832,7 @@ void Engine::voice (Voice& w, float* L, float* R, int n)
 // pitch wheel in half steps: two each way unless an SFZ file says otherwise
 double Engine::bent (const Voice& w) const
 {
-    const int c = w.st->p.ch; const double x = c ? bend[c] : bendAny; if (w.z == nullptr || ! w.z->hasBw) return x;
+    const int c = w.st->p.ch; const double x = (c ? bend[c] : bendAny) + w.st->wb; if (w.z == nullptr || ! w.z->hasBw) return x;
     const auto* b = w.z->bw; double y = x > 0 ? x / 2 * b[0] : -x / 2 * b[1]; if (b[2] != 0) y = std::trunc (y / b[2]) * b[2];
     return y / 100;
 }
@@ -889,7 +891,7 @@ void Engine::block (float* const* out, int pairs, int o, int n)
         {
             s.pk *= dec;
             if (s.gone || s.left) { lose (j--); if (! lateList.empty()) sweepSamples(); continue; }
-            if (! s.idle) { s.idle = true; s.eq.clear(); s.ro.clear(); s.shOn = false; s.co.clear(); std::memset (s.lp, 0, sizeof s.lp); }
+            if (! s.idle) { s.idle = true; s.eq.clear(); s.ro.clear(); s.shOn = false; s.co.clear(); std::memset (s.lp, 0, sizeof s.lp); std::memset (s.hp, 0, sizeof s.hp); }
             jump (s); s.ro.rest (s.p.rot, n); if (s.shMem) s.shMem->tidy();
             continue;
         }
@@ -915,19 +917,35 @@ void Engine::block (float* const* out, int pairs, int o, int n)
             if (sh != nullptr && sh->many) for (int i = 0; i < sh->count(); ++i) { const auto& g = *sh->get (i); for (int k = 0; k < n; ++k) { bL[k] += g.L[k]; bR[k] += g.R[k]; } }
             if (s.rings) ringing (s, bL, bR, n);
         }
-        Svf low; const Svf* cut = nullptr;
+        Svf high, below; const Svf *cut = nullptr, *low = nullptr;
         if (s.p.inst)
         {
             const double to = std::log (s.p.cut); s.cut = s.hasCut ? s.cut + (to - s.cut) * sm : to; s.hasCut = true; const double f = std::exp (s.cut);
-            if (f < 19500) { low = lowPass (f, .7071, sr); cut = &low; svfRun (low, s.lp, bL, bR, 0, n); } else std::memset (s.lp, 0, sizeof s.lp);
+            if (f < 19500) { high = lowPass (f, .7071, sr); cut = &high; svfRun (high, s.lp, bL, bR, 0, n); } else std::memset (s.lp, 0, sizeof s.lp);
         }
+        // LOW CUT: 12 dB per octave, as the high cut. Off, nothing at all happens here
+        if (s.p.low != 0 || (s.hasLow && s.low != 0))
+        {
+            const double f = s.p.low, ten = std::log (10.0), to = std::log (f != 0 ? f : 10.0), was = s.low != 0 ? s.low : ten;
+            s.low = ! s.hasLow ? (f != 0 ? to : 0) : was + (to - was) * sm; if (f == 0 && s.low < std::log (10.5)) s.low = 0;
+            if (s.low != 0) { below = highPass (std::exp (s.low), .7071, sr); low = &below; svfRun (below, s.hp, bL, bR, 0, n); }
+            else
+            {
+                // its last block goes over into the plain sound, so that switching it off does not click
+                std::memcpy (fL, bL, bytes); std::memcpy (fR, bR, bytes); svfRun (highPass (10.5, .7071, sr), s.hp, bL, bR, 0, n);
+                for (int i = 0; i < n; ++i) { const double k = (double) (i + 1) / n; bL[i] = (float) (bL[i] + ((double) fL[i] - bL[i]) * k); bR[i] = (float) (bR[i] + ((double) fR[i] - bR[i]) * k); }
+                std::memset (s.hp, 0, sizeof s.hp);
+            }
+        }
+        else s.low = 0;
+        s.hasLow = true;
         const auto power = [&] { double e = 0; for (int i = 0; i < n; ++i) e += (double) bL[i] * bL[i] + (double) bR[i] * bR[i]; return e; };
         const double e0 = rot ? power() : 0; s.eq.run (bL, bR, n);
         // what the equalizer adds, over about a second
         if (rot) { const double e1 = power(), k = 1 - std::exp (-n / (1 * sr)); s.b0 += (e0 - s.b0) * k; s.b1 += (e1 - s.b1) * k; }
         s.co.run (bL, bR, n); s.ro.run (bL, bR, n, s.p.rot, s.b0 > 1e-7 ? clampd (std::sqrt (s.b1 / s.b0), .1, 10) : 1);
         // with the Rotary on, the sound of all notes together goes through it, so the newest shimmer gets everything
-        if (sh != nullptr) { if (sh->many && ! rot) sh->filter (cut, s.eq, n); sh->run (bL, bR, n, s.p.sh, rot); }
+        if (sh != nullptr) { if (sh->many && ! rot) sh->filter (cut, low, s.eq, n); sh->run (bL, bR, n, s.p.sh, rot); }
         if (s.fresh) jump (s);
         const auto& p = s.p; const double g = p.on && ! s.gone ? p.g : 0, a = (p.pan + 1) * kPi / 4, tl = g * std::min (1.0, kSqrt2 * std::cos (a)), tr = g * std::min (1.0, kSqrt2 * std::sin (a));
         const double l0 = s.gl, r0 = s.gr, p0 = s.s1, q0 = s.s2, r3 = s.s3; s.gl += (tl - l0) * sm; s.gr += (tr - r0) * sm; s.s1 += (p.f1 - p0) * sm; s.s2 += (p.f2 - q0) * sm; s.s3 += (p.f3 - r3) * sm;
@@ -982,7 +1000,7 @@ void Engine::block (float* const* out, int pairs, int o, int n)
 void Engine::empty()
 {
     for (size_t j = st.size(); j-- > 0;) if (st[j]->left) lose (j);
-    for (auto& s : st) { s->eq.clear(); s->ro.clear(); s->shOn = false; std::memset (s->lp, 0, sizeof s->lp); s->rings = 0; }
+    for (auto& s : st) { s->eq.clear(); s->ro.clear(); s->shOn = false; std::memset (s->lp, 0, sizeof s->lp); std::memset (s->hp, 0, sizeof s->hp); s->rings = 0; }
     removeVoices ([] (const Voice& w) { return w.fd != 0; }); for (int i = 0; i < nv; ++i) v[i]->gw = nullptr;
     for (auto& e : sets) if (e.get() == cur && e != sets[0]) std::swap (e, sets[0]);
     sets.resize (1); for (auto& f : cur->fx) f.reset();
@@ -1036,7 +1054,7 @@ void Engine::plan (Strip& s)
         if (h.drop (g)) for (int j = 0; j < n; ++j) if (mine[j]->gw == g) mine[j]->gw = h.tail;
     }
     const bool many = h.count() > 1;
-    if (many && ! h.many) for (int i = 0; i < h.count(); ++i) if (auto* g = h.get (i); g == h.sole) { std::memcpy (g->lp, s.lp, sizeof g->lp); for (int j = 0; j < 4; ++j) std::memcpy (g->eq[j], s.eq.state (j), sizeof g->eq[j]); }
+    if (many && ! h.many) for (int i = 0; i < h.count(); ++i) if (auto* g = h.get (i); g == h.sole) { std::memcpy (g->lp, s.lp, sizeof g->lp); std::memcpy (g->hp, s.hp, sizeof g->hp); for (int j = 0; j < 4; ++j) std::memcpy (g->eq[j], s.eq.state (j), sizeof g->eq[j]); }
     // the tail stays as long as notes that were let go still sound
     h.busy = false; if (h.tail != nullptr) for (int i = 0; i < n; ++i) h.busy = h.busy || mine[i]->gw == h.tail;
     h.many = many; h.sole = many ? nullptr : h.get (0); h.sig = sig(); h.hasSig = true;
@@ -1045,6 +1063,6 @@ void Engine::plan (Strip& s)
 void Engine::jump (Strip& s)
 {
     const auto& p = s.p; const double g = p.on ? p.g : 0, a = (p.pan + 1) * kPi / 4; s.gl = g * std::min (1.0, kSqrt2 * std::cos (a)); s.gr = g * std::min (1.0, kSqrt2 * std::sin (a));
-    s.s1 = p.f1; s.s2 = p.f2; s.s3 = p.f3; s.hasCut = false; s.fresh = false;
+    s.s1 = p.f1; s.s2 = p.f2; s.s3 = p.f3; s.hasCut = s.hasLow = false; s.fresh = false;
 }
 } // namespace gab

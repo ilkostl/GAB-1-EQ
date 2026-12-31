@@ -46,6 +46,7 @@ struct Player
         else if (t == "slotoff") e.slotOff();
         else if (t == "sus") e.sustain (json::flag (m, "on"), ch);
         else if (t == "cc") e.controller (json::whole (m, "n"), json::whole (m, "v"), ch);
+        else if (t == "wheel") e.wheel (tid (m["id"].toString()), json::num (m, "x", NONE), json::num (m, "mod", NONE));
         else if (t == "aft") e.aftertouch (json::whole (m, "n", -1), json::whole (m, "v"), ch);
         else if (t == "bend") e.bender (json::num (m, "x"), ch);
         else if (t == "panic") e.panic (ch, json::flag (m, "all"));

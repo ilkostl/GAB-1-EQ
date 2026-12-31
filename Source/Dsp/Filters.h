@@ -93,9 +93,16 @@ inline void svfRun (const Svf& c, double* s, float* L, float* R, int o, int e)
     s[0] = p; s[1] = q; s[2] = r; s[3] = t;
 }
 
-struct EqBand { double f = 1000, g = 0, q = .7; };
+// from l, r over to what is in L, R; m0, m1: how far it is at the start and at the end
+inline void mixIn (float* L, float* R, const float* l, const float* r, int n, double m0, double m1)
+{
+    for (int i = 0; i < n; ++i) { const double m = m0 + (m1 - m0) * (i + 1) / n; L[i] = (float) (l[i] + ((double) L[i] - l[i]) * m); R[i] = (float) (r[i] + ((double) R[i] - r[i]) * m); }
+}
 
-// four-band stereo EQ with GAB-1's two-stage 8 ms smoothing
+struct EqBand { double f = 1000, g = 0, q = .7; bool bell = false, off = false; };
+
+// Four-band stereo EQ with GAB-1's two-stage 8 ms smoothing. A band can be off, and the outer two can be bells: between shelf and bell
+// the sound goes over within 32 ms, the old filter running on beside the new one, so it does not click
 class Eq
 {
 public:
@@ -106,15 +113,16 @@ public:
         for (int i = 0; i < 4; ++i)
         {
             auto& x = b[i];
-            const double t[3] { std::log (bands[i].f), on ? bands[i].g : 0, std::log (bands[i].q) };
+            const double t[3] { std::log (bands[i].f), on && ! bands[i].off ? bands[i].g : 0, std::log (bands[i].q) };
+            x.w = bands[i].bell ? 1 : i;
             std::memcpy (x.t, t, sizeof t);
-            if (! x.init) { std::memcpy (x.x, t, sizeof t); std::memcpy (x.y, t, sizeof t); x.mv = x.init = true; }
+            if (! x.init) { std::memcpy (x.x, t, sizeof t); std::memcpy (x.y, t, sizeof t); x.mv = x.init = true; x.i = x.w; }
             if (t[0] != x.y[0] || t[1] != x.y[1] || t[2] != x.y[2])
             {
                 x.mv = true;
                 if (x.flat && t[1] != 0)
                 {
-                    x.flat = false;
+                    x.flat = false; x.i = x.w; x.old = false;
                     std::memset (x.s, 0, sizeof x.s);
                     x.x[0] = x.y[0] = t[0]; x.x[1] = x.y[1] = 0; x.x[2] = x.y[2] = t[2];
                 }
@@ -126,23 +134,44 @@ public:
     {
         for (int i = 0; i < 4; ++i)
         {
-            if (! b[i].init || (b[i].flat && ! b[i].mv)) continue;
-            for (int o = 0; o < n; o += kStep) part (b[i], i, L, R, o, std::min (n, o + kStep));
+            auto& x = b[i]; x.mix.on = false; if (! x.init || (x.flat && ! x.mv)) continue;
+            if (x.i != x.w && ! x.old)
+            {
+                if (! x.flat && x.has) { x.old = true; x.oi = x.i; x.at = 0; std::memcpy (x.os, x.s, sizeof x.s); std::memset (x.s, 0, sizeof x.s); ++x.turns; }
+                x.i = x.w; x.mv = true;
+            }
+            if (x.old) over (x, L, R, n); else for (int o = 0; o < n; o += kStep) part (x, L, R, o, std::min (n, o + kStep));
         }
     }
 
-    void clear() { for (auto& x : b) std::memset (x.s, 0, sizeof x.s); }
+    void clear() { for (auto& x : b) { std::memset (x.s, 0, sizeof x.s); x.old = false; } }
 
     // a band as it is set right now, or nothing if it is flat; and what its filter remembers
     const Svf* filter (int i) const { return ! b[i].flat && b[i].has ? &b[i].c : nullptr; }
     const double* state (int i) const { return b[i].s; }
+    // while a band goes from shelf to bell or back: the old filter, and how far it is at the start and end of this block
+    struct Mix { bool on = false; double m0 = 0, m1 = 0; Svf c; };
+    const Mix* mixing (int i) const { return b[i].mix.on ? &b[i].mix : nullptr; }
+    const Svf& now (int i) const { return b[i].c; }
+    int turns (int i) const { return b[i].turns; }
 
 private:
-    static constexpr int kStep = 16;
-    struct Band { double t[3] {}, x[3] {}, y[3] {}, s[4] {}; Svf c; bool init = false, has = false, flat = true, mv = false; } b[4];
+    static constexpr int kStep = 16, kMost = 128; // kMost: the engine's block
+    struct Band { double t[3] {}, x[3] {}, y[3] {}, s[4] {}; Svf c; bool init = false, has = false, flat = true, mv = false, old = false; int i = 0, w = 0, oi = 0, turns = 0; double os[4] {}, at = 0; Mix mix; } b[4];
     double sr, k;
 
-    void part (Band& x, int i, float* L, float* R, int o, int e)
+    Svf coeffs (const Band& x, int i) const { return eqCoeffs (i, std::exp (x.y[0]), x.y[1], std::exp (x.y[2]), sr); }
+
+    void over (Band& x, float* L, float* R, int n)
+    {
+        float l[kMost], r[kMost]; std::memcpy (l, L, sizeof (float) * (size_t) n); std::memcpy (r, R, sizeof (float) * (size_t) n); const double len = .032 * sr; const Svf c = coeffs (x, x.oi);
+        // the new one must have its settings before its first part, also when nothing else moves
+        x.c = coeffs (x, x.i); for (int o = 0; o < n; o += kStep) part (x, L, R, o, std::min (n, o + kStep));
+        svfRun (c, x.os, l, r, 0, n); x.mix = { true, std::min (1.0, x.at / len), std::min (1.0, (x.at + n) / len), c }; mixIn (L, R, l, r, n, x.mix.m0, x.mix.m1);
+        x.at += n; if (x.at >= len) x.old = false;
+    }
+
+    void part (Band& x, float* L, float* R, int o, int e)
     {
         if (x.mv)
         {
@@ -156,7 +185,7 @@ private:
             if (nearly) { std::memcpy (x.x, x.t, sizeof x.t); std::memcpy (x.y, x.t, sizeof x.t); x.mv = false; }
             if (! x.mv && x.y[1] == 0) { x.flat = true; return; }
             x.flat = false; x.has = true;
-            x.c = eqCoeffs (i, std::exp (x.y[0]), x.y[1], std::exp (x.y[2]), sr);
+            x.c = coeffs (x, x.i);
         }
         if (x.flat || ! x.has) return;
         svfRun (x.c, x.s, L, R, o, e);

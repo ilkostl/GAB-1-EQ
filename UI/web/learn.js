@@ -9,6 +9,7 @@ let qL=null;/* the menu: {id, wait: waiting for the controller, done} */
 /* the control under the mouse or finger, as the name of its link, or '' */
 function linkAt(el){const g=s=>el.closest?.(s),P=lay=='drum'?'d':'',on=P+cur+'.';let t;if(!g('.plugin'))return '';
  if(g('.mk')||(t=g('.fader'))&&t.dataset.f=='m')return 'm.fv';
+ if(g('.vscr,.sbar'))return 'sc.pos';
  if(t=g('.fader[data-f]'))return P+t.dataset.f+'.fv';
  if(t=g('.knob[data-ch]'))return P+t.dataset.ch+'.'+t.dataset.k;
  if(t=g('[data-x]')){const [a,n,p]=t.dataset.x.split('.');if(a=='fx')return `x${n}.${fxKey(FXT[fx[n].t][1][p][0])}`;if(a=='eq')return on+'e'+n+p;return on+Object.keys(WK).find(k=>WK[k]==a)+n}
@@ -27,13 +28,13 @@ function linkAt(el){const g=s=>el.closest?.(s),P=lay=='drum'?'d':'',on=P+cur+'.'
  if(g('[data-pstop]'))return on+'pstop';
  return ''}
 const linkStrip=id=>/^[msx]/.test(id)?null:list()[id.split('.')[0].replace('d','')];
-function linkName(id){const [I,k]=id.split('.'),c=linkStrip(id);if(I=='m')return 'MASTER VOLUME';if(I=='s')return k=='next'?'NEXT SCENE':'PREVIOUS SCENE';
+function linkName(id){const [I,k]=id.split('.'),c=linkStrip(id);if(I=='m')return 'MASTER VOLUME';if(I=='sc')return 'SCROLL BAR';if(I=='s')return k=='next'?'NEXT SCENE':'PREVIOUS SCENE';
  if(I[0]=='x'){const p=fxAt(I[1],k);return `FX ${+I[1]+1} · ${p<0?k.toUpperCase():FXT[fx[I[1]].t][1][p][0]}`}
  const w=winKnob(k),B=/^e(\d)/.exec(k),pre={h:'HIGH CUT ',y:'DYN ',r:'ROTARY ',s:'LOOP ',g:'SHIMMER ',p:'PAD '}[k[0]]||'',l=w?B?`EQ ${+B[1]+1} ${xk(w,c).l}`:(q=>q.startsWith(pre.trim())?q:pre+q)(xk(w,c).l)
   :k=='fv'?'VOLUME':k=='eqOn'?'EQ ON/OFF':k=='edit'?'EDIT':k=='rotf'?'ROTARY SPEED':k=='pstop'?'PAD STOP':k=='ring'?'RING':/^pk/.test(k)?'PAD KEY '+PC[k.slice(2)]:MN[k]?MN[k]+' ON/OFF':K[k]?K[k].l:k.toUpperCase();
  return `${c.n} · ${l}`}
 /* what a touch may already have changed before the menu opened, to put it back */
-function snap(id){const [I,k]=id.split('.'),c=linkStrip(id),cp=o=>structuredClone(o);if(I=='m'){const v=master;return ()=>{master=v}}if(I=='s')return ()=>{};
+function snap(id){const [I,k]=id.split('.'),c=linkStrip(id),cp=o=>structuredClone(o);if(I=='m'){const v=master;return ()=>{master=v}}if(I[0]=='s')return ()=>{};
  if(I[0]=='x'){const x=fx[I[1]],t=x.t,a=[...x.p[t]];return ()=>{x.p[t]=a}}
  if(!c)return ()=>{};const w=winKnob(k);if(w){const s=cp({hc:c.hc,dyn:c.dyn,eq:c.eq,hold:c.hold}),r=[...c.rot.v],p=[...c.pad.v],sh=cp(c.pad.sh);return ()=>{Object.assign(c,s);c.rot.v=r;c.pad.v=p;c.pad.sh=sh}}
  const v=c[k];return typeof v=='number'?()=>{c[k]=v}:()=>{}}

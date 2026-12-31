@@ -31,9 +31,25 @@ GabEditor::GabEditor (GabSampler& p) : AudioProcessorEditor (p), proc (p), core 
     const int w = core.width, h = core.height; // resized() overwrites them
     setResizable (true, false);
     setResizeLimits (760, 500, 2600, 1800);
-    setSize (jlimit (760, 2600, w), jlimit (500, 1800, h));
+    { const auto r = windowSize (w, h); setSize (r.getWidth(), r.getHeight()); }
+    opened = Time::getMillisecondCounter();
+    dots.f = [this] { if (Time::getMillisecondCounter() - opened > 12000) uncover(); else repaint(); };
+    dots.startTimerHz (25);
     web->goToURL (Web::getResourceProviderRoot());
     startTimer (500);
+}
+// A web view is white until it has something to show, and that can take seconds. Until the page has drawn itself it stands beside the
+// window, in its full size and with one row of points inside, so that it still draws, and the window shows paint()
+void GabEditor::uncover()
+{
+    if (! covered()) return;
+    dots.stopTimer(); shown = true; resized(); repaint();
+}
+Rectangle<int> GabEditor::windowSize (int w, int h)
+{
+    int mw = 2600, mh = 1800;
+    if (const auto* d = Desktop::getInstance().getDisplays().getPrimaryDisplay()) { mw = jlimit (760, mw, d->userArea.getWidth() - 10); mh = jlimit (500, mh, d->userArea.getHeight() - 40); }
+    return { jlimit (760, mw, w), jlimit (500, mh, h) };
 }
 GabEditor::~GabEditor()
 {
@@ -45,13 +61,23 @@ GabEditor::~GabEditor()
 void GabEditor::resized()
 {
     if (web == nullptr) return;
-    web->setBounds (getLocalBounds());
+    web->setBounds (covered() ? getLocalBounds().translated (getWidth() - 1, 0) : getLocalBounds());
     core.width = getWidth(); core.height = getHeight();
 }
 void GabEditor::paint (Graphics& g)
 {
     g.fillAll (Colour (0xff0f1013));
-    if (web != nullptr) return;
+    if (web != nullptr)
+    {
+        if (! covered()) return;
+        // until the page is there: its own name, and three dots that show something is going on
+        const auto b = getLocalBounds().withSizeKeepingCentre (400, 90).toFloat();
+        g.setColour (Colour (0xffe9ecf1)); g.setFont (FontOptions (24, Font::bold)); g.drawText (JucePlugin_Name, b.withHeight (34), Justification::centred);
+        g.setColour (Colour (0xff8b93a3)); g.setFont (FontOptions (13, Font::bold)); g.drawText ("LOADING", b.withTrimmedTop (42).withHeight (20), Justification::centred);
+        const double t = Time::getMillisecondCounterHiRes() * .001;
+        for (int i = 0; i < 3; ++i) { g.setColour (Colour (0xff4089c6).withAlpha ((float) (.25 + .75 * std::pow (std::max (0.0, std::sin (t * 4 - i * .7)), 2)))); g.fillEllipse (b.getCentreX() - 19 + (float) i * 15, b.getY() + 74, 8, 8); }
+        return;
+    }
     g.setColour (Colours::white);
     g.setFont (FontOptions (16));
     g.drawFittedText (JucePlugin_Name " needs Microsoft's free WebView2 to show its window.\n\nIt is part of Windows 11 and of most Windows 10 computers. If it is missing, get the \"Evergreen Bootstrapper\" from\ndeveloper.microsoft.com/microsoft-edge/webview2\nand open this window again.\n\nThe sound works without it.", getLocalBounds().reduced (30), Justification::centred, 12);
@@ -84,22 +110,25 @@ void GabEditor::call (const String& f, const var& a, gab::Core::Done done)
         if (auto* p = getPeer()) letDropsThrough (p->getNativeHandle());
        #endif
         done (obj ({ { "version", JucePlugin_VersionString }, { "standalone", JUCEApplicationBase::isStandaloneApp() }, { "session", core.getSession() }, { "links", core.getLinks() }, { "kits", core.kits() }, { "rate", core.rate() }, { "pads", core.pads() }, { "folder", gab::Core::folder().getFullPathName() },
-                     { "io", gab::Core::misc ("io") }, { "sets", gab::Core::misc ("sets") }, { "view", gab::Core::misc ("view") }, { "library", gab::Core::misc ("library") } }));
+                     { "io", gab::Core::misc ("io") }, { "sets", gab::Core::misc ("sets") }, { "view", gab::Core::misc ("view") }, { "library", gab::Core::misc ("library") }, { "copy", gab::Core::misc ("copy") } }));
+        core.setCopyFolder (gab::Core::misc ("copy")["dir"].toString());
     }
+    else if (f == "shown") { uncover(); done (true); }
     else if (f == "session") { core.putSession (a.toString()); done (true); }
     else if (f == "links") { core.putLinks (a); done (true); }
     else if (f == "kit") done (core.putKit (a));
     else if (f == "delkit") { core.deleteKit (a.toString()); done (true); }
     else if (f == "ensure") core.ensure (a.toString(), done);
     else if (f == "file") { if (const auto* x = file (a)) core.addFile (*x, done); else done (false); }
-    else if (f == "misc") done (StringArray { "io", "sets", "view", "library" }.contains (a["key"].toString()) && gab::Core::putMisc (a["key"].toString(), a["data"]));
+    else if (f == "misc") { if (a["key"].toString() == "copy") core.setCopyFolder (a["data"]["dir"].toString()); done (StringArray { "io", "sets", "view", "library", "copy" }.contains (a["key"].toString()) && gab::Core::putMisc (a["key"].toString(), a["data"])); }
+    else if (f == "keepall" && a.isArray()) core.keepAll (*a.getArray(), done);
     else if (f == "sizes" && a.isArray()) core.sizes (*a.getArray(), done);
     else if (f == "known") core.known (done);
     else if (f == "modern" && a.isArray()) core.modern (*a.getArray(), done);
     else if (f == "sha") { if (const auto* x = file (a)) core.shaOf (*x, done); else done (""); }
     else if (f == "relink") { if (const auto* x = file (a["i"])) core.relink (a["id"].toString(), *x); done (true); }
     else if (f == "forget") { core.forget (a.toString()); done (true); }
-    else if (f == "unpack") { if (const auto* x = file (a["i"])) core.unpack (*x, (int64) (double) a["from"], (int64) (double) a["size"], a["id"].toString(), done); else done ("damaged"); }
+    else if (f == "unpack") { if (const auto* x = file (a["i"])) core.unpack (*x, (int64) (double) a["from"], (int64) (double) a["size"], a["id"].toString(), (bool) a["copy"], done); else done ("damaged"); }
     else if (f == "savewhere") saveWhere (a["name"].toString(), a["ext"].toString(), done);
     else if (f == "write") { if (const auto* x = file (a["i"])) core.writePack (*x, a["head"].toString(), a["ids"].isArray() ? *a["ids"].getArray() : Array<var>(), done); else done (false); }
     else if (f == "folder") listLater ({ File (a.toString()) }, done);
@@ -120,7 +149,7 @@ void GabEditor::call (const String& f, const var& a, gab::Core::Done done)
         const auto b = std::move (i->second);
         parts.erase (i);
         if (a.hasProperty ("sha")) { done (obj ({ { "sha", gab::Core::shaOf (b) } })); return; }
-        core.addBytes (a["name"].toString(), b, done, a["id"].toString());
+        core.addBytes (a["name"].toString(), b, done, a["id"].toString(), a["keep"] == "own" ? gab::Core::Keep::own : a["keep"] == "copy" ? gab::Core::Keep::copy : gab::Core::Keep::memory);
     }
     else if (f == "pick") pick (a.toString(), done);
     else if (f == "beside") // files that an SFZ file names, looked for where it says
@@ -180,7 +209,7 @@ static File lastPlace;
 static File place() { return lastPlace.exists() ? lastPlace : File::getSpecialLocation (File::userMusicDirectory); }
 void GabEditor::pick (const String& kind, gab::Core::Done done)
 {
-    const bool whole = kind == "library"; // only which folder, not what is in it
+    const bool whole = kind == "library" || kind == "copydir"; // only which folder, not what is in it
     const auto answer = [me = SafePointer<GabEditor> (this), done, whole] (const Array<File>& l)
     {
         if (me == nullptr) return;
@@ -192,7 +221,7 @@ void GabEditor::pick (const String& kind, gab::Core::Done done)
     if (testFolder != File()) { answer (testPick); return; } // no window that nobody could close
     const bool dir = whole || kind == "dir" || kind == "sfzdir" || kind == "gapdir";
     const String what = kind == "sfzfile" ? "*.sfz" : kind == "sf2file" ? "*.sf2;*.sf3" : kind.startsWith ("pffile") ? "*" + kind.fromFirstOccurrenceOf (":", false, false) : dir ? "" : kind == "gapfiles" ? "*" : "*.wav;*.aif;*.aiff;*.aifc;*.flac;*.mp3;*.ogg;*.m4a";
-    chooser = std::make_unique<FileChooser> (dir ? "Choose a folder" : "Choose", place(), what);
+    chooser = std::make_unique<FileChooser> (kind == "copydir" ? "Choose where the copies of your samples go" : dir ? "Choose a folder" : "Choose", place(), what);
     const bool several = kind == "file" || kind == "multi" || kind == "gapfiles" || kind.startsWith ("pffile");
     chooser->launchAsync (FileBrowserComponent::openMode | (dir ? FileBrowserComponent::canSelectDirectories : FileBrowserComponent::canSelectFiles) | (several ? FileBrowserComponent::canSelectMultipleItems : 0), [dir, answer] (const FileChooser& c)
     {

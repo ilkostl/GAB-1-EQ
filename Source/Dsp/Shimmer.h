@@ -299,16 +299,16 @@ struct Notes
 struct Glow
 {
     explicit Glow (double sr) : A (sr), B (sr), P (sr) { mem.add (A.need() + B.need() + P.need() + 32); mem.take(); A.place (mem); B.place (mem); P.place (mem); used(); wiped = mem.mem.size(); }
-    Tank A, B; Pitch P; Arena mem; double z[4], g = 1, lp[4], eq[4][4], t = 0; float L[kBlock], R[kBlock]; Notes all, gone; bool on = false, out = false; size_t wiped = 0;
+    Tank A, B; Pitch P; Arena mem; double z[4], g = 1, lp[4], hp[4], eq[4][4], eo[4][4], t = 0; bool old[4]; int turns[4] {}; float L[kBlock], R[kBlock]; Notes all, gone; bool on = false, out = false; size_t wiped = 0;
 
-    void used() { std::memset (z, 0, sizeof z); std::memset (lp, 0, sizeof lp); std::memset (eq, 0, sizeof eq); std::memset (L, 0, sizeof L); std::memset (R, 0, sizeof R); A.clear(); B.clear(); P.clear(); g = 1; all.clear(); gone.clear(); }
+    void used() { std::memset (z, 0, sizeof z); std::memset (lp, 0, sizeof lp); std::memset (hp, 0, sizeof hp); std::memset (eq, 0, sizeof eq); std::fill (std::begin (old), std::end (old), false); std::memset (L, 0, sizeof L); std::memset (R, 0, sizeof R); A.clear(); B.clear(); P.clear(); g = 1; all.clear(); gone.clear(); }
     void wipe (size_t doubles) { const auto n = std::min (doubles, mem.mem.size() - wiped); std::memset (mem.mem.data() + wiped, 0, n * sizeof (double)); wiped += n; }
     void clear (const Glow* o, int turn) { wipe (mem.mem.size()); wiped = 0; used(); if (o != nullptr) { A.like (o->A); B.like (o->B); P.like (o->P); } else P.later (turn); }
     void add (const Glow& o)
     {
         const double k = g; A.add (o.A, k); B.add (o.B, k); P.add (o.P, k); for (int i = 0; i < 4; ++i) z[i] = z[i] * k + o.z[i];
         // the filters in front of it carry on with the sound itself, which does not fade
-        for (int i = 0; i < 4; ++i) { lp[i] += o.lp[i]; for (int j = 0; j < 4; ++j) eq[j][i] += o.eq[j][i]; }
+        for (int i = 0; i < 4; ++i) { lp[i] += o.lp[i]; hp[i] += o.hp[i]; for (int j = 0; j < 4; ++j) eq[j][i] += o.eq[j][i]; }
         g = 1;
     }
 };
@@ -352,12 +352,22 @@ public:
     void tidy() { for (auto& x : own) if (! x->out && x->wiped < x->mem.mem.size()) { x->wipe (8192); return; } }
 
     // the same filter and equalizer for each one's own notes as for the whole strip
-    void filter (const Svf* cut, const Eq& eq, int n)
+    void filter (const Svf* cut, const Svf* low, const Eq& eq, int n)
     {
         for (int i = 0; i < count(); ++i)
         {
             auto& x = *get (i); if (cut != nullptr) svfRun (*cut, x.lp, x.L, x.R, 0, n); else std::memset (x.lp, 0, sizeof x.lp);
-            for (int j = 0; j < 4; ++j) if (const auto* c = eq.filter (j)) svfRun (*c, x.eq[j], x.L, x.R, 0, n); else std::memset (x.eq[j], 0, sizeof x.eq[j]);
+            if (low != nullptr) svfRun (*low, x.hp, x.L, x.R, 0, n); else std::memset (x.hp, 0, sizeof x.hp);
+            for (int j = 0; j < 4; ++j)
+            {
+                if (const auto* m = eq.mixing (j))
+                {
+                    if (! x.old[j] || x.turns[j] != eq.turns (j)) { std::memcpy (x.eo[j], x.eq[j], sizeof x.eq[j]); std::memset (x.eq[j], 0, sizeof x.eq[j]); x.old[j] = true; x.turns[j] = eq.turns (j); }
+                    float l[shimmer::kBlock], r[shimmer::kBlock]; std::memcpy (l, x.L, sizeof (float) * (size_t) n); std::memcpy (r, x.R, sizeof (float) * (size_t) n);
+                    svfRun (eq.now (j), x.eq[j], x.L, x.R, 0, n); svfRun (m->c, x.eo[j], l, r, 0, n); mixIn (x.L, x.R, l, r, n, m->m0, m->m1); continue;
+                }
+                x.old[j] = false; if (const auto* c = eq.filter (j)) svfRun (*c, x.eq[j], x.L, x.R, 0, n); else std::memset (x.eq[j], 0, sizeof x.eq[j]);
+            }
         }
     }
 

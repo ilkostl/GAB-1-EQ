@@ -10,15 +10,24 @@ static var object() { return new DynamicObject(); }
 static void set (const var& o, const Identifier& k, const var& v) { if (auto* d = o.getDynamicObject()) d->setProperty (k, v); }
 
 static String sha1 (const void* d, size_t n) { Sha1 h; h.add (d, n); return h.hex(); }
-static String sha1 (const File& f)
+static String sha1 (InputStream& in)
 {
-    FileInputStream in (f);
-    if (! in.openedOk()) return {};
     Sha1 h; HeapBlock<char> b (1 << 18);
     for (;;) { const int n = in.read (b, 1 << 18); if (n <= 0) break; h.add (b, (size_t) n); }
     return h.hex();
 }
+static String sha1 (const File& f) { FileInputStream in (f); return in.openedOk() ? sha1 (in) : String(); }
 static String stamp (const File& f) { return f.getFullPathName() + "|" + String (f.getSize()) + "|" + String (f.getLastModificationTime().toMilliseconds()); }
+
+// Where a sample is: the path of its file; or a part of a preset file, "path \n first byte \n number of bytes"; or "\n name" when it is only in memory
+struct Place
+{
+    explicit Place (const String& p) : ram (p.startsWithChar ('\n')) { const auto l = StringArray::fromLines (p); if (ram) { path = l[1]; return; } path = l[0]; if (l.size() > 2) { at = l[1].getLargeIntValue(); size = l[2].getLargeIntValue(); } }
+    String path; int64 at = 0, size = -1; bool ram;
+    bool part() const { return size >= 0; }
+};
+static bool isSha (const String& id) { return id.length() == 40 && id.containsOnly ("0123456789abcdef"); }
+static bool own (const String& p) { return p.isNotEmpty() && ! p.startsWithChar ('\n'); } // worth remembering for the next start
 
 File Core::folder()
 {
@@ -38,6 +47,7 @@ Core::Core() : q (QN)
     for (auto& k : padKeys) k = 0;
     formats.registerBasicFormats();
     fx = Array<var>();
+    setCopyFolder (misc ("copy")["dir"].toString());
     getLinks();
     startTimerHz (40);
 }
@@ -113,6 +123,7 @@ void Core::run (Cmd& c)
         case Cmd::swap:    e.swap (std::move (c.set)); break;
         case Cmd::padGo:   e.padGo (c.x); break;
         case Cmd::pad:     e.padHold (c.id, c.n, c.v, c.x); break;
+        case Cmd::wheel:   e.wheel (c.id, c.x, c.y); break;
     }
 }
 
@@ -403,6 +414,12 @@ void Core::message (const var& m)
     else if (t == "cc") { if (key) go (Cmd::cc); }
     else if (t == "aft") { c.n = json::whole (m, "n", -1); if (c.n < 128) go (Cmd::aft); }
     else if (t == "bend") { c.x = json::num (m, "x"); go (Cmd::bend); }
+    else if (t == "wheel")
+    {
+        c.id = sid (m["id"]);
+        c.x = m["x"].isVoid() ? NONE : jlimit (-24.0, 24.0, json::num (m, "x")); c.y = m["mod"].isVoid() ? NONE : jlimit (0.0, 127.0, json::num (m, "mod"));
+        if (c.id >= 0) go (Cmd::wheel);
+    }
     else if (t == "panic")
     {
         c.flag = json::flag (m, "all");
@@ -467,10 +484,10 @@ struct Shared
     static Shared& get() { static Shared s; return s; }
 };
 
-static std::shared_ptr<Sample> readFile (AudioFormatManager& formats, const File& f, double rate)
+static std::shared_ptr<Sample> readFile (AudioFormatManager& formats, const File& f, std::unique_ptr<InputStream> in, double rate)
 {
-    std::unique_ptr<AudioFormatReader> r (formats.createReaderFor (f));
-    if (r == nullptr) if (auto in = f.createInputStream()) r.reset (formats.createReaderFor (std::unique_ptr<InputStream> (std::move (in)))); // a wrong ending
+    std::unique_ptr<AudioFormatReader> r (f == File() ? nullptr : formats.createReaderFor (f));
+    if (r == nullptr && in != nullptr) r.reset (formats.createReaderFor (std::move (in))); // a wrong ending, or not a file of its own
     if (r == nullptr || r->lengthInSamples < 1 || r->sampleRate < 1000 || r->lengthInSamples > (int64) 1 << 29) return nullptr;
     const int n = (int) r->lengthInSamples;
     AudioBuffer<float> b ((int) jlimit (1u, 2u, r->numChannels), n);
@@ -493,16 +510,16 @@ static std::shared_ptr<Sample> readFile (AudioFormatManager& formats, const File
 
 std::shared_ptr<const Sample> Core::read (const String& id, const String& path, double rate)
 {
-    const File f (isBuiltIn (id) ? String() : path);
-    if (! isBuiltIn (id) && ! f.existsAsFile()) return nullptr;
-    const auto key = (isBuiltIn (id) ? id : path + "|" + String (f.getSize()) + "|" + String (f.getLastModificationTime().toMilliseconds())) + "|" + String (rate);
+    if (! isBuiltIn (id) && ! there (path)) return nullptr;
+    const Place at (isBuiltIn (id) ? String() : path); const File f (at.ram || at.path.isEmpty() ? String() : at.path);
+    const auto key = (isBuiltIn (id) ? id : at.ram ? path : path + "|" + String (f.getSize()) + "|" + String (f.getLastModificationTime().toMilliseconds())) + "|" + String (rate);
     auto& all = Shared::get();
     std::shared_ptr<const Sample> one;
     { const std::lock_guard<std::mutex> g (all.m); if (const auto i = all.all.find (key); i != all.all.end()) one = i->second.lock(); }
     if (one == nullptr)
     {
         std::shared_ptr<Sample> s;
-        if (isBuiltIn (id)) { s = std::make_shared<Sample>(); s->l = builtIn (id.substring (2).toStdString(), rate); } else s = readFile (formats, f, rate);
+        if (isBuiltIn (id)) { s = std::make_shared<Sample>(); s->l = builtIn (id.substring (2).toStdString(), rate); } else s = readFile (formats, at.part() ? File() : f, open (path), rate);
         if (s == nullptr) return nullptr;
         study (*s, rate);
         one = s;
@@ -565,7 +582,20 @@ void Core::loadJob (const String& id)
         String path; double rate; bool wanted;
         { const ScopedLock l (lock); auto& s = source (id); path = s.path; rate = sr.load(); wanted = s.wanted; }
         std::shared_ptr<const Sample> x;
+        const auto place = isBuiltIn (id) ? String() : find (id); // asks the disk, with nothing locked
+        // a preset file that was replaced by another one of the same name would give something else
+        if (wanted && place.isNotEmpty() && Place (place).part() && isSha (id))
+            if (const auto in = open (place); in == nullptr || sha1 (*in) != id)
+            {
+                const ScopedLock l (lock);
+                auto& s = source (id);
+                if (s.path == place) s.path.clear();
+                s.more.removeString (place);
+                continue;
+            }
+        if (place.isNotEmpty() && place != path) { const ScopedLock l (lock); if (source (id).path == path) source (id).path = path = place; }
         if (wanted) { try { x = read (id, path, rate); } catch (const std::exception&) {} } // out of memory, most likely
+        const bool unreadable = x == nullptr && (isBuiltIn (id) || place.isNotEmpty());
         if (x) { const auto h = holdFor (id); padLoop (*x, h, false, rate); } // the loop for LOOP SUSTAIN, so that the audio thread finds it ready
         const ScopedLock l (lock);
         auto& s = source (id);
@@ -582,7 +612,7 @@ void Core::loadJob (const String& id)
             loaded (id);
         }
         var bad = object();
-        if (! x) { if (isBuiltIn (id) || File (path).existsAsFile()) set (bad, "bad", true); else set (bad, "missing", path); }
+        if (! x) { if (unreadable) set (bad, "bad", true); else set (bad, "missing", Place (path).path); }
         for (const auto& f : w) answer (f, x ? meta (id, *x) : bad);
         --loading;
         return;
@@ -597,27 +627,66 @@ void Core::unload (Src& s)
     push (std::move (c));
 }
 
-void Core::ensure (const String& id, Done d)
+void Core::ensure (const String& id, Done d) { queue (id, std::move (d)); } // loadJob() finds out where it is
+bool Core::there (const String& p) const
 {
-    {
-        const ScopedLock l (lock);
-        if (! isBuiltIn (id) && find (id).isEmpty() && source (id).path.isEmpty()) { const var o = object(); set (o, "missing", ""); answer (std::move (d), o); return; }
-    }
-    queue (id, std::move (d));
+    if (p.isEmpty()) return false;
+    const Place x (p);
+    if (x.ram) { const ScopedLock l (lock); return memory.find (x.path) != memory.end(); }
+    const File f (x.path);
+    return f.existsAsFile() && (! x.part() || f.getSize() >= x.at + x.size);
 }
-// where the file of a sample is. What is in the app's own folder can be found by its name alone
-String Core::find (const String& id)
+int64 Core::bytesOf (const String& p) const
 {
-    auto& s = source (id);
-    if (s.path.isNotEmpty() && File (s.path).existsAsFile()) return s.path;
-    if (const auto d = folder().getChildFile ("Samples"); d.getLastModificationTime() != ownSeen)
+    const Place x (p);
+    if (x.ram) { const ScopedLock l (lock); const auto i = memory.find (x.path); return i == memory.end() ? -1 : (int64) i->second->getSize(); }
+    return x.part() ? x.size : File (x.path).getSize();
+}
+std::unique_ptr<InputStream> Core::open (const String& p) const
+{
+    const Place x (p);
+    if (x.ram)
     {
-        ownSeen = d.getLastModificationTime(); ownFiles.clear();
-        for (const auto& f : d.findChildFiles (File::findFiles, false, "*")) if (! f.hasFileExtension ("part")) ownFiles[f.getFileNameWithoutExtension()] = f.getFullPathName();
+        struct Mem final : MemoryInputStream { explicit Mem (std::shared_ptr<MemoryBlock> b) : MemoryInputStream (*b, false), keep (std::move (b)) {} std::shared_ptr<MemoryBlock> keep; };
+        const ScopedLock l (lock); const auto i = memory.find (x.path); return i == memory.end() ? nullptr : std::make_unique<Mem> (i->second);
+    }
+    auto f = std::make_unique<FileInputStream> (File (x.path));
+    if (! f->openedOk()) return nullptr;
+    if (! x.part()) return f;
+    return std::make_unique<BufferedInputStream> (new SubregionStream (f.release(), x.at, x.size, true), 1 << 16, true);
+}
+void Core::setPath (const String& id, const String& p)
+{
+    const ScopedLock l (lock);
+    auto& s = source (id);
+    if (s.path == p) return;
+    if (own (s.path)) { s.more.removeString (s.path); s.more.insert (0, s.path); while (s.more.size() > 6) s.more.remove (6); }
+    s.path = p;
+}
+File Core::samplesFolder (Keep k) const { const ScopedLock l (lock); return k == Keep::copy && copyFolder.isNotEmpty() ? File (copyFolder) : folder().getChildFile ("Samples"); }
+void Core::setCopyFolder (const String& p) { const ScopedLock l (lock); copyFolder = File::isAbsolutePath (p) ? p : String(); }
+// what is in the app's own folders can be found by its name alone
+String Core::ownFile (const String& id)
+{
+    const File d[2] { samplesFolder (Keep::own), samplesFolder (Keep::copy) };
+    const ScopedLock l (ownLock);
+    if (const Time t[2] { d[0].getLastModificationTime(), d[1].getLastModificationTime() }; t[0] != ownSeen[0] || t[1] != ownSeen[1] || ownSeenFolder != d[1].getFullPathName())
+    {
+        ownSeen[0] = t[0]; ownSeen[1] = t[1]; ownSeenFolder = d[1].getFullPathName(); ownFiles.clear();
+        for (int i = d[0] == d[1] ? 1 : 0; i < 2; ++i)
+            for (const auto& f : d[i].findChildFiles (File::findFiles, false, "*")) if (! f.hasFileExtension ("part")) ownFiles[f.getFileNameWithoutExtension()] = f.getFullPathName();
     }
     const auto i = ownFiles.find (id);
-    if (i == ownFiles.end() || ! File (i->second).existsAsFile()) return {};
-    return s.path = i->second;
+    return i == ownFiles.end() || ! File (i->second).existsAsFile() ? String() : i->second;
+}
+String Core::find (const String& id)
+{
+    StringArray l;
+    { const ScopedLock x (lock); const auto i = src.find (id); if (i != src.end()) { l = i->second.more; l.insert (0, i->second.path); } }
+    for (const auto& p : l) if (there (p)) return p;
+    const auto p = ownFile (id);
+    if (p.isNotEmpty()) setPath (id, p);
+    return p;
 }
 void Core::background (std::function<void()> f) { ++jobs; loader->pool.addJob ([this, f = std::move (f)] { if (! closing) f(); --jobs; }); }
 
@@ -633,55 +702,91 @@ void Core::addFile (const File& f, Done d)
     const auto take = [this, f, d] (const String& id)
     {
         if (id.isEmpty()) { const var o = object(); set (o, "bad", true); answer (d, o); return; }
-        { const ScopedLock l (lock); if (find (id).isEmpty()) source (id).path = f.getFullPathName(); }
+        if (! own (find (id))) setPath (id, f.getFullPathName());
         queue (id, d);
     };
     const auto k = stamp (f);
     String have;
     { const ScopedLock l (lock); if (const auto i = shas.find (k); i != shas.end()) have = i->second; }
-    if (have.isNotEmpty()) { take (have); return; }
+    if (have.isNotEmpty()) { background ([have, take] { take (have); }); return; }
     background ([this, f, k, take] { const auto h = sha1 (f); if (h.isNotEmpty()) { const ScopedLock l (lock); shas[k] = h; } take (h); });
 }
 
 // a sample's file in the app's own folder. The ending is taken from what is in it; which one it is does not matter much
-File Core::store (const String& id, const MemoryBlock& b) const
+File Core::store (const File& to, const String& id, const MemoryBlock& b) const
 {
     const auto at = [&] (size_t i) { return b.getSize() >= i + 4 ? String (CharPointer_ASCII (static_cast<const char*> (b.getData()) + i), 4) : String(); };
     const auto t = at (0);
     const bool mp3 = t.startsWith ("ID3") || (b.getSize() > 1 && (uint8) b[0] == 0xff && ((uint8) b[1] & 0xe0) == 0xe0);
-    return folder().getChildFile ("Samples").getChildFile (id + (t == "RIFF" ? ".wav" : t == "FORM" ? ".aif" : t == "fLaC" ? ".flac" : t == "OggS" ? ".ogg" : mp3 ? ".mp3" : at (4) == "ftyp" ? ".m4a" : ".audio"));
+    return to.getChildFile (id + (t == "RIFF" ? ".wav" : t == "FORM" ? ".aif" : t == "fLaC" ? ".flac" : t == "OggS" ? ".ogg" : mp3 ? ".mp3" : at (4) == "ftyp" ? ".m4a" : ".audio"));
 }
-// samples that came without a place on the disk (dropped on the page, or taken out of a SoundFont) are kept in the app's own folder
-void Core::addBytes (const String&, const MemoryBlock& b, Done d, const String& as)
+// samples that came without a place on the disk: taken out of a SoundFont, or dropped on the page
+void Core::addBytes (const String&, const MemoryBlock& b, Done d, const String& as, Keep k)
 {
     const auto sha = sha1 (b.getData(), b.getSize()), id = as.isEmpty() ? sha : as;
-    const auto f = store (sha, b);
-    if (f.getSize() != (int64) b.getSize() && ! (f.getParentDirectory().createDirectory() && f.replaceWithData (b.getData(), b.getSize())))
+    background ([this, sha, id, as, k, d, b = std::make_shared<MemoryBlock> (b)]
     {
-        const var o = object(); set (o, "bad", true); set (o, "disk", true);
-        answer (std::move (d), o);
-        return;
-    }
-    { const ScopedLock l (lock); for (const auto& x : { sha, id }) if (find (x).isEmpty()) source (x).path = f.getFullPathName(); }
-    if (as.isEmpty()) queue (id, std::move (d)); else { const var o = object(); set (o, "id", id); answer (std::move (d), o); }
+        double copied = 0;
+        if (k == Keep::memory)
+        {
+            const auto have = find (sha);
+            { const ScopedLock l (lock); if (have.isEmpty()) memory[sha] = b; }
+            for (const auto& x : { sha, id }) if (find (x).isEmpty()) setPath (x, have.isEmpty() ? "\n" + sha : have);
+        }
+        else
+        {
+            const auto f = store (samplesFolder (k), sha, *b);
+            if (f.getSize() != (int64) b->getSize())
+            {
+                if (! (f.getParentDirectory().createDirectory() && f.replaceWithData (b->getData(), b->getSize()))) { const var o = object(); set (o, "bad", true); set (o, "disk", true); answer (d, o); return; }
+                copied = (double) b->getSize();
+            }
+            for (const auto& x : { sha, id }) if (! own (find (x))) setPath (x, f.getFullPathName());
+        }
+        // how much was written to the disk, so that the page can say so
+        const auto done = [d, copied] (const var& v) { set (v, "copied", copied); if (d) d (v); };
+        if (as.isEmpty()) queue (id, done); else { const var o = object(); set (o, "id", id); answer (done, o); }
+    });
 }
-void Core::relink (const String& id, const File& f) { const ScopedLock l (lock); if (! isBuiltIn (id) && f.existsAsFile()) source (id).path = f.getFullPathName(); }
+void Core::keepAll (const Array<var>& ids, Done d)
+{
+    background ([this, ids, d]
+    {
+        int n = 0, bad = 0; double bytes = 0;
+        for (const auto& i : ids)
+        {
+            const auto id = i.toString(), p = find (id);
+            if (p.isEmpty() || (own (p) && ! Place (p).part())) continue;
+            MemoryBlock b; if (auto in = open (p)) in->readIntoMemoryBlock (b);
+            const auto f = store (samplesFolder (Keep::copy), id, b);
+            if (b.getSize() == 0 || ! f.getParentDirectory().createDirectory() || ! f.replaceWithData (b.getData(), b.getSize())) { ++bad; continue; }
+            setPath (id, f.getFullPathName()); ++n; bytes += (double) b.getSize();
+        }
+        const var o = object(); set (o, "n", n); set (o, "b", bytes); set (o, "bad", bad); answer (d, o);
+    });
+}
+void Core::relink (const String& id, const File& f) { if (! isBuiltIn (id) && f.existsAsFile()) setPath (id, f.getFullPathName()); }
 void Core::forget (const String& id)
 {
-    const ScopedLock l (lock);
-    const auto i = src.find (id);
-    if (i == src.end()) return;
-    unload (i->second);
-    const File f (i->second.path);
-    if (i->second.path.isNotEmpty() && f.getParentDirectory() == folder().getChildFile ("Samples")) f.deleteFile();
-    i->second.path.clear(); ownFiles.erase (id);
+    const auto a = samplesFolder (Keep::own), b = samplesFolder (Keep::copy);
+    String p;
+    {
+        const ScopedLock l (lock);
+        const auto i = src.find (id);
+        if (i == src.end()) return;
+        unload (i->second);
+        p = i->second.path;
+        i->second.path.clear(); i->second.more.clear(); memory.erase (id);
+    }
+    if (const Place x (p); own (p) && ! x.part()) if (const File f (x.path); f.getParentDirectory() == a || f.getParentDirectory() == b) f.deleteFile();
+    const ScopedLock l (ownLock); ownFiles.erase (id);
 }
 void Core::sizes (const Array<var>& ids, Done d)
 {
     background ([this, ids, d]
     {
         Array<var> o;
-        for (const auto& i : ids) { String p; { const ScopedLock l (lock); p = find (i.toString()); } o.add (p.isEmpty() ? -1.0 : (double) File (p).getSize()); }
+        for (const auto& i : ids) { const auto p = find (i.toString()); o.add (p.isEmpty() ? -1.0 : (double) bytesOf (p)); }
         answer (d, o);
     });
 }
@@ -690,8 +795,10 @@ void Core::known (Done d)
     background ([this, d]
     {
         StringArray ids; Array<var> o;
-        { const ScopedLock l (lock); find ({}); src.erase (String()); for (const auto& s : src) if (! isBuiltIn (s.first)) ids.add (s.first); for (const auto& f : ownFiles) if (src.find (f.first) == src.end()) o.add (f.first); }
-        for (const auto& i : ids) { const ScopedLock l (lock); if (find (i).isNotEmpty()) o.add (i); }
+        { const ScopedLock l (lock); for (const auto& s : src) if (! isBuiltIn (s.first)) ids.add (s.first); }
+        ownFile ({});
+        { const ScopedLock l (ownLock); for (const auto& f : ownFiles) if (! ids.contains (f.first)) o.add (f.first); }
+        for (const auto& i : ids) if (find (i).isNotEmpty()) o.add (i);
         answer (d, o);
     });
 }
@@ -702,29 +809,35 @@ void Core::modern (const Array<var>& ids, Done d)
         const var o = object();
         for (const auto& i : ids)
         {
-            String p; { const ScopedLock l (lock); p = find (i.toString()); }
-            const auto h = p.isEmpty() ? String() : sha1 (File (p));
+            const auto p = find (i.toString());
+            const auto in = p.isEmpty() ? nullptr : open (p);
+            const auto h = in == nullptr ? String() : sha1 (*in);
             if (h.isEmpty()) continue;
             set (o, i.toString(), h);
-            const ScopedLock l (lock);
-            if (find (h).isEmpty()) source (h).path = p;
+            if (find (h).isEmpty()) setPath (h, p);
         }
         answer (d, o);
     });
 }
 
 //====================================================================================================== preset and backup files
-void Core::unpack (const File& from, int64 at, int64 size, const String& id, Done d)
+void Core::unpack (const File& from, int64 at, int64 size, const String& id, bool copy, Done d)
 {
-    background ([this, from, at, size, id, d]
+    background ([this, from, at, size, id, copy, d]
     {
         FileInputStream in (from);
         MemoryBlock head;
         if (! in.openedOk() || ! in.setPosition (at) || in.readIntoMemoryBlock (head, (ssize_t) jmin (size, (int64) 16)) != (size_t) jmin (size, (int64) 16)) { answer (d, "damaged"); return; }
-        const auto f = store (id, head), part = f.getSiblingFile (id + ".part");
+        const auto f = store (samplesFolder (Keep::copy), id, head), part = f.getSiblingFile (id + ".part");
+        String wrong;
+        if (! copy) // it plays from where it is, inside the preset file, once it is known to be whole
+        {
+            const auto p = from.getFullPathName() + "\n" + String (at) + "\n" + String (size); const auto s = there (p) ? open (p) : nullptr;
+            if (s == nullptr || (isSha (id) && sha1 (*s) != id)) wrong = "damaged"; else if (find (id).isEmpty()) setPath (id, p);
+            answer (d, wrong); return;
+        }
         f.getParentDirectory().createDirectory();
         part.deleteFile();
-        String wrong;
         {
             FileOutputStream out (part);
             if (! out.openedOk()) { answer (d, "full"); return; }
@@ -741,7 +854,7 @@ void Core::unpack (const File& from, int64 at, int64 size, const String& id, Don
         }
         if (wrong.isEmpty() && ! part.moveFileTo (f)) wrong = "full";
         if (wrong.isNotEmpty()) part.deleteFile();
-        else { const ScopedLock l (lock); if (find (id).isEmpty()) source (id).path = f.getFullPathName(); }
+        else if (find (id).isEmpty()) setPath (id, f.getFullPathName());
         answer (d, wrong);
     });
 }
@@ -752,6 +865,10 @@ void Core::writePack (const File& to, const String& head, const Array<var>& ids,
         const auto part = to.getSiblingFile (to.getFileName() + ".part");
         const var o = object();
         String wrong; int64 size = 0;
+        { // samples that play out of this very file would be gone, or be other ones
+            const ScopedLock l (lock); const auto t = to.getFullPathName(); const auto in = [&] (const String& p) { const Place x (p); return x.part() && x.path == t; };
+            for (const auto& s : src) if (in (s.second.path)) { set (o, "error", "used"); answer (d, o); return; }
+        }
         part.deleteFile();
         {
             FileOutputStream out (part);
@@ -763,12 +880,12 @@ void Core::writePack (const File& to, const String& head, const Array<var>& ids,
             {
                 if (! ok || wrong.isNotEmpty() || closing) break;
                 const auto id = i.toString();
-                String p; { const ScopedLock l (lock); p = find (id); }
-                FileInputStream in { File (p) };
+                const auto p = find (id);
+                const auto in = p.isEmpty() ? nullptr : open (p);
                 Sha1 h;
-                if (p.isEmpty() || ! in.openedOk()) { wrong = p.isEmpty() ? id : p; break; }
-                for (;;) { const int k = in.read (b, 1 << 18); if (k <= 0) break; h.add (b, (size_t) k); if (! out.write (b, (size_t) k)) { ok = false; break; } }
-                if (ok && id.length() == 40 && String (h.hex()) != id) wrong = p; // changed on the disk since it was loaded: nobody could open the file
+                if (in == nullptr) { wrong = p.isEmpty() ? id : Place (p).path; break; }
+                for (;;) { const int k = in->read (b, 1 << 18); if (k <= 0) break; h.add (b, (size_t) k); if (! out.write (b, (size_t) k)) { ok = false; break; } }
+                if (ok && id.length() == 40 && String (h.hex()) != id) wrong = Place (p).path; // changed on the disk since it was loaded: nobody could open the file
             }
             out.flush();
             ok = ok && out.getStatus().wasOk();
@@ -781,7 +898,7 @@ void Core::writePack (const File& to, const String& head, const Array<var>& ids,
     });
 }
 
-static File miscFile (const String& k) { return Core::folder().getChildFile (k == "io" ? "midi-setup.json" : k == "sets" ? "set-lists.json" : k == "library" ? "library.json" : "view.json"); }
+static File miscFile (const String& k) { return Core::folder().getChildFile (k == "io" ? "midi-setup.json" : k == "sets" ? "set-lists.json" : k == "library" ? "library.json" : k == "copy" ? "sample-copies.json" : "view.json"); }
 var Core::misc (const String& k) { return JSON::parse (miscFile (k)); }
 bool Core::putMisc (const String& k, const var& v) { const auto f = miscFile (k); return f.getParentDirectory().createDirectory() && f.replaceWithText (JSON::toString (v)); }
 
@@ -831,7 +948,7 @@ var Core::kits()
         if (auto* p = k["files"].getDynamicObject())
         {
             const ScopedLock l (lock);
-            for (const auto& x : p->getProperties()) if (auto& s = source (x.name.toString()); s.path.isEmpty()) s.path = x.value.toString();
+            for (const auto& x : p->getProperties()) { auto& s = source (x.name.toString()); const auto q = x.value.toString(); if (! own (q)) continue; if (s.path.isEmpty()) s.path = q; else if (s.path != q) s.more.addIfNotAlreadyThere (q); }
         }
         k.getDynamicObject()->removeProperty ("files");
         o.add (k);
@@ -850,7 +967,7 @@ bool Core::putKit (const var& k)
         const ScopedLock l (lock);
         for (int i = 0; i < json::size (list); ++i)
             for (int j = 0; j < json::size (list[i]["slots"]); ++j)
-                if (const auto id = list[i]["slots"][j]["id"].toString(); id.isNotEmpty() && ! isBuiltIn (id)) set (files, id, source (id).path);
+                if (const auto id = list[i]["slots"][j]["id"].toString(); id.isNotEmpty() && ! isBuiltIn (id) && own (source (id).path)) set (files, id, source (id).path);
     }
     const auto file = kitFile (key);
     return file.getParentDirectory().createDirectory() && file.replaceWithText (JSON::toString (v));
@@ -1153,6 +1270,7 @@ void Core::apply (const String& id, const var& link, int v, bool note)
     else if (k == "tr") { what = "tr"; y = jsRound ((x - .5) * 24) + json::whole (closed["st"], "gt"); }
     else if (k == "tune") { what = "tune"; y = jsRound ((x - .5) * 240) / 10; }
     else if (k == "cut") { what = "cut"; y = 20 * std::pow (1000, x); }
+    else if (k == "lc") { what = "low"; y = lowCut (x); }
     else if (k == "att") { what = "att"; y = 5 * x * x; }
     else if (k == "rel") { what = "rel"; y = 8 * x * x; }
     else return;
@@ -1166,7 +1284,7 @@ var Core::stateVar() const
 {
     const var o = object(), files = object();
     Array<var> a;
-    const auto add = [&] (const var& id) { const auto i = src.find (id.toString()); if (i != src.end() && i->second.path.isNotEmpty()) set (files, i->first, i->second.path); };
+    const auto add = [&] (const var& id) { const auto i = src.find (id.toString()); if (i != src.end() && own (i->second.path)) set (files, i->first, i->second.path); };
     for (const auto& s : strips)
     {
         const var x = object();
@@ -1177,7 +1295,7 @@ var Core::stateVar() const
     }
     set (o, "v", 1); set (o, "lay", layInst.load() ? "inst" : "drum"); set (o, "insts", instCount); set (o, "drums", drumCount); set (o, "zones", zones); set (o, "master", masterG); set (o, "fx", fx);
     set (o, "strips", a); set (o, "files", files); set (o, "session", session);
-    set (o, "w", width.load()); set (o, "h", height.load());
+    set (o, "w", width.load()); set (o, "h", height.load()); set (o, "ui", 30);
     return o;
 }
 void Core::save (MemoryBlock& b) const
@@ -1202,12 +1320,12 @@ void Core::setState (const var& v)
     {
         const ScopedLock l (lock);
         if (auto* p = v["files"].getDynamicObject())
-            for (const auto& x : p->getProperties()) if (auto& s = source (x.name.toString()); s.path.isEmpty() || ! File (s.path).existsAsFile()) s.path = x.value.toString();
+            for (const auto& x : p->getProperties()) { auto& s = source (x.name.toString()); const auto q = x.value.toString(); if (! own (q) || s.path == q) continue; if (s.path.isEmpty()) s.path = q; else if (s.s) s.more.addIfNotAlreadyThere (q); else setPath (x.name.toString(), q); }
         while (! strips.empty()) dropStrip (String (strips.begin()->first));
         closed = var(); closedDirty = false; pressed.clear();
         pageStale = pageHere; pageReady = false; learning = 0; // what the page still sends belongs to what was there before
         session = v["session"].toString(); layInst = v["lay"].toString() == "inst"; instCount = json::whole (v, "insts", 1); drumCount = json::whole (v, "drums"); zones = v["zones"]; readLinks(); readZones();
-        width = json::whole (v, "w", 1140); height = json::whole (v, "h", 750);
+        if (v.hasProperty ("ui")) { width = json::whole (v, "w", 1440); height = json::whole (v, "h", 900); } // the window of older versions was made for a smaller layout
         fx = v["fx"]; masterG = jlimit (0.0, 4.0, json::num (v, "master", 1));
         StringArray need;
         for (int i = 0; i < json::size (v["strips"]); ++i)

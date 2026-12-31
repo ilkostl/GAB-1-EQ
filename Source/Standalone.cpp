@@ -106,7 +106,7 @@ public:
         holder->processor->addListener (this);
         StandaloneLink::get().settings = [] { if (auto* h = StandalonePluginHolder::getInstance()) h->showAudioSettingsDialog(); };
         StandaloneLink::get().status = [this] { return statusNow(); };
-        StandaloneLink::get().audio = [] (const var& a) { return audio (a); };
+        StandaloneLink::get().audio = [this] (const var& a) { return audio (a); };
         StandaloneLink::get().midiOut = [this] (const String& d, const MidiMessage& m) { send (d, m); };
         StandaloneLink::get().play = [this] (const String& d, const MidiMessage& m) { hear (d.isEmpty() ? String ("Test keyboard") : d, m.withTimeStamp (Time::getMillisecondCounterHiRes() * .001)); };
         auto* sampler = dynamic_cast<GabSampler*> (holder->processor.get());
@@ -117,7 +117,7 @@ public:
         holder->deviceManager.addMidiInputDeviceCallback ({}, this);
         const int w = sampler->core.width, h = sampler->core.height; // the window is made with JUCE's thicker title bar, which would add to them
         window = std::make_unique<Window> (getApplicationName(), std::move (holder));
-        if (auto* e = window->getAudioProcessor()->getActiveEditor()) e->setSize (jlimit (760, 2600, w), jlimit (500, 1800, h));
+        if (auto* e = window->getAudioProcessor()->getActiveEditor()) { const auto r = GabEditor::windowSize (w, h); e->setSize (r.getWidth(), r.getHeight()); }
         // without a sound card nothing would tell the sampler a sample rate, and it could not load samples
         if (auto* h = StandalonePluginHolder::getInstance(); h != nullptr && h->deviceManager.getCurrentAudioDevice() == nullptr)
         {
@@ -126,6 +126,7 @@ public:
         }
         window->setVisible (true);
         startTimer (5000);
+        Timer::callAfterDelay (1500, [] { if (auto* a = dynamic_cast<App*> (JUCEApplicationBase::getInstance())) a->connectMidi(); }); // some devices are not ready at once
     }
     void shutdown() override
     {
@@ -161,6 +162,19 @@ private:
     {
         if (core != nullptr) core->fromDevice (device, m, [this] (const MidiMessage& x) { if (card != nullptr) card->midi.addMessageToQueue (x); });
     }
+    // every MIDI device is closed and opened again, so that a controller that has gone silent comes back without pulling its cable
+    void connectMidi()
+    {
+        auto* h = StandalonePluginHolder::getInstance();
+        if (h == nullptr) return;
+        mouts.clear();
+        for (const auto& i : MidiInput::getAvailableDevices())
+            if (h->deviceManager.isMidiInputDeviceEnabled (i.identifier))
+            {
+                h->deviceManager.setMidiInputDeviceEnabled (i.identifier, false);
+                h->deviceManager.setMidiInputDeviceEnabled (i.identifier, true);
+            }
+    }
     void send (const String& device, const MidiMessage& m)
     {
         auto& o = mouts[device];
@@ -189,7 +203,7 @@ private:
         o->setProperty ("ins", strings (in)); o->setProperty ("mouts", strings (out));
         return v;
     }
-    static var audio (const var& a)
+    var audio (const var& a)
     {
         auto* o = new DynamicObject();
         const var v (o);
@@ -206,7 +220,7 @@ private:
             if (a.hasProperty ("buf")) s.bufferSize = a["buf"];
             error = dm.setAudioDeviceSetup (s, true);
         }
-        else if (a.hasProperty ("scan")) { if (auto* t = dm.getCurrentDeviceTypeObject()) t->scanForDevices(); }
+        else if (a.hasProperty ("scan")) { if (auto* t = dm.getCurrentDeviceTypeObject()) t->scanForDevices(); connectMidi(); }
         else if (a.hasProperty ("panel")) { if (auto* d = dm.getCurrentAudioDevice(); d != nullptr && d->hasControlPanel() && d->showControlPanel()) dm.restartLastAudioDevice(); }
         StringArray types;
         for (auto* t : dm.getAvailableDeviceTypes()) types.add (t->getTypeName());

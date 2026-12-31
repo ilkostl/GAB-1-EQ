@@ -1,8 +1,13 @@
 const VERSION='@VERSION@';
 /* an iPad may call itself a Mac; its touch screen gives it away */
 const TABLET=/iPad|iPhone|Android/.test(navigator.userAgent)||/Mac/.test(navigator.userAgent)&&navigator.maxTouchPoints>1;
-/* what the AUDIO / MIDI SETUP window decides, kept in the browser (misc / io). out: sound output, lat: size of the sound buffer, kb: the keyboard, ct: which devices are controllers. Empty = as it comes */
-const io={out:'',outN:'',lat:'normal',kb:'',ct:{}},LAT={low:['LOWEST',0],normal:['NORMAL','interactive'],safe:['SAFE',.05]};
+/* the layout made for a computer (version 29): one shared keyboard with all key ranges above it. An iPad keeps the layout of version 28 */
+/* the layout with one shared keyboard: on computers since version 29, on iPads and tablets of that size since version 30. A phone keeps the layout of version 28 */
+const DESK=!TABLET||Math.min(screen.width,screen.height)>=700;
+const PAD=TABLET&&DESK;
+/* what the AUDIO / MIDI SETUP window decides, kept in the browser (misc / io). out: sound output, lat: size of the sound buffer, kb: the keyboard, ct: which devices are controllers,
+   copy: may samples be copied into the browser's storage? 'yes', 'no', or '' = not asked yet. Empty = as it comes */
+const io={out:'',outN:'',lat:'normal',kb:'',ct:{},copy:''},LAT={low:['LOWEST',0],normal:['NORMAL','interactive'],safe:['SAFE',.05]};
 /* storage, sample loading, the audio thread and MIDI */
 const store={ok:false,db:null,
  open(){return new Promise(r=>{try{const q=indexedDB.open('gab-drums',1);q.onupgradeneeded=()=>{q.result.createObjectStore('samples',{keyPath:'key'});q.result.createObjectStore('kits',{keyPath:'key'});q.result.createObjectStore('misc',{keyPath:'key'})};q.onsuccess=()=>{this.db=q.result;this.ok=true;navigator.storage?.persist?.().catch(()=>{});r()};q.onerror=q.onblocked=()=>r()}catch{r()}})},
@@ -10,6 +15,22 @@ const store={ok:false,db:null,
  put(s,o){return this.run(s,'readwrite',x=>x.put(o))},get(s,k){return this.run(s,'readonly',x=>x.get(k))},del(s,k){return this.run(s,'readwrite',x=>x.delete(k))},all(s){return this.run(s,'readonly',x=>x.getAll())},keys(s){return this.run(s,'readonly',x=>x.getAllKeys())}
 };
 const meta=new Map(),busy=new Set(),saving=new Set();
+/* samples that play without a copy (version 29). Nothing is copied to the computer's drive before the user has said yes. Without a copy the file itself is remembered until the page is closed;
+   a file from the disk takes no memory here, it is read again where it is */
+const ram=new Map();let copyOn=false,asking=null;
+const smpGet=async id=>{let r,e;try{r=await store.get('samples',id)}catch(x){e=x}if(r)return r;if(ram.has(id))return {key:id,blob:ram.get(id)};if(e)throw e},
+ smpKeys=async()=>[...new Set([...await store.keys('samples').catch(()=>[]),...ram.keys()])],
+ smpPut=async(id,blob,src=blob)=>{if(!copyOn)return void ram.set(id,src);const n=await isNew(id);await store.put('samples',{key:id,blob});if(n)copyLog(blob.size)};
+/* every later copy is told, with its size (version 30). The first one is not: the question before it says how much it is */
+const isNew=id=>store.run('samples','readonly',x=>x.count(id)).then(n=>!n,()=>false),copies={n:0,b:0,asked:false},copyLog=b=>{copies.n++;copies.b+=b};
+function copyTold(){const {n,b,asked}=copies;Object.assign(copies,{n:0,b:0,asked:false});if(!n||asked||io.copy!='yes')return;const t=`Copied ${pl(n,'sample')} (${fsize(b)}) into this browser, because you chose KEEP A COPY.`,e=$('#toast'),x=e.firstChild;
+ /* a message that has just come up, like "Imported ...", stays and this is added to it */
+ if(!e.hidden&&x?.nodeType==3&&!/^(Loading|Importing|Looking|Copying|Writing)|samples loaded\.$/.test(x.data)){x.data+=' '+t;if(!e.querySelector('button')){const k=x.data;toast(k,SETNAME,setupOpenIt)}}else toast(t,SETNAME,setupOpenIt)}
+/* the question, once, before the first copy. bytes: how much it would be, if that is known */
+const askCopy=bytes=>{if(io.copy){copyOn=io.copy=='yes';return Promise.resolve()}
+ copies.asked=true;return asking??=(async()=>{const at=TABLET?'this iPad':"this computer's drive",a=await choice('KEEP A COPY OF THE SAMPLES?',`With a copy, SoundCrate stores the samples inside this browser, on ${at}${bytes?` (${fsize(bytes)} now)`:''}. They are there every time you open it.\n\nWithout a copy, nothing is written. The samples play from where they are, and when you open SoundCrate again it asks for their folder.\n\nYour answer is remembered. You can change it in ${SETNAME}.`,['ONLY PLAY THEM','KEEP A COPY']);
+  copyOn=a==1;if(a>=0){io.copy=copyOn?'yes':'no';saveIo()}asking=null})()};
+const SETNAME=DESK?'SETTINGS':'AUDIO / MIDI SETUP';
 const pool=async(l,f,n=4)=>{let i=0;await Promise.all(Array.from({length:Math.min(n,l.length)},async()=>{while(i<l.length)await f(l[i++])}))};
 
 /* Chrome does not open AIFF, so it is turned into WAV first */
@@ -64,12 +85,14 @@ async function decode(id,buf){
  const t=tag(new DataView(buf),0);if(t=='FORM')buf=aiffToWav(buf);const x=info(buf),b=await host.ctx.decodeAudioData(buf),l=b.getChannelData(0).slice(),r=b.numberOfChannels>1?b.getChannelData(1).slice():null;
  study(id,l,r&&r.some((v,i)=>v!=l[i])?r:null,b.sampleRate,x)}
 async function addSample(file){
- const buf=await file.arrayBuffer();if(buf.byteLength<16)throw Error('empty');let id;
+ /* waves that an SFZ file asks for by name are made by the app: small, and nobody could find them again, so they are always kept */
+ const made=!(file instanceof Blob)&&file.name?.[0]=='*',buf=await file.arrayBuffer();if(buf.byteLength<16)throw Error('empty');let id;
  try{id=[...new Uint8Array(await crypto.subtle.digest('SHA-1',buf))].map(x=>x.toString(16).padStart(2,'0')).join('')}catch{id='r'+Math.random().toString(36).slice(2)}
- const p=store.put('samples',{key:id,blob:new Blob([buf])});p.catch(()=>{if(!addSample.told){addSample.told=1;toast('These samples play now, but this browser window could not store them, so they will be gone after a reload.')}});saving.add(p);p.finally(()=>saving.delete(p)).catch(()=>{});
+ if(!copyOn&&!made)ram.set(id,file instanceof Blob?file:file.file?await file.file():new Blob([buf]));
+ else{const n=!made&&copyOn&&await isNew(id),p=store.put('samples',{key:id,blob:new Blob([buf])});if(n)p.then(()=>copyLog(buf.byteLength),()=>{});p.catch(()=>{if(!addSample.told){addSample.told=1;toast('These samples play now, but this browser window could not store them, so they will be gone after a reload.')}});saving.add(p);p.finally(()=>saving.delete(p)).catch(()=>{})}
  if(!meta.has(id))await decode(id,buf);return id}
 async function fetchSample(id){if(id[1]==':'){const l=builtIn(id.slice(2),host.ctx.sampleRate);study(id,l,null,host.ctx.sampleRate);return true}
- const r=await store.get('samples',id);if(!r)return false;await decode(id,await r.blob.arrayBuffer());return true}
+ const r=await smpGet(id);if(!r)return false;await decode(id,await r.blob.arrayBuffer());return true}
 /* two samples blended in one hit: how far to shift the second so both peaks land together, and whether to flip it */
 const pairs=new Map();
 function pairOf(a,b){const A=meta.get(a),B=meta.get(b);if(!A||!B)return;const k=a+'|'+b;if(pairs.has(k))return pairs.get(k);
@@ -122,7 +145,10 @@ const host={ctx:null,node:null,q:[],eng:null,ports:[],err:'',mAcc:null,mErr:'',o
  async midi(ask){
   if(this.mAcc)return;if(!navigator.requestMIDIAccess){this.mErr='no';status();return}
   if(!ask){try{const p=await navigator.permissions.query({name:'midi'});if(p.state!='granted')return}catch{return}}
-  try{const a=this.mAcc=await navigator.requestMIDIAccess(),bind=()=>{a.inputs.forEach(i=>i.onmidimessage=e=>midi(e.data,i.name||'MIDI device'));portsChanged();status()};a.onstatechange=bind;this.mErr='';bind()}catch(e){this.mErr=/polic|secur|disallow/i.test(e.message+e.name)&&self!==top?'frame':'denied';status()}},
+  try{const a=this.mAcc=await navigator.requestMIDIAccess();
+   /* every input is closed and opened again, so a controller that had gone silent comes back without pulling its cable (version 29) */
+   await Promise.all([...a.inputs.values()].filter(i=>i.state!='disconnected').map(async i=>{try{await i.close?.();await i.open?.()}catch{}}));if(this.mAcc!=a)return;
+   const bind=()=>{a.inputs.forEach(i=>i.onmidimessage=e=>midi(e.data,i.name||'MIDI device'));portsChanged();status()};a.onstatechange=bind;this.mErr='';bind()}catch(e){this.mErr=/polic|secur|disallow/i.test(e.message+e.name)&&self!==top?'frame':'denied';status()}},
  state(){const c=this.ctx,r=c?.state=='running',ins=this.names(),lat=c?Math.round(((c.baseLatency||0)+(c.outputLatency||0))*1000):0,dead=this.err&&!this.node&&!this.eng;
   return {snd:dead?'Sound could not start':this.err&&/stopped/.test(this.err)?this.err:!r?'Click to turn the sound on':'',sc:dead||this.err&&/stopped/.test(this.err)?'bad':r?'ok':'wait',lat,run:r,mc:ins.length?'ok':'',
    midi:this.mErr=='frame'?'No MIDI in this preview. Open the downloaded app in Chrome.':this.mErr=='no'?'This browser has no MIDI. Use Chrome, or a Web MIDI browser on the iPad.':this.mErr?'MIDI is blocked. Allow it in Chrome: click the icon at the left of the address bar.':!this.mAcc?'MIDI is not connected yet. Press SCAN.':ins.length?'':'Nothing found. Connect your keyboard or controller, then press SCAN.',blocked:this.mErr=='denied'}}
@@ -144,7 +170,8 @@ const lib={roots:[],
   for(const r of this.roots)if(!r.h||!(await h.resolve(r.h).catch(()=>null)))l.push(r);this.roots=[{name:h.name,h},...l].slice(0,12);this.save();return this.roots[0]},
  addFiles(files){const name=(files[0].webkitRelativePath||files[0].path||'').split('/')[0]||'Folder',r={name,list:files.map(f=>({name:f.name,path:f.webkitRelativePath||f.path||f.name,file:async()=>f,arrayBuffer:()=>f.arrayBuffer(),text:()=>f.text()}))};this.roots=[r,...this.roots.filter(x=>x.h||x.name!=name)];return r},
  /* every file in a folder and the folders inside it: names only, nothing is read */
- async files(r){if(r.list)return r.list;const o=[],walk=async(d,p)=>{const sub=[];for await(const e of d.values()){if(e.name[0]=='.')continue;if(e.kind=='directory')sub.push(e);else o.push({name:e.name,path:p+e.name,file:()=>e.getFile(),arrayBuffer:async()=>(await e.getFile()).arrayBuffer(),text:async()=>(await e.getFile()).text()})}await Promise.all(sub.map(e=>walk(e,p+e.name+'/')))};
+ /* wait: called before every folder; the search for missing samples can rest there */
+ async files(r,wait){if(r.list)return r.list;const o=[],walk=async(d,p)=>{if(wait)await wait();const sub=[];for await(const e of d.values()){if(e.name[0]=='.')continue;if(e.kind=='directory')sub.push(e);else o.push({name:e.name,path:p+e.name,file:()=>e.getFile(),arrayBuffer:async()=>(await e.getFile()).arrayBuffer(),text:async()=>(await e.getFile()).text()})}await Promise.all(sub.map(e=>walk(e,p+e.name+'/')))};
   await walk(r.h,r.name+'/');return o},
  /* where the SFZ file itself is */
  async dirOf(r,list,name,h){if(r.h&&h)try{const p=await r.h.resolve(h);if(p)return [r.name,...p.slice(0,-1)].join('/')}catch{}

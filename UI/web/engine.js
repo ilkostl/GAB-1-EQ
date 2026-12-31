@@ -53,13 +53,17 @@ function svfDb(c,f,sr){
  return 10*Math.log10(Math.max((nr*nr+ni*ni)/Math.max(dr*dr+di*di,1e-30),1e-18));
 }
 
-/* ---- four-band stereo EQ with GAB-1's two-stage 8 ms smoothing ---- */
-const STEP=16;
+/* ---- four-band stereo EQ with GAB-1's two-stage 8 ms smoothing ----
+   Version 30: a band can be off (v.off: its gain goes to 0, smoothed like every other change) and the outer two can be bells (v.b).
+   Between shelf and bell the sound goes over within 32 ms: the old filter runs on beside the new one and fades out, so it does not click */
+const STEP=16,OVER=.032;
 class Eq{
- constructor(sr){this.sr=sr;this.k=1-Math.exp(-STEP/(.008*sr));this.b=[0,1,2,3].map(i=>({i,t:[Math.log(1000),0,0],x:null,y:null,c:null,flat:true,mv:false,s:new Float64Array(4)}))}
- set(on,bands){bands.forEach((v,i)=>{const b=this.b[i];b.t=[Math.log(v.f),on?v.g:0,Math.log(v.q)];if(!b.x){b.x=[...b.t];b.y=[...b.t];b.mv=true}
-   if(b.t.some((t,n)=>t!=b.y[n])){b.mv=true;if(b.flat&&b.t[1]){b.flat=false;b.s.fill(0);b.x=[b.t[0],0,b.t[2]];b.y=[...b.x]}}})}
- run(L,R,n){for(const b of this.b){if(!b.x||(b.flat&&!b.mv))continue;for(let o=0;o<n;o+=STEP)this.part(b,L,R,o,Math.min(n,o+STEP))}}
+ constructor(sr){this.sr=sr;this.k=1-Math.exp(-STEP/(.008*sr));this.b=[0,1,2,3].map(i=>({i,w:i,t:[Math.log(1000),0,0],x:null,y:null,c:null,flat:true,mv:false,s:new Float64Array(4),o:null,mix:null,n:0}))}
+ set(on,bands){bands.forEach((v,i)=>{const b=this.b[i];b.w=v.b?1:i;b.t=[Math.log(v.f),on&&!v.off?v.g:0,Math.log(v.q)];if(!b.x){b.x=[...b.t];b.y=[...b.t];b.mv=true;b.i=b.w}
+   if(b.t.some((t,n)=>t!=b.y[n])){b.mv=true;if(b.flat&&b.t[1]){b.flat=false;b.i=b.w;b.o=null;b.s.fill(0);b.x=[b.t[0],0,b.t[2]];b.y=[...b.x]}}})}
+ run(L,R,n){for(const b of this.b){b.mix=null;if(!b.x||(b.flat&&!b.mv))continue;
+   if(b.i!=b.w&&!b.o){if(b.flat||!b.c)b.i=b.w;else{b.o={i:b.i,s:b.s,c:null,at:0};b.s=new Float64Array(4);b.i=b.w;b.n++}b.mv=true}
+   if(b.o)this.over(b,L,R,n);else for(let o=0;o<n;o+=STEP)this.part(b,L,R,o,Math.min(n,o+STEP))}}
  part(b,L,R,o,e){
   if(b.mv){let near=true;for(let j=0;j<3;j++){b.x[j]+=(b.t[j]-b.x[j])*this.k;b.y[j]+=(b.x[j]-b.y[j])*this.k;if(Math.abs(b.t[j]-b.y[j])>1e-4)near=false}
    if(near){b.x=[...b.t];b.y=[...b.t];b.mv=false}
@@ -68,8 +72,15 @@ class Eq{
   if(b.flat||!b.c)return;
   svfRun(b.c,b.s,L,R,o,e);
  }
- clear(){this.b.forEach(b=>b.s.fill(0))}
+ over(b,L,R,n){const q=b.o,l=L.slice(0,n),r=R.slice(0,n),len=OVER*this.sr;q.c=eqCoeffs(q.i,Math.exp(b.y[0]),b.y[1],Math.exp(b.y[2]),this.sr);
+  /* the new one must have its settings before its first part, also when nothing else moves */
+  b.c=eqCoeffs(b.i,Math.exp(b.y[0]),b.y[1],Math.exp(b.y[2]),this.sr);
+  for(let o=0;o<n;o+=STEP)this.part(b,L,R,o,Math.min(n,o+STEP));svfRun(q.c,q.s,l,r,0,n);
+  const m0=Math.min(1,q.at/len),m1=Math.min(1,(q.at+n)/len);mixIn(L,R,l,r,n,m0,m1);b.mix=[m0,m1,q.c];q.at+=n;if(q.at>=len)b.o=null}
+ clear(){this.b.forEach(b=>{b.s.fill(0);b.o=null})}
 }
+/* from l, r over to what is in L, R; m0, m1: how far it is at the start and at the end */
+function mixIn(L,R,l,r,n,m0,m1){for(let i=0;i<n;i++){const m=m0+(m1-m0)*(i+1)/n;L[i]=l[i]+(L[i]-l[i])*m;R[i]=r[i]+(R[i]-r[i])*m}}
 function svfRun(c,s,L,R,o,e){
  const {a1,a2,a3,m0,m1,m2}=c;let p=s[0],q=s[1],r=s[2],t=s[3];
  for(let i=o;i<e;i++){
@@ -374,7 +385,8 @@ class Shifter{
   this.win=Float64Array.from({length:N},(_,i)=>i<up?.5-.5*Math.cos(Math.PI*i/up):.5+.5*Math.cos(Math.PI*(i-up)/(S/2)));this.out=this.win.map((v,i)=>i<=N-S?0:(.5-.5*Math.cos(TAU*(i-N+S)/S))**2/v);
   /* the last N samples of both sides, what is still to be played, and per partial the phase turned so far */
   this.il=a(N);this.ir=a(N);this.ol=a(2*N);this.or=a(2*N);this.re=a(N);this.im=a(N);this.p=[a(M+1),a(M+1),a(M+1),a(M+1)];this.x=[a(M+1),a(M+1),a(M+1),a(M+1)];this.mg=a(M+1);this.rot=UP.map(()=>a(M+1));this.nr=UP.map(()=>a(M+1));this.pk=new Int32Array(M);this.clear()}
- clear(){for(const b of [this.il,this.ir,this.ol,this.or,...this.p,...this.rot])b.fill(0);this.w=0;this.job=0;this.at=0;this.wait=0}
+ /* x and top too (version 30): one that starts in step with another may be right between the two halves of the work, and would play what it held the last time */
+ clear(){for(const b of [this.il,this.ir,this.ol,this.or,...this.p,...this.x,...this.rot])b.fill(0);this.top=0;this.w=0;this.job=0;this.at=0;this.wait=0}
  like(o){this.w=o.w;this.job=o.job;this.at=o.at;this.wait=o.wait;if(o.job){this.re.fill(0);this.im.fill(0)}}
  /* L, R in, oL, oR out; W: how much of each of the three. turn: which block of the round is this one's, so that several do not all work in the same one */
  run(L,R,oL,oR,n,W,turn=0){
@@ -433,11 +445,11 @@ const fifthOf=(v,tone)=>clamp(v*1.7-.45,0,1)*(.25+.75*tone);
 /* The shimmer of notes that belong together: a reverb, the octaves made from it, a second reverb. A strip has up to two for held notes and one, the tail,
    that takes in the shimmer of everything that was let go and fades out. in: the notes that go into it, when there are more than one of them */
 class Glow{
- constructor(sr){this.A=new Tank(sr);this.B=new Tank(sr);this.P=new Pitch(sr);this.z=new Float64Array(4);this.g=1;this.L=new Float32Array(BLK);this.R=new Float32Array(BLK);this.lp=new Float64Array(4);this.eq=[0,1,2,3].map(()=>new Float64Array(4));this.all=new Map();this.gone=new Map();this.t=0}
- clear(o){this.A.clear();this.B.clear();this.P.clear();if(o){this.A.like(o.A);this.B.like(o.B);this.P.like(o.P)}this.z.fill(0);this.lp.fill(0);this.eq.forEach(q=>q.fill(0));this.g=1;this.all.clear();this.gone.clear();return this}
+ constructor(sr){this.A=new Tank(sr);this.B=new Tank(sr);this.P=new Pitch(sr);this.z=new Float64Array(4);this.g=1;this.L=new Float32Array(BLK);this.R=new Float32Array(BLK);this.lp=new Float64Array(4);this.hp=new Float64Array(4);this.eq=[0,1,2,3].map(()=>new Float64Array(4));this.eo=[null,null,null,null];this.en=[0,0,0,0];this.all=new Map();this.gone=new Map();this.t=0}
+ clear(o){this.A.clear();this.B.clear();this.P.clear();if(o){this.A.like(o.A);this.B.like(o.B);this.P.like(o.P)}this.z.fill(0);this.lp.fill(0);this.hp.fill(0);this.eq.forEach(q=>q.fill(0));this.eo.fill(null);this.g=1;this.all.clear();this.gone.clear();return this}
  add(o){const k=this.g,z=(a,b)=>{for(let i=0;i<4;i++)a[i]=a[i]*k+b[i]};this.A.add(o.A,k);this.B.add(o.B,k);this.P.add(o.P,k);z(this.z,o.z);
   /* the filters in front of it carry on with the sound itself, which does not fade */
-  for(let i=0;i<4;i++){this.lp[i]+=o.lp[i];for(let j=0;j<4;j++)this.eq[j][i]+=o.eq[j][i]}this.g=1}
+  for(let i=0;i<4;i++){this.lp[i]+=o.lp[i];this.hp[i]+=o.hp[i];for(let j=0;j<4;j++)this.eq[j][i]+=o.eq[j][i]}this.g=1}
 }
 const TOGETHER=.08;/* seconds: keys pressed within this time are one chord */
 class Shimmer{
@@ -465,13 +477,15 @@ class Shimmer{
     for(const v of mine)if(v.gw==g&&!up(v)){v.gw=o;o.all.set(key(v),v.bt);om.set(key(v),v.bt)}for(const [n,b] of g.gone)if(m.has(n)){o.gone.set(n,b);o.all.set(n,b);om.set(n,b)}}
    this.drop(g,mine);held=this.held}
   const many=this.list().length>1;
-  if(many&&!this.many)for(const g of this.list())if(g==this.sole){g.lp.set(s.lp);g.eq.forEach((q,i)=>q.set(s.eq.b[i].s))}
+  if(many&&!this.many)for(const g of this.list())if(g==this.sole){g.lp.set(s.lp);g.hp.set(s.hp);g.eq.forEach((q,i)=>q.set(s.eq.b[i].s))}
   /* the tail stays as long as notes that were let go still sound */
   this.busy=!!this.tail&&mine.some(v=>v.gw==this.tail);this.many=many;this.sole=many?null:this.list()[0];this.sig=sig()}
  drop(g,mine){this.held=this.held.filter(q=>q!=g);g.all.clear();g.gone.clear();if(!this.tail){this.tail=g;return}
   this.tail.add(g);for(const v of mine)if(v.gw==g)v.gw=this.tail;g.on=false;this.pool.push(g)}
  /* the same filter and equalizer for each one's own notes as for the whole strip */
- filter(cut,eq,n){for(const g of this.list()){if(cut)svfRun(cut,g.lp,g.L,g.R,0,n);else g.lp.fill(0);eq.b.forEach((b,i)=>{if(!b.flat&&b.c)svfRun(b.c,g.eq[i],g.L,g.R,0,n);else g.eq[i].fill(0)})}}
+ filter(cut,low,eq,n){for(const g of this.list()){if(cut)svfRun(cut,g.lp,g.L,g.R,0,n);else g.lp.fill(0);if(low)svfRun(low,g.hp,g.L,g.R,0,n);else g.hp.fill(0);eq.b.forEach((b,i)=>{if(b.mix){if(g.en[i]!=b.n||!g.eo[i]){g.eo[i]=g.eq[i];g.eq[i]=new Float64Array(4);g.en[i]=b.n}
+    const l=g.L.slice(0,n),r=g.R.slice(0,n);svfRun(b.c,g.eq[i],g.L,g.R,0,n);svfRun(b.mix[2],g.eo[i],l,r,0,n);mixIn(g.L,g.R,l,r,n,b.mix[0],b.mix[1])}
+   else{g.eo[i]=null;if(!b.flat&&b.c)svfRun(b.c,g.eq[i],g.L,g.R,0,n);else g.eq[i].fill(0)}})}}
  /* L, R: the strip's sound; the shimmer is added to it. whole: everything goes into the newest one, whatever plan() found */
  run(L,R,n,p,whole){
   if(p){if(!this.left)this.clear();this.p=p;this.left=this.sr*p.t*1.6;if(!this.held.length&&!this.tail&&!this.planned)this.fresh(0).on=true}else if(!this.left)return;else this.left=Math.max(0,this.left-n);
@@ -570,7 +584,9 @@ class Engine{
    case 'slot':{const s=this.st.get(m.id),z=s&&s.all[m.i],x=z&&this.smp.get(z.id);this.hush(.012);if(x)this.play(s,x,{g:this.vel(m.v)*10**(z.lv/20),semi:z.tn,atk:s.p.atk,listen:true,drum:s.p.lay=='drum',once:true,off0:z.of,...s.p.lay=='inst'&&{z:{...z,ds:0,xc:0,mi:null},key:z.rt,vl:m.v}});break}
    case 'slotoff':this.hush(.25);break;
    case 'sus':this.sus[m.ch||0]=m.on;this.lift();break;
-   case 'cc':{const c=m.ch||0;(this.cc[c]??={})[m.n]=m.v;(this.cc[0]??={})[m.n]=m.v;this.ccStart(m);break}
+   case 'cc':{const c=m.ch||0;(this.cc[c]??={})[m.n]=m.v;(this.cc[0]??={})[m.n]=m.v;if(m.n==1)for(const s of this.st.values())s.wm=null;this.ccStart(m);break}
+   /* the PITCH and MOD wheels on the screen belong to one instrument (version 29). x in half steps, mod 0 to 127 */
+   case 'wheel':{const s=this.st.get(m.id);if(s){if(m.x!=null)s.wb=m.x;if(m.mod!=null){s.wm=m.mod;this.ccStart({n:1,v:m.mod})}}break}
    case 'aft':if(m.n==null)this.aft[m.ch||0]=this.aft[0]=m.v;else this.pa[m.n]=m.v;break;
    case 'bend':this.bend[m.ch||0]=this.bend.any=m.x;break;
    case 'pad':{const s=this.st.get(m.id);if(s)this.pad(s,m.root,m.oct||0,m.T);break}
@@ -578,7 +594,7 @@ class Engine{
   }
  }
  strip(m){let s=this.st.get(m.id);if(s?.left){this.st.delete(m.id);s.id=m.id+'~'+(++this.eid);this.st.set(s.id,s);s=null}
-  if(!s){s={id:m.id,set:this.cur,left:false,eq:new Eq(this.sr),co:new Comp(this.sr),ro:new Rotary(this.sr),shm:null,pad:null,lp:new Float64Array(4),cut:null,gl:0,gr:0,s1:0,s2:0,s3:0,pk:0,rr:{},bag:{},held:[],seq:{},dn:new Map(),kd:new Set(),rq:[],sw:null,swp:null,lastv:100,x:{},quiet:0,fresh:true,ring:[]};this.st.set(m.id,s)}
+  if(!s){s={id:m.id,set:this.cur,left:false,eq:new Eq(this.sr),co:new Comp(this.sr),ro:new Rotary(this.sr),shm:null,pad:null,lp:new Float64Array(4),hp:new Float64Array(4),cut:null,low:null,gl:0,gr:0,s1:0,s2:0,s3:0,pk:0,rr:{},bag:{},held:[],seq:{},dn:new Map(),kd:new Set(),rq:[],sw:null,swp:null,lastv:100,x:{},quiet:0,fresh:true,ring:[]};this.st.set(m.id,s)}
   s.gone=false;if(m.p){s.p=m.p;s.eq.set(m.p.eqOn,m.p.eq);if(m.p.comp)s.co.set(m.p.comp);if(s.pad!=null&&!m.p.pad)this.pad(s,null);else if(s.pad!=null)this.pad5(s);this.sustain(s);this.lift()}
   if(m.z){s.layers=m.z.layers;s.all=m.z.all;s.keys=new Set(m.z.keys);s.offk=new Set(m.z.off)}
   if(m.x!==undefined){s.x=m.x||{};s.sw=s.swp=null;s.seq={}}
@@ -623,8 +639,9 @@ class Engine{
  /* the fifth switched off or on while the pad sounds: only the fifth fades out or in */
  pad5(s){const n=!!s.p.pad.no5;if(n==s.no5)return;s.no5=n;const T=this.padT=s.p.pad.fade??1.5;if(n){for(const v of this.v)if(v.st==s&&v.pad==8)v.pi=-1/(Math.max(.02,T)*this.sr)}else this.padNote(s,s.pb,7)}
  /* the state of a controller, 0 to 1, for an instrument or one of its voices. From 128 on they are not MIDI controllers */
- ctl(s,n,v){const c=s.p.ch||0;switch(n){case 128:return ((c?this.bend[c]:this.bend.any)||0)/2;case 129:return (this.aft[c]||0)/127;case 130:return (v&&this.pa[v.note]||0)/127;
+ ctl(s,n,v){const c=s.p.ch||0;switch(n){case 128:return (((c?this.bend[c]:this.bend.any)||0)+(s.wb||0))/2;case 129:return (this.aft[c]||0)/127;case 130:return (v&&this.pa[v.note]||0)/127;
    case 131:return v?v.vl/127:0;case 133:return v?v.key/127:0;case 135:return v?v.r1:0;case 136:return v?2*v.r1-1:0;case 137:return v?v.alt:0}
+  if(n==1&&s.wm!=null)return s.wm/127;
   return (this.cc[c]?.[n]??s.x.cc?.[n]??({7:100,10:64,11:127})[n]??0)/127}
  curve(s,k,x){const f=s.x.cv?.[k];if(!f)return (CURVE[k]||CURVE[0])(x);const q=x*127;let a=f[0];for(const b of f){if(b[0]>=q)return b[0]==a[0]?b[1]:a[1]+(b[1]-a[1])*(q-a[0])/(b[0]-a[0]);a=b}return a[1]}
  item(s,v,q,n){const [c,amt,cu,sm,st]=q;let x=this.curve(s,cu||0,this.ctl(s,c,v));if(st)x=Math.round(x*Math.abs(amt)/st)*st/Math.abs(amt||1);
@@ -798,7 +815,7 @@ class Engine{
   v.pg=pg;if(pg>=1&&pi>0){v.pi=0;v.soft=false}v.pos=pos;v.gl=gl;v.gr=gr;v.ed=ed;v.dg=dg;v.dh=dh;v.env=env;v.ai=ai;v.bo=bo;v.fm=fm;v.tl=tl;v.tr=tr;
  }
  /* pitch wheel in half steps: two each way unless an SFZ file says otherwise */
- bent(v){const c=v.st.p.ch,x=(c?this.bend[c]:this.bend.any)||0,b=v.z?.bw;if(!b)return x;let y=x>0?x/2*b[0]:-x/2*b[1];if(b[2])y=Math.trunc(y/b[2])*b[2];return y/100}
+ bent(v){const c=v.st.p.ch,x=((c?this.bend[c]:this.bend.any)||0)+(v.st.wb||0),b=v.z?.bw;if(!b)return x;let y=x>0?x/2*b[0]:-x/2*b[1];if(b[2])y=Math.trunc(y/b[2])*b[2];return y/100}
  /* a ring in the character of its sample (see character() in host.js): same tone, brightness and noise share, dying away
     half as fast as the drum itself so that it can be heard behind it. up = how far the drum is tuned */
  ringOf(m,c,g,up){
@@ -826,18 +843,22 @@ class Engine{
   this.time+=n;for(const S of this.sets){S.mL.fill(0);S.mR.fill(0);S.use=false;for(let i=0;i<3;i++){S.sL[i].fill(0);S.sR[i].fill(0)}}for(const c of out)c.fill(0,o,o+n);
   for(const s of this.st.values()){
    const {mL,mR,sL,sR}=s.set;s.set.use=true;if(!s.p)continue;let live=s.ring.length>0;for(const v of this.v)if(v.st==s){live=true;break}
-   if(live)s.quiet=0;else if(s.quiet>this.sr*.4){s.pk*=this.dec;if(s.gone||s.left){this.st.delete(s.id);if(this.late.size)this.sweep()}else if(!s.idle){s.idle=true;s.eq.clear();s.ro.clear();s.shm=null;s.co.env=0;s.lp.fill(0)}if(s.fresh||s.idle)this.jump(s);s.ro.on=s.p.rot?.on?1:0;s.ro.x=null;s.ro.turn(s.p.rot,n);continue}
+   if(live)s.quiet=0;else if(s.quiet>this.sr*.4){s.pk*=this.dec;if(s.gone||s.left){this.st.delete(s.id);if(this.late.size)this.sweep()}else if(!s.idle){s.idle=true;s.eq.clear();s.ro.clear();s.shm=null;s.co.env=0;s.lp.fill(0);s.hp.fill(0)}if(s.fresh||s.idle)this.jump(s);s.ro.on=s.p.rot?.on?1:0;s.ro.x=null;s.ro.turn(s.p.rot,n);continue}
    s.idle=false;bL.fill(0);bR.fill(0);const q=s.p.sh,rot=s.p.rot?.on;if(q&&!s.shm)s.shm=new Shimmer(this.sr);const sh=s.shm;if(sh){sh.plan(s,this.v,this.time);if(sh.many)for(const g of sh.list()){g.L.fill(0);g.R.fill(0)}}
    if(live){for(const v of this.v)if(v.st==s){const own=sh?.many&&v.gw,X=own?v.gw.L:bL,Y=own?v.gw.R:bR;if(v.m?.dyn&&!(v.wait>n))this.mod(v,n);if(!v.fl)this.voice(v,X,Y,n);else{const {fL,fR}=this;fL.fill(0);fR.fill(0);this.voice(v,fL,fR,n);for(const [c,m] of v.fl)svfRun(c,m,fL,fR,0,n);for(let i=0;i<n;i++){X[i]+=fL[i];Y[i]+=fR[i]}}
      if(sh&&v.dead&&v.gw&&!v.rel&&!v.fd&&v.note>=0&&!v.pad)v.gw.gone.set(v.note,v.bt)}
     if(sh?.many)for(const g of sh.list())for(let i=0;i<n;i++){bL[i]+=g.L[i];bR[i]+=g.R[i]}
     if(s.ring.length)this.ringing(s,bL,bR,n)}
    let cut=null;if(s.p.lay=='inst'){s.cut=s.cut==null?Math.log(s.p.cut):s.cut+(Math.log(s.p.cut)-s.cut)*sm;const f=Math.exp(s.cut);cut=f<19500?lowPass(f,.7071,this.sr):null;if(cut)svfRun(cut,s.lp,bL,bR,0,n);else s.lp.fill(0)}
+   /* LOW CUT of an instrument (version 29): 12 dB per octave, as the high cut. p.low in Hz, 0 = off, and then nothing at all happens here */
+   let low=null;if(s.p.low||s.low){const f=s.p.low,to=Math.log(f||10);s.low=s.low==null?(f?to:0):(s.low||Math.log(10))+(to-(s.low||Math.log(10)))*sm;if(!f&&s.low<Math.log(10.5))s.low=0;if(s.low){low=highPass(Math.exp(s.low),.7071,this.sr);svfRun(low,s.hp,bL,bR,0,n)}
+    else{/* its last block goes over into the plain sound, so that switching it off does not click */
+     const c=highPass(10.5,.7071,this.sr),x=bL.slice(0,n),y=bR.slice(0,n);svfRun(c,s.hp,bL,bR,0,n);for(let i=0;i<n;i++){const k=(i+1)/n;bL[i]+=(x[i]-bL[i])*k;bR[i]+=(y[i]-bR[i])*k}s.hp.fill(0)}}else s.low=0;
    let e0=0,e1=0;if(rot)for(let i=0;i<n;i++)e0+=bL[i]*bL[i]+bR[i]*bR[i];
    s.eq.run(bL,bR,n);if(rot){for(let i=0;i<n;i++)e1+=bL[i]*bL[i]+bR[i]*bR[i];/* what the equalizer adds, over about a second */const k=1-Math.exp(-n/(1*this.sr));s.b0=(s.b0||0)+(e0-(s.b0||0))*k;s.b1=(s.b1||0)+(e1-(s.b1||0))*k}
    s.co.run(bL,bR,n);s.ro.run(bL,bR,n,s.p.rot,s.b0>1e-7?clamp(Math.sqrt(s.b1/s.b0),.1,10):1);
    /* with the Rotary on, the sound of all notes together goes through it, so the newest shimmer gets everything */
-   if(sh){if(sh.many&&!rot)sh.filter(cut,s.eq,n);sh.run(bL,bR,n,q,rot)}
+   if(sh){if(sh.many&&!rot)sh.filter(cut,low,s.eq,n);sh.run(bL,bR,n,q,rot)}
    if(s.fresh)this.jump(s);
    const p=s.p,g=p.on&&!s.gone?p.g:0,a=(p.pan+1)*Math.PI/4,tl=g*Math.min(1,Math.SQRT2*Math.cos(a)),tr=g*Math.min(1,Math.SQRT2*Math.sin(a));
    const l0=s.gl,r0=s.gr,p0=s.s1,q0=s.s2,r3=s.s3;s.gl+=(tl-l0)*sm;s.gr+=(tr-r0)*sm;s.s1+=(p.f1-p0)*sm;s.s2+=(p.f2-q0)*sm;s.s3+=((p.f3||0)-r3)*sm;
@@ -859,11 +880,11 @@ class Engine{
   for(let i=0;i<n;i++){let x=oL[i],y=oR[i];const m=Math.max(Math.abs(x),Math.abs(y));if(m>pk)pk=m;const w=m>.985?.985/m:1;lm=w<lm?w:lm+(w-lm)*up;A[i+o]=x*lm;B[i+o]=y*lm}
   this.lim=lm;this.mpk=Math.max(pk,this.mpk*this.dec);
  }
- empty(){for(const s of [...this.st.values()]){if(s.left){this.st.delete(s.id);continue}s.eq.clear();s.ro.clear();s.shm=null;s.lp.fill(0);s.ring=[]}this.v=this.v.filter(v=>!v.fd&&!v.st.left);this.sets=[this.cur];
+ empty(){for(const s of [...this.st.values()]){if(s.left){this.st.delete(s.id);continue}s.eq.clear();s.ro.clear();s.shm=null;s.lp.fill(0);s.hp.fill(0);s.ring=[]}this.v=this.v.filter(v=>!v.fd&&!v.st.left);this.sets=[this.cur];
   this.fx.forEach((f,i)=>{const q=this.fx[i]=new Fx(this.sr);if(f.want)q.set(f.want)});this.sweep()}
- jump(s){const p=s.p,g=p.on?p.g:0,a=(p.pan+1)*Math.PI/4;s.gl=g*Math.min(1,Math.SQRT2*Math.cos(a));s.gr=g*Math.min(1,Math.SQRT2*Math.sin(a));s.s1=p.f1;s.s2=p.f2;s.s3=p.f3||0;s.cut=null;s.fresh=false}
+ jump(s){const p=s.p,g=p.on?p.g:0,a=(p.pan+1)*Math.PI/4;s.gl=g*Math.min(1,Math.SQRT2*Math.cos(a));s.gr=g*Math.min(1,Math.SQRT2*Math.sin(a));s.s1=p.f1;s.s2=p.f2;s.s3=p.f3||0;s.cut=null;s.low=null;s.fresh=false}
  report(){const m={};this.st.forEach(s=>{if(s.pk>1e-4)m[s.id]=s.pk});const h=this.hits;this.hits=[];return {m,k:this.mpk,h,n:this.v.length}}
 }
-return {zoneFx,Engine,Eq,Fx,Comp,Rotary,Shimmer,fifthOf,bandEnv,padLoop,reductionDb,makeupDb,eqCoeffs,svfDb,bell,lowShelf,highShelf,velCut,cutDb,HITS,MIX,DELAY_CUT};
+return {zoneFx,Engine,Eq,Fx,Comp,Rotary,Shimmer,fifthOf,bandEnv,padLoop,reductionDb,makeupDb,eqCoeffs,svfDb,bell,lowShelf,highShelf,velCut,cutDb,lowPass,highPass,HITS,MIX,DELAY_CUT};
 }
 soundEngine.damp={room:6500,hall:5200,plate:12000};

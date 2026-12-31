@@ -16,19 +16,20 @@ A sampler for drums and instruments, as a plugin (AU and VST3) and as an app of 
 - **Kits and presets:** saved on the disk and offered in every project and in the app. FILES exports them, with or without their samples, and makes backups. The files are the same as the SoundCrate web app's, both ways. Samples that are missing are listed and found again in a folder you choose, even under another name.
 - **16 stereo outputs** for DAWs that can use them, and in the app for sound cards that have them.
 
-In a DAW, sound card, sample rate and buffer size are the DAW's. The app has its own settings for them: AUDIO / MIDI SETUP at the bottom left.
+In a DAW, sound card, sample rate and buffer size are the DAW's. The app has its own settings for them: SETTINGS at the top right.
 
 ## Where things are kept
 
 - The project (or the app) remembers the whole session. Samples picked from the disk **stay where they are**, so keep the folders in place.
-- Samples from SoundFont files, and samples dropped on the window on Windows, are copied into the app's folder:
-  Mac `~/Library/Application Support/Elteko Sound Design/Sampler`, Windows `%APPDATA%\Elteko Sound Design\Sampler`. Kits, presets and MIDI links are there too.
+- **Nothing is copied without a yes.** Samples inside preset files, backups and SoundFonts are only played from there, or copied into a folder that you choose. The question comes once; SETTINGS changes the answer.
+- Kits, presets and MIDI links are in the app's folder:
+  Mac `~/Library/Application Support/Elteko Sound Design/Sampler`, Windows `%APPDATA%\Elteko Sound Design\Sampler`.
 
 ## Getting it
 
 Every push builds everything on GitHub and puts **GAB-SOUNDCRATE-Mac.zip** and **GAB-SOUNDCRATE-Windows.zip** on the release page for that version.
 
-- **Mac:** unzip, then run **Install GAB-SOUNDCRATE (Mac).command** (first time: right-click > Open). It copies the plugins and the app into place and clears macOS's download block. Needs macOS 11 or later.
+- **Mac:** unzip, then run **Install GAB-SOUNDCRATE (Mac).command** (first time: right-click > Open). It copies the plugins and the app into place and clears macOS's download block. An app of an earlier version stays beside it, with its number in the name. Needs macOS 11 or later.
 - **Windows:** unzip, then run **Install GAB-SOUNDCRATE (Windows).bat**. The app needs no installing. Needs Windows 10 or later with WebView2, which Windows 11 always has.
 
 ## Not in this version

@@ -18,7 +18,7 @@ const shown=new Map(),sentAt=new Map(),lkey=(l,d)=>l.t+l.n+'|'+l.c+'|'+d;
 const devOf=(l,one)=>{const d=l.d||one;return d&&isCtl(d)&&d!=io.kb&&host.has(d)?d:null},onlyCtl=()=>{const c=host.names().filter(n=>isCtl(n)&&n!=io.kb);return c.length==1?c[0]:null};
 const v7=v=>v===.5?64:Math.max(0,Math.min(127,Math.round(v*127)));
 /* the value of a linked control now, 0 to 127, or null if there is nothing to show */
-function valueOf(id){const [I,k]=id.split('.'),b=x=>x?127:0;if(I=='m')return v7(master);if(I=='s')return 0;
+function valueOf(id){const [I,k]=id.split('.'),b=x=>x?127:0;if(I=='m')return v7(master);if(I=='s')return 0;if(I=='sc')return v7(barAt());
  if(I[0]=='x'){const p=fxAt(I[1],k);return p<0?null:v7(xk(`fx.${I[1]}.${p}`).v)}
  const dr=I[0]=='d';if(dr!=(lay=='drum'))return null;const i=+(dr?I.slice(1):I),o=list()[i];if(!o)return null;
  if(k=='rotf')return links[id]?.w?null:b(o.rot.fast);if(k=='edit')return b(open&&cur==i);if(k=='pstop')return 0;if(k=='pad')return b(padKey.has(o.uid));if(/^pk\d/.test(k))return b(padKey.get(o.uid)===+k.slice(2));if(MN[k])return b(o[k].on);if(ONOFF.test(id))return b(o[k]);

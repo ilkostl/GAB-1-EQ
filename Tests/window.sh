@@ -1,7 +1,7 @@
 #!/bin/bash
 # Works the real window of the standalone app on Linux (Xvfb needed). usage: window.sh app scratch-folder sf2-file
 # Without a sound card: a null device in ~/.asoundrc and LD_PRELOAD=realtime.so (see realtime.c)
-here=$(cd "$(dirname "$0")" && pwd); app=$1; D=$2; [ -e "$D/data" ] && { echo "use a new folder"; exit 2; }; mkdir -p "$D/sfz" "$D/keys" "$D/home"; cp "$3" "$D/test.sf2"
+here=$(cd "$(dirname "$0")" && pwd); app=$1; D=$2; [ -e "$D/data" ] && { echo "use a new folder"; exit 2; }; mkdir -p "$D/sfz" "$D/keys" "$D/copies" "$D/home"; cp "$3" "$D/test.sf2"
 export GAB_SAMPLER_TEST=$D GAB_SAMPLER_FOLDER=$D/data XDG_CONFIG_HOME=$D/home DISPLAY=:77 WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1 WEBKIT_DISABLE_COMPOSITING_MODE=1 LIBGL_ALWAYS_SOFTWARE=1
 pgrep -f "Xvfb :77" >/dev/null || { Xvfb :77 -screen 0 1400x950x24 >/dev/null 2>&1 & sleep 1; }
 python3 - "$D" <<'P'
