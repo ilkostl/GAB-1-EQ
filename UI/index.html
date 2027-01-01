@@ -1903,6 +1903,9 @@ const hats=g=>L('sm',2,'M32 3V24')+stand(32,27)+hat(g?19.4:22.3)+hat(g?25:23.7,-
 /* The page's connection to the plugin. It takes the place of the web app's host.js: samples, sound, MIDI and storage are on the
    C++ side here (Source/Core.cpp), reached through Source/PluginEditor.cpp. Everything the rest of the page uses keeps its name. */
 if(!Array.prototype.at)Object.defineProperty(Array.prototype,'at',{value(i){return this[i<0?this.length+i:i]}});
+/* The page always fits the window. With a mouse a Mac draws bars at the window's edge; they came while the window was made smaller, took
+   room, and so stayed, over the effects and the keys. Without them the page can still be rolled, should a pop-up ever be taller than it */
+document.head.insertAdjacentHTML('beforeend','<style>html,body{scrollbar-width:none}html::-webkit-scrollbar,body::-webkit-scrollbar{display:none}</style>');
 window.structuredClone??=x=>x instanceof Set?new Set([...x].map(structuredClone)):Array.isArray(x)?x.map(structuredClone):x&&typeof x=='object'?Object.fromEntries(Object.entries(x).map(([k,v])=>[k,structuredClone(v)])):x;
 
 /* sent as one plain ASCII text: JUCE cuts messages with other letters short on Linux. No character that C++ would stop at */

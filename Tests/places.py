@@ -8,7 +8,7 @@ app = pathlib.Path(sys.argv[1]).resolve()
 d = pathlib.Path(sys.argv[2]).resolve()
 d.mkdir(parents=True, exist_ok=True)
 mac = sys.platform == 'darwin'
-SIZES = [(760, 500), (900, 620), (1056, 706), (1280, 800), (1440, 860), (1100, 900)]
+SIZES = [(760, 500), (900, 620), (1056, 706), (1280, 800), (1440, 860), (1100, 900), (860, 560)]
 if os.environ.get('SIZES'): SIZES = [tuple(int(n) for n in x.split('x')) for x in os.environ['SIZES'].split(',')]
 VIEWS = {'instruments': ['[data-lay=inst]'], '44 keys': ['[data-kn="44"]'], 'drums': ['[data-lay=drum]'], 'live view': ['#mixbtn'], 'live view, fx + pan': ['[data-lfx="1"]'], 'instruments again': ['[data-lfx=""]', '#mixbtn', '[data-lay=inst]', '[data-kn="88"]']}
 bad = 0
@@ -97,12 +97,15 @@ try:
         # the real mouse: first find out where the page is on the screen
         t = do('target')
         if 'a' not in t or not t['a']: ok(False, f'{name}: no fader on the screen'); continue
+        # a window in the background gets no mouse moves: a click on its title brings it to the front
+        if mac: subprocess.run(['open', str(app.parents[2])], timeout=20); time.sleep(1)
+        if mac: mouse('move', 330, 38); mouse('down', 330, 38); mouse('up', 330, 38); time.sleep(.6)
         seen = None
         for gx, gy in ((400, 330), (500, 400), (300, 260)):
             mouse('move', gx - 3, gy); mouse('move', gx, gy); time.sleep(.3)
             m = do('mouse')
             if m.get('at'): seen = (gx - m['at'][0], gy - m['at'][1]); break
-        if seen is None: print(f'NOT DONE {name}: this machine does not let a program move the mouse'); continue
+        if seen is None: print(f'NOT DONE {name}: no mouse move arrived', 'may post events:' , cg.CGPreflightPostEventAccess() if mac else ''); continue
         a = t['a']; y = (a[1] + a[3]) / 2 + seen[1]; x = lambda q: a[0] + (a[2] - a[0]) * q + seen[0]
         got = []
         mouse('move', x(.3), y); mouse('down', x(.3), y); time.sleep(.2); got.append(do('mouse').get('db'))

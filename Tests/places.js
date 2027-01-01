@@ -16,6 +16,8 @@ const check=()=>{const bad={};let pts=0;
  const out=[];for(const b of $$('.fxbox,#master')){if(!shown(b))continue;const o=b.getBoundingClientRect();for(const k of b.querySelectorAll('.knob,.k,.v,.db')){if(!shown(k))continue;const r=k.getBoundingClientRect();if(r.bottom>o.bottom+1.5||r.right>o.right+1.5||r.left<o.left-1.5||r.top<o.top-1.5)out.push(nm(b)+' '+k.textContent.slice(0,14))}}
  /* words of buttons stay inside */
  for(const b of $$('.btn,.mode button,.far')){if(!shown(b))continue;if(b.scrollWidth>b.clientWidth+2||b.scrollHeight>b.clientHeight+3)out.push('words '+(b.textContent||'').slice(0,16))}
+ /* bars at the window's edge cover a part of it, and the Mac shows them with every mouse */
+ const r=document.body,bar=[innerWidth-r.clientWidth,innerHeight-r.clientHeight];if(bar[0]>0||bar[1]>0)out.push('scroll bars '+bar);
  return {pts,wrong:bad,out:[...new Set(out)].slice(0,8)}};
 /* a click and a drag made by the page itself, at the place that the screen gave */
 const ev=(t,x,y)=>(document.elementFromPoint(x,y)||document.body).dispatchEvent(new PointerEvent(t,{bubbles:true,cancelable:true,pointerId:1,pointerType:'mouse',isPrimary:true,button:0,buttons:t=='pointerup'?0:1,clientX:x,clientY:y}));
