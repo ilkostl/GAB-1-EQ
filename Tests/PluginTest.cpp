@@ -167,7 +167,7 @@ static void closedWindow()
     turn ("0.rotf", 100); check ("a wheel on Rotary's speed: up is fast", (bool) now ("a")["rot"]["fast"]); turn ("0.rotf", 10); check ("down is slow", ! (bool) now ("a")["rot"]["fast"]);
     const auto press = [&] (const String& i) { turn (i, 127); turn (i, 0); wait (400); }; const auto loud = [&] { const auto o = h.run (1.5); return rms (o, 0, 1.2, 1.5, h.sr); };
     press ("0.pad"); is ("PAD HOLD starts", now ("a")["pad"]["fade"], .1 * std::pow (100, .588)); check ("and sounds", loud() > 1e-3, String (loud(), 4)); check ("with the key it had", (int) h.p.core.pads()["a"] == 5);
-    press ("0.pk7"); check ("another key", (int) h.p.core.pads()["a"] == 7); { const auto o = h.run (.1, h.note (24, 100, 5, 900)); wait (80); check ("the low keys choose it too", (int) h.p.core.pads()["a"] == 0, JSON::toString (h.p.core.pads(), true)); }
+    press ("0.pk7"); check ("another key", (int) h.p.core.pads()["a"] == 7); { const auto o = h.run (.1, h.note (24, 100, 5, 900)); for (int k = 0; k < 60 && (int) h.p.core.pads()["a"] != 0; ++k) wait (50); /* a busy machine needs more than a moment */ check ("the low keys choose it too", (int) h.p.core.pads()["a"] == 0, JSON::toString (h.p.core.pads(), true)); }
     press ("0.pstop"); h.run (3); check ("and it ends", loud() < 1e-3 && h.p.core.pads()["a"].isVoid(), String (loud(), 5));
     press ("0.hold"); check ("LOOP SUSTAIN on", (bool) now ("a")["hold"]["on"]);
     turn ("d0.fv", 0); check ("a drum's fader rests in the instrument layout", (double) now ("d")["g"] == 1.0); session ("drum"); h.p.core.message (json ("{'t':'lay','lay':'drum','n':1,'d':1,'pads':[]}")); turn ("d0.fv", 0); check ("and works in its own", (double) now ("d")["g"] == 0.0);

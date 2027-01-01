@@ -107,6 +107,7 @@ try:
             if m.get('at'): seen = (gx - m['at'][0], gy - m['at'][1]); break
         if seen is None: print(f'NOT DONE {name}: no mouse move arrived', 'may post events:' , cg.CGPreflightPostEventAccess() if mac else ''); continue
         a = t['a']; y = (a[1] + a[3]) / 2 + seen[1]; x = lambda q: a[0] + (a[2] - a[0]) * q + seen[0]
+        if x(.8) > z['screen'][0]: print(f'NOT DONE {name}: the real mouse; the fader at {round(x(.3))} to {round(x(.75))} is beyond the edge of this screen, {z["screen"][0]} wide'); continue
         got = []
         mouse('move', x(.3), y); mouse('down', x(.3), y); time.sleep(.2); got.append(do('mouse').get('db'))
         for q in (.5, .75):
