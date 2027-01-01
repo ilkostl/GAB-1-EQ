@@ -826,3 +826,41 @@ body{background:var(--bg)}
 /* a long name never pushes the X out of a window; the value of a menu keeps its distance; a long TUNE value stays inside the drum strip */
 .ph .t{min-width:0;overflow:hidden;text-overflow:ellipsis}.ph .x{flex:none}
 .strip:not(.hs) .out{gap:3px;padding-left:5px;padding-right:5px}.desk .strip:not(.hs) .knob .v{letter-spacing:-.25px}.desk .strip:not(.hs) .knob .v small{font-size:6.8px;margin-left:1px;letter-spacing:-.1px}
+
+/* ---- version 31, the computer only (the iPad keeps its sizes) ----
+   the list of every menu: dark, in the letters of the buttons */
+.deskb:not(:has(.pad)) #ownlist{font-family:inherit;font-weight:700;line-height:2;overflow-x:hidden;max-width:calc(100vw - 16px);box-sizing:border-box;padding:.3em;-webkit-user-select:none;user-select:none;border-color:#4b525e;box-shadow:0 10px 34px #000c;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#4a5669 #14161b}
+#ownlist::-webkit-scrollbar{width:11px}#ownlist::-webkit-scrollbar-track{background:#14161b;border-radius:6px}#ownlist::-webkit-scrollbar-thumb{background:#4a5669;border-radius:6px;border:2px solid #14161b}
+#ownlist .oo{padding:0 .85em;border-radius:4px;color:#dfe3ea;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}#ownlist .oo.on{color:#7fb8ea}#ownlist .oo.hv{background:#2f6ea0;color:#fff}#ownlist .oo.no{color:#59616f;cursor:default}
+#ownlist .og{padding:.35em .85em 0;font-size:.72em;letter-spacing:.06em;color:#8b95a4}
+/* SETTINGS fills what the counter leaves of the effects' column, so it starts at the same line as FX 1 at every size */
+.plugin.desk:not(.pad) .gset{flex:1 1 0;width:auto;min-width:0;font-size:13px}.plugin.desk:not(.pad) .hr .grp{flex:none}
+/* larger words everywhere, in the same buttons. DYN, SLOW and FAST have no room and stay */
+/* the bar at the top */
+.plugin.desk:not(.pad) .head .mode button,.plugin.desk:not(.pad) .topb,.plugin.desk:not(.pad) #mixbtn,.plugin.desk:not(.pad) .glearn,.plugin.desk:not(.pad) .head .grp .btn{font-size:13px}
+.plugin.desk:not(.pad) .head .mode button{padding:0 8px!important}.plugin.desk:not(.pad) .topb{padding:0 12px}.plugin.desk:not(.pad) .glearn{padding:0 9px}
+.plugin.desk:not(.pad) .head .lbl{font-size:11px}.plugin.desk:not(.pad) .hl>.grp .combo{font-size:13.5px;font-weight:600}
+/* instrument strips */
+.plugin.desk:not(.pad) .dk .modc .mrow .eqsw,.plugin.desk:not(.pad) .dk .modc .mc.bt .eqsw{font-size:12.8px;letter-spacing:.1px}.plugin.desk:not(.pad) .dk .eqsec .eqsw{font-size:13.5px}
+.plugin.desk:not(.pad) .dk .eqthumb span{font-size:13px}.plugin.desk:not(.pad) .dk .eqthumb .fq{font-size:9.5px}
+.plugin.desk:not(.pad) .dk .g .knob .k{font-size:11px;letter-spacing:.1px}.plugin.desk:not(.pad) .dk .g .knob .v{font-size:12.5px}
+.plugin.desk:not(.pad) .dk .mch .lbl,.plugin.desk:not(.pad) .dk .hf .top .lbl{font-size:11px;letter-spacing:.3px}.plugin.desk:not(.pad) .dk .mch .combo{font-size:13px;font-weight:700;color:var(--text)}.plugin.desk:not(.pad) .dk .hf .db{font-size:12px}
+.plugin.desk:not(.pad) .dk .far span{font-size:10px;letter-spacing:-.05px}.plugin.desk:not(.pad) .din>.addbar{font-size:13px}
+/* keyboard */
+.plugin.desk:not(.pad) .skb .lbl{font-size:11px}.plugin.desk:not(.pad) .tvc .lbl{letter-spacing:.3px}.plugin.desk:not(.pad) .kseg button{font-size:12.5px;padding:0 10px;letter-spacing:.1px}.plugin.desk:not(.pad) .tvc .btn{font-size:12.5px}.plugin.desk:not(.pad) .tvc .num{font-size:12.5px}.plugin.desk:not(.pad) .wh span{font-size:10.5px;letter-spacing:0}
+/* effects and master */
+.plugin.desk:not(.pad) .fxbox .t b{font-size:11.5px;letter-spacing:.4px}.plugin.desk:not(.pad) .fxbox .t .combo{font-size:12.2px;letter-spacing:-.15px;padding:4px 4px 4px 5px}.plugin.desk:not(.pad) .fxbox .t .btn{font-size:9.5px;line-height:11.7px;padding:3px 4px}.plugin.desk:not(.pad) .fxbox .knob .k{font-size:10.3px;letter-spacing:0;white-space:nowrap}.plugin.desk:not(.pad) .fxbox .lr .k,.plugin.desk:not(.pad) .fxbox .lr label,.plugin.desk:not(.pad) .fxbox .lr select{font-size:10.3px}
+/* drum strips */
+.plugin.desk:not(.pad) .strip:not(.hs) .row2 .sm:not([data-dyn]){font-size:11.5px;line-height:13px}.plugin.desk:not(.pad) .strip:not(.hs) .out{font-size:11.5px;line-height:13.6px;gap:2px;padding-left:4px;padding-right:4px}.plugin.desk:not(.pad) .strip:not(.hs) .out select{padding-left:1px;padding-right:9px}.plugin.desk:not(.pad) .strip:not(.hs) .out .lbl{letter-spacing:.1px}.plugin.desk:not(.pad) .strip:not(.hs) .knob .k{font-size:9.8px;letter-spacing:.3px;line-height:11.7px}.plugin.desk:not(.pad) .strip:not(.hs) .db{font-size:11px;line-height:13px}.plugin.desk:not(.pad) .add div:last-child{font-size:10.4px;letter-spacing:.6px}
+/* with a mouse a Mac shows its scroll bars all the time: in the windows the dark ones, not the white ones */
+.plugin.desk:not(.pad) .list,.plugin.desk:not(.pad) .sgs,.plugin.desk:not(.pad) .rows,.plugin.desk:not(.pad) .svl,.plugin.desk:not(.pad) .gl,.plugin.desk:not(.pad) .f2list,.plugin.desk:not(.pad) #qtext{color-scheme:dark}
+/* LIVE VIEW */
+.plugin.desk:not(.pad) .lvw .mode button,.plugin.desk:not(.pad) .lvw .learn,.plugin.desk:not(.pad) .lvw .btn,.plugin.desk:not(.pad) .lvw .lb:not(.nx){font-size:12px}.plugin.desk:not(.pad) .lvw .sb .lb:not(.t){font-size:19px}.plugin.desk:not(.pad) .lvw .now small,.plugin.desk:not(.pad) .lvw .sb small{font-size:10.3px;letter-spacing:.3px}.plugin.desk:not(.pad) .lvw .lb.nx small{font-size:9.5px}.plugin.desk:not(.pad) .lvw .slist .combo{font-size:13px}.plugin.desk:not(.pad) .lvw .row2 .sm{font-size:11.5px;line-height:13px}.plugin.desk:not(.pad) .lvw .hot .sm{font-size:10.3px}.plugin.desk:not(.pad) .lvw .mx .db{font-size:11px;line-height:13px}.plugin.desk:not(.pad) .lvw .mx .ident .nm{font-size:10.3px}.plugin.desk:not(.pad) .lvw .kks .knob .k{font-size:11px;line-height:13.6px}
+/* windows */
+.plugin.desk:not(.pad) .map .btn,.plugin.desk:not(.pad) .map .learn,.plugin.desk:not(.pad) .map .mode button,.plugin.desk:not(.pad) .gal .btn{font-size:12px}.plugin.desk:not(.pad) .map .lbl,.plugin.desk:not(.pad) .gal .lbl{font-size:10.8px}.plugin.desk:not(.pad) .map .combo{font-size:13px}
+.plugin.desk:not(.pad) .map .knob .k{font-size:10.5px;letter-spacing:.2px}.plugin.desk:not(.pad) .map .addl{font-size:11.8px}.plugin.desk:not(.pad) .eqb .n{font-size:11px}.plugin.desk:not(.pad) .eqb .bon{font-size:10.3px}
+.plugin.desk:not(.pad) .panel .qg .sm:not(.spd){font-size:11px}.plugin.desk:not(.pad) .panel .qe .sm{font-size:11.5px}.plugin.desk:not(.pad) .setup h3{font-size:13px}.plugin.desk:not(.pad) .gal .grid button{font-size:10.8px;letter-spacing:.2px}
+.plugin.desk:not(.pad) .mod .dfoot .mode.big button{padding:5px 9px}.plugin.desk:not(.pad) .mod .dfoot .hist .btn{padding:3px 6px}
+.plugin.desk:not(.pad) .m-pad .padr .learn,.plugin.desk:not(.pad) .m-pad .padr .btn{font-size:11px}.plugin.desk:not(.pad) .m-pad .padr .lbl{font-size:10px}.plugin.desk:not(.pad) .m-pad .padr .mode button{font-size:10.5px}
+/* EDIT and VOICE are full to the edge and larger than the page already: they stay, but for the row of keys */
+.plugin.desk:not(.pad) #pop.inst .top:has(#allon){gap:6px}.plugin.desk:not(.pad) #pop.inst .top:has(#allon) .mode button{padding:3px 6px}

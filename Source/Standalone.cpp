@@ -183,7 +183,16 @@ private:
     }
 
     //---------------------------------------------------------------------------------------------- what the page shows and changes
-    static double delay (AudioIODevice& d) { const double sr = d.getCurrentSampleRate(); return sr > 0 ? (d.getCurrentBufferSizeSamples() + jmax (0, d.getOutputLatencyInSamples())) / sr * 1000 : 0; }
+    static double delay (AudioIODevice& d)
+    {
+        const double sr = d.getCurrentSampleRate();
+       #if JUCE_MAC
+        const int buffer = 0; // on a Mac JUCE's figure has the buffer in it already; up to 0.3.1 it was counted twice
+       #else
+        const int buffer = d.getCurrentBufferSizeSamples();
+       #endif
+        return sr > 0 ? (buffer + jmax (0, d.getOutputLatencyInSamples())) / sr * 1000 : 0;
+    }
     static var strings (const StringArray& l) { Array<var> a; for (const auto& s : l) a.add (s); return a; }
     var statusNow()
     {

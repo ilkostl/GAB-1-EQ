@@ -50,6 +50,45 @@ if(DESK)(()=>{
 function deskPlayer(){const inst=lay=='inst',to=$(inst&&!mixOpen?'#tvk':'#tvh'),tv=$('#tvc');if(tv.parentNode!=to)to.append(tv);
  hint();$('#bpm').textContent=st.bpm;$('#velo').textContent=velo;const g=$('#gtr');g.textContent=st.gt&&inst?'ALL TRANSPOSED '+plus(st.gt):'';g.hidden=!g.textContent;status()}
 
+/* ---- menus on the computer (version 31) ----
+   The list of a menu is drawn by the page: dark, in the letters of everything else, as large as the window asks. The system's own list is never opened (on a Mac it is light gray, in small letters).
+   It works as that one does: press, and choose with a click; or press, drag and let go; or arrow keys, letters, Enter and Esc. A click beside it only closes it. What cannot be chosen is gray and does nothing.
+   The menu itself keeps its choice, so everything that reads it or listens to it stays as it was */
+let ownEnd=null;
+function ownMenu(q,press){ownEnd?.();const sel=q.id?'#'+q.id:(a=>a?`[${a.name}="${CSS.escape(a.value)}"]`:'')([...q.attributes].find(a=>a.name.startsWith('data-'))),box=q.closest('.combo,.out,.kd')||q,r=box.getBoundingClientRect(),d=document.createElement('div'),z=Math.max(.8,Math.min(1.6,zb/1.194));
+ d.id='ownlist';d.setAttribute('role','listbox');d.style.fontSize=15*z+'px';const rows=[];
+ for(const e of q.children){const g=e.tagName=='OPTGROUP';if(g){const h=document.createElement('div');h.className='og';h.textContent=e.label;d.append(h)}
+  for(const o of g?e.children:[e]){const b=document.createElement('div');b.className='oo'+(o.selected?' on':'')+(o.disabled?' no':'');b.setAttribute('role','option');b.setAttribute('aria-selected',o.selected);if(o.disabled)b.setAttribute('aria-disabled','true');b.textContent=o.text;b._n=o.index;rows.push(b);d.append(b)}}
+ document.body.append(d);d.style.minWidth=Math.max(90*z,r.width)+'px';
+ /* under the menu, or over it where there is more room; in a low window as high as the window */
+ const under=innerHeight-r.bottom-12,over=r.top-12,want=d.offsetHeight,down=want<=under||under>=over,room=down?under:over,h=Math.min(want,room<190*z?innerHeight-16:room);d.style.maxHeight=h+'px';
+ const top=down?r.bottom+4:r.top-4-h;d.style.top=Math.round(Math.max(8,Math.min(top,innerHeight-h-8)))+'px';d.style.left=Math.round(Math.max(8,Math.min(r.left,innerWidth-d.offsetWidth-8)))+'px';
+ let at=rows.find(b=>b._n==q.selectedIndex)||null,word='',wT=0;const mark=(b,show)=>{if(at!=b){at?.classList.remove('hv');at=b}if(!b)return;b.classList.add('hv');if(show)b.scrollIntoView({block:'nearest'})};
+ if(at){d.scrollTop=at.offsetTop-(d.clientHeight-at.offsetHeight)/2;if(!press)mark(at)}
+ const row=e=>{const b=document.elementFromPoint(e.clientX,e.clientY)?.closest?.('#ownlist .oo');return b&&d.contains(b)?b:null},t0=performance.now(),x0=press?.clientX,y0=press?.clientY;
+ const L=[],on=(t,f)=>{addEventListener(t,f,true);L.push([t,f])},stop=e=>{e.preventDefault();e.stopImmediatePropagation()};
+ /* its help text would come up over the list */
+ const tip=q.getAttribute('title');if(tip!=null)q.removeAttribute('title');
+ const end=ownEnd=()=>{ownEnd=null;if(tip!=null)q.setAttribute('title',tip);for(const [t,f] of L)removeEventListener(t,f,true);d.remove();if(!document.documentElement.classList.contains('tabbing'))q.blur()};
+ const pick=b=>{if(!b||b.classList.contains('no'))return;const n=b._n,m=q.isConnected?q:sel&&document.querySelector(sel);end();if(!m||m.options[n]?.text!=b.textContent||m.selectedIndex==n)return;m.selectedIndex=n;m.dispatchEvent(new Event('change',{bubbles:true}))};
+ /* the rest of a click that only closed the list does nothing either */
+ const eat=()=>{const E=['mousedown','pointerup','mouseup','click'],off=()=>{for(const t of E)removeEventListener(t,f,true);removeEventListener('pointerdown',off,true)},f=e=>{stop(e);if(e.type=='click')off()};for(const t of E)addEventListener(t,f,true);setTimeout(()=>addEventListener('pointerdown',off,true))};
+ on('pointerdown',e=>{if(d.contains(e.target)){e.stopImmediatePropagation();return}stop(e);end();eat()});
+ on('mousedown',e=>{if(d.contains(e.target))stop(e)});on('contextmenu',e=>{if(d.contains(e.target))stop(e)});
+ on('pointermove',e=>{const b=row(e);if(b||e.target==d)mark(b&&!b.classList.contains('no')?b:null)});
+ on('pointerup',e=>{if(!press)return;press=null;const b=row(e);if(b&&(performance.now()-t0>350||Math.hypot(e.clientX-x0,e.clientY-y0)>8))pick(b)});
+ on('click',e=>{if(d.contains(e.target)){stop(e);pick(e.target.closest('.oo'))}});
+ on('wheel',e=>{if(!d.contains(e.target))end()});
+ on('keydown',e=>{if(e.metaKey||e.ctrlKey||e.altKey)return;const k=e.key,l=rows.filter(b=>!b.classList.contains('no')),i=l.indexOf(at);stop(e);
+  if(k=='Escape'||k=='Tab')end();else if(k=='Enter'||k==' '&&!word)at?pick(at):end();else if(k=='ArrowDown'||k=='ArrowUp'){const a=rows.indexOf(at),down=k=='ArrowDown';mark(i>=0?l[Math.max(0,Math.min(l.length-1,i+(down?1:-1)))]:down?l.find(b=>rows.indexOf(b)>a):l.filter(b=>rows.indexOf(b)<a).pop()||l[0],true)}
+  else if(k=='Home')mark(l[0],true);else if(k=='End')mark(l.at(-1),true);else if(k.length==1){const t=performance.now();word=(t-wT<900?word:'')+k.toLowerCase();wT=t;const b=l.find(b=>b.textContent.toLowerCase().startsWith(word));if(b)mark(b,true)}});
+ on('resize',end);on('blur',e=>{if(e.target==window)end()});
+ q.focus({preventScroll:true})}
+if(DESK&&!PAD){HTMLSelectElement.prototype.showPicker=function(){ownMenu(this)};
+ /* where the page has handled the press itself (the key range menus are dragged) this stays out of it */
+ document.addEventListener('mousedown',e=>{const q=e.target.closest?.('select');if(!q||e.button||e.ctrlKey||e.defaultPrevented)return;e.preventDefault();if(!q.disabled)ownMenu(q,e)});
+ document.addEventListener('keydown',e=>{const q=e.target;if(q.tagName!='SELECT'||ownEnd||e.metaKey||e.ctrlKey||e.altKey||![' ','Enter','ArrowDown','ArrowUp'].includes(e.key))return;e.preventDefault();e.stopPropagation();ownMenu(q)},true)}
+
 /* ---- sizes ---- */
 const deskInst=()=>lay=='inst'&&!mixOpen;
 function deskFit(){if(PAD){padFit();return}const W=innerWidth,H=innerHeight,w=$('.wrap'),P=$('.plugin');zb=Math.max(.6,Math.min(1.8,W/1266,H/750));zh=Math.max(.431,Math.min(1.8,W/1756,H/1012));
@@ -130,8 +169,8 @@ if(DESK){
  S.addEventListener('click',e=>{const g=s=>e.target.closest(s);let t;if(g('#tap'))tapTempo();else if(t=g('[data-kn]')){KW.n=+t.dataset.kn;keysAt();rows();saveView()}else if(t=g('[data-kmode]')){KW.mode=t.dataset.kmode;keysAt();saveView()}else if(t=g('[data-kgo]'))keysGo(Math.round(KW.o)+ +t.dataset.kgo)});
  /* FROM and TO: dragged up and down like VELOCITY, a click or a tap opens the list (version 30). A mouse would open it on the way down, so the list waits until the button is let go;
     on a tablet the menu itself gets no touches (Safari keeps the finger that lands on a menu), so the field works like VELOCITY and opens the list after a tap */
- /* Safari cannot open the list of a menu from a script: a small list of our own */
- if(!('showPicker' in HTMLSelectElement.prototype))HTMLSelectElement.prototype.showPicker=function(){document.getElementById('ownlist')?.remove();const q=this,r=q.getBoundingClientRect(),d=document.createElement('div');d.id='ownlist';d.tabIndex=-1;
+ /* Safari cannot open the list of a menu from a script: a small list of our own. On the computer every menu opens that list (ownMenus below) */
+ if(PAD&&!('showPicker' in HTMLSelectElement.prototype))HTMLSelectElement.prototype.showPicker=function(){document.getElementById('ownlist')?.remove();const q=this,r=q.getBoundingClientRect(),d=document.createElement('div');d.id='ownlist';d.tabIndex=-1;
   d.innerHTML=[...q.options].map((o,i)=>`<button${i==q.selectedIndex?' class="on"':''} data-n="${i}"></button>`).join('');[...d.children].forEach((b,i)=>b.textContent=q.options[i].text);document.body.append(d);
   const h=Math.min(PAD?440:320,innerHeight-16);d.style.maxHeight=h+'px';d.style.left=Math.min(r.left,innerWidth-d.offsetWidth-8)+'px';d.style.top=Math.max(8,r.top-Math.min(h,d.offsetHeight)-4)+'px';d.querySelector('.on')?.scrollIntoView({block:'center'});
   const end=()=>{d.remove();removeEventListener('pointerdown',away,true);removeEventListener('keydown',esc0,true)},away=e=>{if(!d.contains(e.target))end()},esc0=e=>{if(e.key=='Escape'){e.stopPropagation();end()}};

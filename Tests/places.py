@@ -11,6 +11,7 @@ mac = sys.platform == 'darwin'
 SIZES = [(760, 500), (900, 620), (1056, 706), (1280, 800), (1440, 860), (1100, 900), (860, 560)]
 if os.environ.get('SIZES'): SIZES = [tuple(int(n) for n in x.split('x')) for x in os.environ['SIZES'].split(',')]
 VIEWS = {'instruments': ['[data-lay=inst]'], '44 keys': ['[data-kn="44"]'], 'drums': ['[data-lay=drum]'], 'live view': ['#mixbtn'], 'live view, fx + pan': ['[data-lfx="1"]'], 'instruments again': ['[data-lfx=""]', '#mixbtn', '[data-lay=inst]', '[data-kn="88"]']}
+WINDOWS = {'EDIT': ['[data-voice="0"]'], 'SETTINGS': ['#setupb'], 'PRESET FILES': ['#kfiles'], 'EQ': ['[data-eq="0"]'], 'ROTARY': ['[data-modo="rot"]'], 'LOOP SUSTAIN': ['[data-modo="hold"]'], 'PAD HOLD': ['[data-modo="pad"]'], 'picture': ['[data-pic="0"]']}
 bad = 0
 
 
@@ -91,6 +92,15 @@ try:
             c = do('check')
             ok(c.get('pts', 0) > 1000 and not c['wrong'] and not c['out'], f'{name}, {v}: {c.get("pts")} points, wrong places {c.get("wrong")}, outside their box {c.get("out")} {c.get("error", "")}')
             if v == 'drums' and w in (760, 1280): picture(name + '-drums')
+            if v in ('instruments', 'drums', 'live view'):
+                m = do('menus')
+                ok(m.get('menus') and not m.get('out'), f'{name}, {v}: menus {m.get("menus")} {m.get("out")} {m.get("error", "")}')
+        if (w, h) in (SIZES[0], SIZES[4 % len(SIZES)]):
+            for v, clicks in WINDOWS.items():
+                o = do('open', clicks); c = do('check'); m = do('menus')
+                ok(o.get('shown') and not c.get('out') and not m.get('out') and 'error' not in m, f'{name}, window {v}: {o.get("shown")} {c.get("out")} menus {m.get("menus")} {m.get("out")} {o.get("error", "")}{m.get("error", "")}')
+                if v in ('EDIT', 'SETTINGS', 'ROTARY'): picture(f'{name}-{v}')
+                ok(do('close').get('left') == 0, f'{name}, window {v} closes')
         f = do('fader')
         ok('v' in f and rises(f['v'][1:]), f'{name}: volume fader clicked at 30 %, dragged to 50 and 75 %: {f.get("v", f)}')
         picture(name)
@@ -114,6 +124,18 @@ try:
             mouse('drag', x(q) - 2, y); mouse('drag', x(q), y); time.sleep(.2); got.append(do('mouse').get('db'))
         mouse('up', x(.75), y)
         ok(rises(got), f'{name}: the same with the real mouse: {got}')
+        # a menu with the real mouse: MIDI CH of the first instrument, opened, looked at and chosen from
+        def press(q, n=0):
+            a = do('where', [q, n]).get('a')
+            if not a: return
+            px, py = (a[0] + a[2]) / 2 + seen[0], (a[1] + a[3]) / 2 + seen[1]
+            mouse('move', px - 2, py); mouse('move', px, py); mouse('down', px, py); mouse('up', px, py); time.sleep(.5)
+        press('[data-mch="0"]'); o = do('where', ['[data-mch="0"]', 0, 'no'])
+        ok(o.get('list'), f'{name}: a real click on MIDI CH opens the dark list {o}')
+        if (w, h) in (SIZES[0], SIZES[4 % len(SIZES)]): picture(name + '-menu')
+        press('#ownlist .oo', 3); o = do('where', ['[data-mch="0"]', 0, 'no'])
+        ok(o.get('value') == '3' and not o.get('list'), f'{name}: a real click on 3 chooses it {o}')
+        do('pick0')
     ok(p.poll() is None, 'the app is still running')
 finally:
     p.terminate()

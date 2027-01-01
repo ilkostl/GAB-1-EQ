@@ -14,12 +14,6 @@ const plug={n:0,wait:new Map(),info:null,st:{},
 __JUCE__.backend.addEventListener('gab',t=>{const {k,v}=JSON.parse(t.replace(/~[0-3]/g,x=>'~\\\'"'[x[1]]));if(k=='done'){const f=plug.wait.get(v.i);plug.wait.delete(v.i);f&&f(v.r)}else plug.on[k]?.(v)});
 
 const VERSION='@VERSION@',TABLET=false,DESK=true,PAD=false,SETNAME='SETTINGS';
-/* Safari cannot open the list of a menu from a script. The key range menus need that, because they can be dragged too: a small list of our own */
-if(!('showPicker' in HTMLSelectElement.prototype))HTMLSelectElement.prototype.showPicker=function(){document.getElementById('ownlist')?.remove();const q=this,r=q.getBoundingClientRect(),d=document.createElement('div');d.id='ownlist';d.tabIndex=-1;
- d.innerHTML=[...q.options].map((o,i)=>`<button${i==q.selectedIndex?' class="on"':''} data-n="${i}"></button>`).join('');[...d.children].forEach((b,i)=>b.textContent=q.options[i].text);document.body.append(d);
- const h=Math.min(320,innerHeight-16);d.style.maxHeight=h+'px';d.style.left=Math.min(r.left,innerWidth-d.offsetWidth-8)+'px';d.style.top=Math.max(8,r.top-Math.min(h,d.offsetHeight)-4)+'px';d.querySelector('.on')?.scrollIntoView({block:'center'});
- const end=()=>{d.remove();removeEventListener('pointerdown',away,true);removeEventListener('keydown',esc0,true)},away=e=>{if(!d.contains(e.target))end()},esc0=e=>{if(e.key=='Escape'){e.stopPropagation();end()}};
- addEventListener('pointerdown',away,true);addEventListener('keydown',esc0,true);d.onclick=e=>{const b=e.target.closest('button');if(!b)return;q.selectedIndex=+b.dataset.n;end();q.dispatchEvent(new Event('change',{bubbles:true}))}};
 /* which device is the keyboard and which are controllers; in a DAW it does not matter, there all MIDI comes from the track */
 const io={out:'',lat:'normal',kb:'',ct:{},copy:'',dir:''},LAT={};
 /* may samples be copied to the disk? copy: 'yes', 'no', or '' = not asked yet; dir: the folder that was chosen for them. The same in the app and in every DAW, so it has a file of its own */

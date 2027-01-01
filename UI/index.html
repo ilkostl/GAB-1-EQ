@@ -832,6 +832,44 @@ body{background:var(--bg)}
 /* a long name never pushes the X out of a window; the value of a menu keeps its distance; a long TUNE value stays inside the drum strip */
 .ph .t{min-width:0;overflow:hidden;text-overflow:ellipsis}.ph .x{flex:none}
 .strip:not(.hs) .out{gap:3px;padding-left:5px;padding-right:5px}.desk .strip:not(.hs) .knob .v{letter-spacing:-.25px}.desk .strip:not(.hs) .knob .v small{font-size:6.8px;margin-left:1px;letter-spacing:-.1px}
+
+/* ---- version 31, the computer only (the iPad keeps its sizes) ----
+   the list of every menu: dark, in the letters of the buttons */
+.deskb:not(:has(.pad)) #ownlist{font-family:inherit;font-weight:700;line-height:2;overflow-x:hidden;max-width:calc(100vw - 16px);box-sizing:border-box;padding:.3em;-webkit-user-select:none;user-select:none;border-color:#4b525e;box-shadow:0 10px 34px #000c;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#4a5669 #14161b}
+#ownlist::-webkit-scrollbar{width:11px}#ownlist::-webkit-scrollbar-track{background:#14161b;border-radius:6px}#ownlist::-webkit-scrollbar-thumb{background:#4a5669;border-radius:6px;border:2px solid #14161b}
+#ownlist .oo{padding:0 .85em;border-radius:4px;color:#dfe3ea;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}#ownlist .oo.on{color:#7fb8ea}#ownlist .oo.hv{background:#2f6ea0;color:#fff}#ownlist .oo.no{color:#59616f;cursor:default}
+#ownlist .og{padding:.35em .85em 0;font-size:.72em;letter-spacing:.06em;color:#8b95a4}
+/* SETTINGS fills what the counter leaves of the effects' column, so it starts at the same line as FX 1 at every size */
+.plugin.desk:not(.pad) .gset{flex:1 1 0;width:auto;min-width:0;font-size:13px}.plugin.desk:not(.pad) .hr .grp{flex:none}
+/* larger words everywhere, in the same buttons. DYN, SLOW and FAST have no room and stay */
+/* the bar at the top */
+.plugin.desk:not(.pad) .head .mode button,.plugin.desk:not(.pad) .topb,.plugin.desk:not(.pad) #mixbtn,.plugin.desk:not(.pad) .glearn,.plugin.desk:not(.pad) .head .grp .btn{font-size:13px}
+.plugin.desk:not(.pad) .head .mode button{padding:0 8px!important}.plugin.desk:not(.pad) .topb{padding:0 12px}.plugin.desk:not(.pad) .glearn{padding:0 9px}
+.plugin.desk:not(.pad) .head .lbl{font-size:11px}.plugin.desk:not(.pad) .hl>.grp .combo{font-size:13.5px;font-weight:600}
+/* instrument strips */
+.plugin.desk:not(.pad) .dk .modc .mrow .eqsw,.plugin.desk:not(.pad) .dk .modc .mc.bt .eqsw{font-size:12.8px;letter-spacing:.1px}.plugin.desk:not(.pad) .dk .eqsec .eqsw{font-size:13.5px}
+.plugin.desk:not(.pad) .dk .eqthumb span{font-size:13px}.plugin.desk:not(.pad) .dk .eqthumb .fq{font-size:9.5px}
+.plugin.desk:not(.pad) .dk .g .knob .k{font-size:11px;letter-spacing:.1px}.plugin.desk:not(.pad) .dk .g .knob .v{font-size:12.5px}
+.plugin.desk:not(.pad) .dk .mch .lbl,.plugin.desk:not(.pad) .dk .hf .top .lbl{font-size:11px;letter-spacing:.3px}.plugin.desk:not(.pad) .dk .mch .combo{font-size:13px;font-weight:700;color:var(--text)}.plugin.desk:not(.pad) .dk .hf .db{font-size:12px}
+.plugin.desk:not(.pad) .dk .far span{font-size:10px;letter-spacing:-.05px}.plugin.desk:not(.pad) .din>.addbar{font-size:13px}
+/* keyboard */
+.plugin.desk:not(.pad) .skb .lbl{font-size:11px}.plugin.desk:not(.pad) .tvc .lbl{letter-spacing:.3px}.plugin.desk:not(.pad) .kseg button{font-size:12.5px;padding:0 10px;letter-spacing:.1px}.plugin.desk:not(.pad) .tvc .btn{font-size:12.5px}.plugin.desk:not(.pad) .tvc .num{font-size:12.5px}.plugin.desk:not(.pad) .wh span{font-size:10.5px;letter-spacing:0}
+/* effects and master */
+.plugin.desk:not(.pad) .fxbox .t b{font-size:11.5px;letter-spacing:.4px}.plugin.desk:not(.pad) .fxbox .t .combo{font-size:12.2px;letter-spacing:-.15px;padding:4px 4px 4px 5px}.plugin.desk:not(.pad) .fxbox .t .btn{font-size:9.5px;line-height:11.7px;padding:3px 4px}.plugin.desk:not(.pad) .fxbox .knob .k{font-size:10.3px;letter-spacing:0;white-space:nowrap}.plugin.desk:not(.pad) .fxbox .lr .k,.plugin.desk:not(.pad) .fxbox .lr label,.plugin.desk:not(.pad) .fxbox .lr select{font-size:10.3px}
+/* drum strips */
+.plugin.desk:not(.pad) .strip:not(.hs) .row2 .sm:not([data-dyn]){font-size:11.5px;line-height:13px}.plugin.desk:not(.pad) .strip:not(.hs) .out{font-size:11.5px;line-height:13.6px;gap:2px;padding-left:4px;padding-right:4px}.plugin.desk:not(.pad) .strip:not(.hs) .out select{padding-left:1px;padding-right:9px}.plugin.desk:not(.pad) .strip:not(.hs) .out .lbl{letter-spacing:.1px}.plugin.desk:not(.pad) .strip:not(.hs) .knob .k{font-size:9.8px;letter-spacing:.3px;line-height:11.7px}.plugin.desk:not(.pad) .strip:not(.hs) .db{font-size:11px;line-height:13px}.plugin.desk:not(.pad) .add div:last-child{font-size:10.4px;letter-spacing:.6px}
+/* with a mouse a Mac shows its scroll bars all the time: in the windows the dark ones, not the white ones */
+.plugin.desk:not(.pad) .list,.plugin.desk:not(.pad) .sgs,.plugin.desk:not(.pad) .rows,.plugin.desk:not(.pad) .svl,.plugin.desk:not(.pad) .gl,.plugin.desk:not(.pad) .f2list,.plugin.desk:not(.pad) #qtext{color-scheme:dark}
+/* LIVE VIEW */
+.plugin.desk:not(.pad) .lvw .mode button,.plugin.desk:not(.pad) .lvw .learn,.plugin.desk:not(.pad) .lvw .btn,.plugin.desk:not(.pad) .lvw .lb:not(.nx){font-size:12px}.plugin.desk:not(.pad) .lvw .sb .lb:not(.t){font-size:19px}.plugin.desk:not(.pad) .lvw .now small,.plugin.desk:not(.pad) .lvw .sb small{font-size:10.3px;letter-spacing:.3px}.plugin.desk:not(.pad) .lvw .lb.nx small{font-size:9.5px}.plugin.desk:not(.pad) .lvw .slist .combo{font-size:13px}.plugin.desk:not(.pad) .lvw .row2 .sm{font-size:11.5px;line-height:13px}.plugin.desk:not(.pad) .lvw .hot .sm{font-size:10.3px}.plugin.desk:not(.pad) .lvw .mx .db{font-size:11px;line-height:13px}.plugin.desk:not(.pad) .lvw .mx .ident .nm{font-size:10.3px}.plugin.desk:not(.pad) .lvw .kks .knob .k{font-size:11px;line-height:13.6px}
+/* windows */
+.plugin.desk:not(.pad) .map .btn,.plugin.desk:not(.pad) .map .learn,.plugin.desk:not(.pad) .map .mode button,.plugin.desk:not(.pad) .gal .btn{font-size:12px}.plugin.desk:not(.pad) .map .lbl,.plugin.desk:not(.pad) .gal .lbl{font-size:10.8px}.plugin.desk:not(.pad) .map .combo{font-size:13px}
+.plugin.desk:not(.pad) .map .knob .k{font-size:10.5px;letter-spacing:.2px}.plugin.desk:not(.pad) .map .addl{font-size:11.8px}.plugin.desk:not(.pad) .eqb .n{font-size:11px}.plugin.desk:not(.pad) .eqb .bon{font-size:10.3px}
+.plugin.desk:not(.pad) .panel .qg .sm:not(.spd){font-size:11px}.plugin.desk:not(.pad) .panel .qe .sm{font-size:11.5px}.plugin.desk:not(.pad) .setup h3{font-size:13px}.plugin.desk:not(.pad) .gal .grid button{font-size:10.8px;letter-spacing:.2px}
+.plugin.desk:not(.pad) .mod .dfoot .mode.big button{padding:5px 9px}.plugin.desk:not(.pad) .mod .dfoot .hist .btn{padding:3px 6px}
+.plugin.desk:not(.pad) .m-pad .padr .learn,.plugin.desk:not(.pad) .m-pad .padr .btn{font-size:11px}.plugin.desk:not(.pad) .m-pad .padr .lbl{font-size:10px}.plugin.desk:not(.pad) .m-pad .padr .mode button{font-size:10.5px}
+/* EDIT and VOICE are full to the edge and larger than the page already: they stay, but for the row of keys */
+.plugin.desk:not(.pad) #pop.inst .top:has(#allon){gap:6px}.plugin.desk:not(.pad) #pop.inst .top:has(#allon) .mode button{padding:3px 6px}
 /* what the page needs on top of the web app's own style to be a window of its own */
 html,body{overflow:hidden;-webkit-user-select:none;user-select:none}
 input{-webkit-user-select:text;user-select:text}
@@ -844,9 +882,6 @@ input{-webkit-user-select:text;user-select:text}
 @supports (-webkit-nbsp-mode:space){.out:not(.hs .out) select{padding-left:9px}}
 .setup .mem{display:flex;justify-content:space-between}.setup .mem .ver{color:#2c313a;font-size:9.5px;font-weight:500;margin:0;letter-spacing:0}
 .setup .cdir{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;text-align:left;font-size:12px;color:var(--dim)}
-#ownlist{position:fixed;z-index:200;overflow-y:auto;background:#1a1d23;border:1px solid #3a4150;border-radius:6px;padding:4px;box-shadow:0 8px 30px #000a;outline:none}
-#ownlist button{display:block;width:100%;min-width:64px;box-sizing:border-box;border:0;border-radius:4px;background:none;color:#dfe3ea;font:600 13px/24px Inter,system-ui,sans-serif;text-align:left;padding:0 12px}
-#ownlist button:hover{background:#2f6ea0;color:#fff}#ownlist .on{color:#7fb8ea}
 </style>
 </head>
 <body>
@@ -1915,13 +1950,7 @@ const plug={n:0,wait:new Map(),info:null,st:{},
  on:{}};
 __JUCE__.backend.addEventListener('gab',t=>{const {k,v}=JSON.parse(t.replace(/~[0-3]/g,x=>'~\\\'"'[x[1]]));if(k=='done'){const f=plug.wait.get(v.i);plug.wait.delete(v.i);f&&f(v.r)}else plug.on[k]?.(v)});
 
-const VERSION='0.3.1',TABLET=false,DESK=true,PAD=false,SETNAME='SETTINGS';
-/* Safari cannot open the list of a menu from a script. The key range menus need that, because they can be dragged too: a small list of our own */
-if(!('showPicker' in HTMLSelectElement.prototype))HTMLSelectElement.prototype.showPicker=function(){document.getElementById('ownlist')?.remove();const q=this,r=q.getBoundingClientRect(),d=document.createElement('div');d.id='ownlist';d.tabIndex=-1;
- d.innerHTML=[...q.options].map((o,i)=>`<button${i==q.selectedIndex?' class="on"':''} data-n="${i}"></button>`).join('');[...d.children].forEach((b,i)=>b.textContent=q.options[i].text);document.body.append(d);
- const h=Math.min(320,innerHeight-16);d.style.maxHeight=h+'px';d.style.left=Math.min(r.left,innerWidth-d.offsetWidth-8)+'px';d.style.top=Math.max(8,r.top-Math.min(h,d.offsetHeight)-4)+'px';d.querySelector('.on')?.scrollIntoView({block:'center'});
- const end=()=>{d.remove();removeEventListener('pointerdown',away,true);removeEventListener('keydown',esc0,true)},away=e=>{if(!d.contains(e.target))end()},esc0=e=>{if(e.key=='Escape'){e.stopPropagation();end()}};
- addEventListener('pointerdown',away,true);addEventListener('keydown',esc0,true);d.onclick=e=>{const b=e.target.closest('button');if(!b)return;q.selectedIndex=+b.dataset.n;end();q.dispatchEvent(new Event('change',{bubbles:true}))}};
+const VERSION='0.3.2',TABLET=false,DESK=true,PAD=false,SETNAME='SETTINGS';
 /* which device is the keyboard and which are controllers; in a DAW it does not matter, there all MIDI comes from the track */
 const io={out:'',lat:'normal',kb:'',ct:{},copy:'',dir:''},LAT={};
 /* may samples be copied to the disk? copy: 'yes', 'no', or '' = not asked yet; dir: the folder that was chosen for them. The same in the app and in every DAW, so it has a file of its own */
@@ -2297,7 +2326,7 @@ function voice(){
  $('#folder').hidden=$('#sfzopen').hidden=$('#sf2open').hidden=$('#addslot').hidden=$('#octb').hidden=dr;$('#octs').hidden=!dr;$('#picklbl').textContent=dr?'CHANGE CHANNEL':'CHANGE INSTRUMENT';$('#kb').classList.toggle('paint',!dr&&offMode);
  $('#picker').innerHTML=list().map((x,i)=>`<option value="${i}"${i==cur?' selected':''}>${i+1} \u00b7 ${esc(x.n)}</option>`).join('');
  const learn=`<button class="learn${armed?' armed':''}" id="learn">\u25cf ${armed?'LISTENING\u2026':'MIDI LEARN'}</button>`;
- const range=`<span class="g"><span class="lbl">FROM</span>${num('from',nn(c.from))}<span class="lbl">TO</span>${num('to',nn(c.to))}</span>`;
+ const range=`<span class="g">${dr?'':'<span class="lbl">KEY RANGE</span>'}${num('from',nn(c.from))}<span class="lbl">TO</span>${num('to',nn(c.to))}</span>`;
  $('#top').innerHTML=dr?
   `<span class="g"><span class="lbl">TRIGGER KEYS</span>${learn}</span><div class="mode"><button data-off="play" title="Play the keys: lower down on a key is louder" class="${playMode?'on':''}">PLAY</button><button data-mode="single" title="Click the keys that trigger this drum" class="${!playMode&&c.mode=='single'?'on':''}">SINGLE KEYS</button><button data-mode="range" title="Click the first and the last key that trigger this drum" class="${!playMode&&c.mode=='range'?'on':''}">KEY RANGE</button></div>${range}<button class="btn" id="clear">CLEAR</button><span class="g"><span class="lbl">CHOKE</span><span class="combo" style="min-width:64px"><select id="choke" aria-label="Choke group">${['None','1','2','3','4'].map(x=>`<option${x==c.choke?' selected':''}>${x}</option>`).join('')}</select></span></span>`:
   `${learn}${range}<div class="mode">${[['play','PLAY','Play the keys: lower down on a key is louder'],['','SET RANGE','Click the first and the last key this instrument plays'],['1','SWITCH OFF KEYS','Click keys that should stay silent']].map(([v,t,h])=>`<button data-off="${v}" title="${h}" class="${(playMode?'play':offMode?'1':'')==v?'on':''}">${t}</button>`).join('')}</div>${c.off.size?'<button class="btn" id="allon">ALL ON</button>':''}<div class="knob sideknob" data-rk title="Moves the root notes and key ranges of all samples. Samples sound too high: turn it up. Too low: turn it down.">${rkKnob(c)}</div><span class="g"><div class="mode"><button data-poly="1" class="${c.poly?'on':''}">POLY</button><button data-poly="" class="${c.poly?'':'on'}">MONO</button></div></span>`;
@@ -3115,6 +3144,45 @@ if(DESK)(()=>{
 function deskPlayer(){const inst=lay=='inst',to=$(inst&&!mixOpen?'#tvk':'#tvh'),tv=$('#tvc');if(tv.parentNode!=to)to.append(tv);
  hint();$('#bpm').textContent=st.bpm;$('#velo').textContent=velo;const g=$('#gtr');g.textContent=st.gt&&inst?'ALL TRANSPOSED '+plus(st.gt):'';g.hidden=!g.textContent;status()}
 
+/* ---- menus on the computer (version 31) ----
+   The list of a menu is drawn by the page: dark, in the letters of everything else, as large as the window asks. The system's own list is never opened (on a Mac it is light gray, in small letters).
+   It works as that one does: press, and choose with a click; or press, drag and let go; or arrow keys, letters, Enter and Esc. A click beside it only closes it. What cannot be chosen is gray and does nothing.
+   The menu itself keeps its choice, so everything that reads it or listens to it stays as it was */
+let ownEnd=null;
+function ownMenu(q,press){ownEnd?.();const sel=q.id?'#'+q.id:(a=>a?`[${a.name}="${CSS.escape(a.value)}"]`:'')([...q.attributes].find(a=>a.name.startsWith('data-'))),box=q.closest('.combo,.out,.kd')||q,r=box.getBoundingClientRect(),d=document.createElement('div'),z=Math.max(.8,Math.min(1.6,zb/1.194));
+ d.id='ownlist';d.setAttribute('role','listbox');d.style.fontSize=15*z+'px';const rows=[];
+ for(const e of q.children){const g=e.tagName=='OPTGROUP';if(g){const h=document.createElement('div');h.className='og';h.textContent=e.label;d.append(h)}
+  for(const o of g?e.children:[e]){const b=document.createElement('div');b.className='oo'+(o.selected?' on':'')+(o.disabled?' no':'');b.setAttribute('role','option');b.setAttribute('aria-selected',o.selected);if(o.disabled)b.setAttribute('aria-disabled','true');b.textContent=o.text;b._n=o.index;rows.push(b);d.append(b)}}
+ document.body.append(d);d.style.minWidth=Math.max(90*z,r.width)+'px';
+ /* under the menu, or over it where there is more room; in a low window as high as the window */
+ const under=innerHeight-r.bottom-12,over=r.top-12,want=d.offsetHeight,down=want<=under||under>=over,room=down?under:over,h=Math.min(want,room<190*z?innerHeight-16:room);d.style.maxHeight=h+'px';
+ const top=down?r.bottom+4:r.top-4-h;d.style.top=Math.round(Math.max(8,Math.min(top,innerHeight-h-8)))+'px';d.style.left=Math.round(Math.max(8,Math.min(r.left,innerWidth-d.offsetWidth-8)))+'px';
+ let at=rows.find(b=>b._n==q.selectedIndex)||null,word='',wT=0;const mark=(b,show)=>{if(at!=b){at?.classList.remove('hv');at=b}if(!b)return;b.classList.add('hv');if(show)b.scrollIntoView({block:'nearest'})};
+ if(at){d.scrollTop=at.offsetTop-(d.clientHeight-at.offsetHeight)/2;if(!press)mark(at)}
+ const row=e=>{const b=document.elementFromPoint(e.clientX,e.clientY)?.closest?.('#ownlist .oo');return b&&d.contains(b)?b:null},t0=performance.now(),x0=press?.clientX,y0=press?.clientY;
+ const L=[],on=(t,f)=>{addEventListener(t,f,true);L.push([t,f])},stop=e=>{e.preventDefault();e.stopImmediatePropagation()};
+ /* its help text would come up over the list */
+ const tip=q.getAttribute('title');if(tip!=null)q.removeAttribute('title');
+ const end=ownEnd=()=>{ownEnd=null;if(tip!=null)q.setAttribute('title',tip);for(const [t,f] of L)removeEventListener(t,f,true);d.remove();if(!document.documentElement.classList.contains('tabbing'))q.blur()};
+ const pick=b=>{if(!b||b.classList.contains('no'))return;const n=b._n,m=q.isConnected?q:sel&&document.querySelector(sel);end();if(!m||m.options[n]?.text!=b.textContent||m.selectedIndex==n)return;m.selectedIndex=n;m.dispatchEvent(new Event('change',{bubbles:true}))};
+ /* the rest of a click that only closed the list does nothing either */
+ const eat=()=>{const E=['mousedown','pointerup','mouseup','click'],off=()=>{for(const t of E)removeEventListener(t,f,true);removeEventListener('pointerdown',off,true)},f=e=>{stop(e);if(e.type=='click')off()};for(const t of E)addEventListener(t,f,true);setTimeout(()=>addEventListener('pointerdown',off,true))};
+ on('pointerdown',e=>{if(d.contains(e.target)){e.stopImmediatePropagation();return}stop(e);end();eat()});
+ on('mousedown',e=>{if(d.contains(e.target))stop(e)});on('contextmenu',e=>{if(d.contains(e.target))stop(e)});
+ on('pointermove',e=>{const b=row(e);if(b||e.target==d)mark(b&&!b.classList.contains('no')?b:null)});
+ on('pointerup',e=>{if(!press)return;press=null;const b=row(e);if(b&&(performance.now()-t0>350||Math.hypot(e.clientX-x0,e.clientY-y0)>8))pick(b)});
+ on('click',e=>{if(d.contains(e.target)){stop(e);pick(e.target.closest('.oo'))}});
+ on('wheel',e=>{if(!d.contains(e.target))end()});
+ on('keydown',e=>{if(e.metaKey||e.ctrlKey||e.altKey)return;const k=e.key,l=rows.filter(b=>!b.classList.contains('no')),i=l.indexOf(at);stop(e);
+  if(k=='Escape'||k=='Tab')end();else if(k=='Enter'||k==' '&&!word)at?pick(at):end();else if(k=='ArrowDown'||k=='ArrowUp'){const a=rows.indexOf(at),down=k=='ArrowDown';mark(i>=0?l[Math.max(0,Math.min(l.length-1,i+(down?1:-1)))]:down?l.find(b=>rows.indexOf(b)>a):l.filter(b=>rows.indexOf(b)<a).pop()||l[0],true)}
+  else if(k=='Home')mark(l[0],true);else if(k=='End')mark(l.at(-1),true);else if(k.length==1){const t=performance.now();word=(t-wT<900?word:'')+k.toLowerCase();wT=t;const b=l.find(b=>b.textContent.toLowerCase().startsWith(word));if(b)mark(b,true)}});
+ on('resize',end);on('blur',e=>{if(e.target==window)end()});
+ q.focus({preventScroll:true})}
+if(DESK&&!PAD){HTMLSelectElement.prototype.showPicker=function(){ownMenu(this)};
+ /* where the page has handled the press itself (the key range menus are dragged) this stays out of it */
+ document.addEventListener('mousedown',e=>{const q=e.target.closest?.('select');if(!q||e.button||e.ctrlKey||e.defaultPrevented)return;e.preventDefault();if(!q.disabled)ownMenu(q,e)});
+ document.addEventListener('keydown',e=>{const q=e.target;if(q.tagName!='SELECT'||ownEnd||e.metaKey||e.ctrlKey||e.altKey||![' ','Enter','ArrowDown','ArrowUp'].includes(e.key))return;e.preventDefault();e.stopPropagation();ownMenu(q)},true)}
+
 /* ---- sizes ---- */
 const deskInst=()=>lay=='inst'&&!mixOpen;
 function deskFit(){if(PAD){padFit();return}const W=innerWidth,H=innerHeight,w=$('.wrap'),P=$('.plugin');zb=Math.max(.6,Math.min(1.8,W/1266,H/750));zh=Math.max(.431,Math.min(1.8,W/1756,H/1012));
@@ -3195,8 +3263,8 @@ if(DESK){
  S.addEventListener('click',e=>{const g=s=>e.target.closest(s);let t;if(g('#tap'))tapTempo();else if(t=g('[data-kn]')){KW.n=+t.dataset.kn;keysAt();rows();saveView()}else if(t=g('[data-kmode]')){KW.mode=t.dataset.kmode;keysAt();saveView()}else if(t=g('[data-kgo]'))keysGo(Math.round(KW.o)+ +t.dataset.kgo)});
  /* FROM and TO: dragged up and down like VELOCITY, a click or a tap opens the list (version 30). A mouse would open it on the way down, so the list waits until the button is let go;
     on a tablet the menu itself gets no touches (Safari keeps the finger that lands on a menu), so the field works like VELOCITY and opens the list after a tap */
- /* Safari cannot open the list of a menu from a script: a small list of our own */
- if(!('showPicker' in HTMLSelectElement.prototype))HTMLSelectElement.prototype.showPicker=function(){document.getElementById('ownlist')?.remove();const q=this,r=q.getBoundingClientRect(),d=document.createElement('div');d.id='ownlist';d.tabIndex=-1;
+ /* Safari cannot open the list of a menu from a script: a small list of our own. On the computer every menu opens that list (ownMenus below) */
+ if(PAD&&!('showPicker' in HTMLSelectElement.prototype))HTMLSelectElement.prototype.showPicker=function(){document.getElementById('ownlist')?.remove();const q=this,r=q.getBoundingClientRect(),d=document.createElement('div');d.id='ownlist';d.tabIndex=-1;
   d.innerHTML=[...q.options].map((o,i)=>`<button${i==q.selectedIndex?' class="on"':''} data-n="${i}"></button>`).join('');[...d.children].forEach((b,i)=>b.textContent=q.options[i].text);document.body.append(d);
   const h=Math.min(PAD?440:320,innerHeight-16);d.style.maxHeight=h+'px';d.style.left=Math.min(r.left,innerWidth-d.offsetWidth-8)+'px';d.style.top=Math.max(8,r.top-Math.min(h,d.offsetHeight)-4)+'px';d.querySelector('.on')?.scrollIntoView({block:'center'});
   const end=()=>{d.remove();removeEventListener('pointerdown',away,true);removeEventListener('keydown',esc0,true)},away=e=>{if(!d.contains(e.target))end()},esc0=e=>{if(e.key=='Escape'){e.stopPropagation();end()}};

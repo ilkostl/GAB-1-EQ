@@ -10,6 +10,3 @@ input{-webkit-user-select:text;user-select:text}
 @supports (-webkit-nbsp-mode:space){.out:not(.hs .out) select{padding-left:9px}}
 .setup .mem{display:flex;justify-content:space-between}.setup .mem .ver{color:#2c313a;font-size:9.5px;font-weight:500;margin:0;letter-spacing:0}
 .setup .cdir{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;text-align:left;font-size:12px;color:var(--dim)}
-#ownlist{position:fixed;z-index:200;overflow-y:auto;background:#1a1d23;border:1px solid #3a4150;border-radius:6px;padding:4px;box-shadow:0 8px 30px #000a;outline:none}
-#ownlist button{display:block;width:100%;min-width:64px;box-sizing:border-box;border:0;border-radius:4px;background:none;color:#dfe3ea;font:600 13px/24px Inter,system-ui,sans-serif;text-align:left;padding:0 12px}
-#ownlist button:hover{background:#2f6ea0;color:#fff}#ownlist .on{color:#7fb8ea}
