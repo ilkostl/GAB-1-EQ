@@ -1,7 +1,7 @@
 /* The page in its real window: this runs inside the standalone app (see window.sh). STEP comes from window.sh:
    1 a new copy, 2 after the page was opened again, 3 after the app was started again, 4 (open-window.py) only the page, for machines without a sound card */
 (async()=>{
-const B=__JUCE__.backend,open=new Map();let n=9e6;B.addEventListener('gab',t=>{const {k,v}=JSON.parse(t);if(k=='done')open.get(v.i)?.(v.r)});
+const B=__JUCE__.backend,open=new Map();let n=9e6;B.addEventListener('gab',t=>{const {k,v}=JSON.parse(t.replace(/~[0-3]/g,x=>'~\\\'"'[x[1]]));if(k=='done')open.get(v.i)?.(v.r)});
 const ask=(f,a=null)=>new Promise(r=>{open.set(++n,r);B.emitEvent('gab',JSON.stringify({i:n,f,a}).replace(/[^\x00-\x7f]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0')))}),W=t=>new Promise(r=>setTimeout(r,t)),$=q=>document.querySelector(q),$$=q=>[...document.querySelectorAll(q)];
 const t0=performance.now(),log=x=>ask('log',((performance.now()-t0)/1000).toFixed(1).padStart(5)+' '+x);let bad=0;const ok=(c,m)=>{if(!c)bad++;return log((c?'ok     ':'FAILED ')+m)};
 window.addEventListener('error',e=>ok(false,'page error: '+e.message+' '+e.lineno));window.addEventListener('unhandledrejection',e=>ok(false,'page error: '+(e.reason?.message||e.reason)));

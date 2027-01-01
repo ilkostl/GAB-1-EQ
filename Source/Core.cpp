@@ -484,9 +484,29 @@ struct Shared
     static Shared& get() { static Shared s; return s; }
 };
 
-static std::shared_ptr<Sample> readFile (AudioFormatManager& formats, const File& f, std::unique_ptr<InputStream> in, double rate)
+// A whole file, or the whole of a sample inside a preset file, fetched in large pieces: asking for a few kilobytes at a time is slow on
+// many external drives. Nothing when it is too large for that; then it is read bit by bit
+static std::shared_ptr<MemoryBlock> fetch (InputStream& in)
 {
-    std::unique_ptr<AudioFormatReader> r (f == File() ? nullptr : formats.createReaderFor (f));
+    const auto n = in.getTotalLength();
+    if (n < 1 || n > (int64) 1 << 28) return nullptr;
+    auto b = std::make_shared<MemoryBlock> ((size_t) n);
+    for (int64 at = 0; at < n;)
+    {
+        const int k = in.read (static_cast<char*> (b->getData()) + at, (int) jmin (n - at, (int64) 1 << 22));
+        if (k <= 0) return nullptr;
+        at += k;
+    }
+    return b;
+}
+struct Held final : MemoryInputStream { explicit Held (std::shared_ptr<MemoryBlock> b) : MemoryInputStream (*b, false), keep (std::move (b)) {} std::shared_ptr<MemoryBlock> keep; };
+
+static std::shared_ptr<Sample> readFile (AudioFormatManager& formats, const File& f, std::unique_ptr<InputStream> in, double rate, const std::shared_ptr<MemoryBlock>& bytes)
+{
+    std::unique_ptr<AudioFormatReader> r;
+    if (f != File() && bytes == nullptr) r.reset (formats.createReaderFor (f));
+    else if (f != File()) for (auto* k : formats) if (r == nullptr && k->canHandleFile (f)) r.reset (k->createReaderFor (new Held (bytes), true)); // as createReaderFor (File) does it
+    if (bytes != nullptr) in = std::make_unique<Held> (bytes);
     if (r == nullptr && in != nullptr) r.reset (formats.createReaderFor (std::move (in))); // a wrong ending, or not a file of its own
     if (r == nullptr || r->lengthInSamples < 1 || r->sampleRate < 1000 || r->lengthInSamples > (int64) 1 << 29) return nullptr;
     const int n = (int) r->lengthInSamples;
@@ -508,7 +528,7 @@ static std::shared_ptr<Sample> readFile (AudioFormatManager& formats, const File
     return s;
 }
 
-std::shared_ptr<const Sample> Core::read (const String& id, const String& path, double rate)
+std::shared_ptr<const Sample> Core::read (const String& id, const String& path, double rate, std::shared_ptr<MemoryBlock> bytes)
 {
     if (! isBuiltIn (id) && ! there (path)) return nullptr;
     const Place at (isBuiltIn (id) ? String() : path); const File f (at.ram || at.path.isEmpty() ? String() : at.path);
@@ -519,7 +539,7 @@ std::shared_ptr<const Sample> Core::read (const String& id, const String& path, 
     if (one == nullptr)
     {
         std::shared_ptr<Sample> s;
-        if (isBuiltIn (id)) { s = std::make_shared<Sample>(); s->l = builtIn (id.substring (2).toStdString(), rate); } else s = readFile (formats, at.part() ? File() : f, open (path), rate);
+        if (isBuiltIn (id)) { s = std::make_shared<Sample>(); s->l = builtIn (id.substring (2).toStdString(), rate); } else { if (bytes == nullptr) if (const auto in = direct (path)) bytes = fetch (*in); s = readFile (formats, at.part() ? File() : f, bytes ? nullptr : open (path), rate, bytes); bytes = nullptr; }
         if (s == nullptr) return nullptr;
         study (*s, rate);
         one = s;
@@ -581,11 +601,14 @@ void Core::loadJob (const String& id)
         if (closing) { --loading; return; }
         String path; double rate; bool wanted;
         { const ScopedLock l (lock); auto& s = source (id); path = s.path; rate = sr.load(); wanted = s.wanted; }
-        std::shared_ptr<const Sample> x;
+        std::shared_ptr<const Sample> x; std::shared_ptr<MemoryBlock> bytes;
         const auto place = isBuiltIn (id) ? String() : find (id); // asks the disk, with nothing locked
         // a preset file that was replaced by another one of the same name would give something else
         if (wanted && place.isNotEmpty() && Place (place).part() && isSha (id))
-            if (const auto in = open (place); in == nullptr || sha1 (*in) != id)
+        {
+            if (const auto in = direct (place)) bytes = fetch (*in);
+            String h; if (bytes) h = sha1 (bytes->getData(), bytes->getSize()); else if (const auto in = open (place)) h = sha1 (*in);
+            if (h != id)
             {
                 const ScopedLock l (lock);
                 auto& s = source (id);
@@ -593,8 +616,9 @@ void Core::loadJob (const String& id)
                 s.more.removeString (place);
                 continue;
             }
+        }
         if (place.isNotEmpty() && place != path) { const ScopedLock l (lock); if (source (id).path == path) source (id).path = path = place; }
-        if (wanted) { try { x = read (id, path, rate); } catch (const std::exception&) {} } // out of memory, most likely
+        if (wanted) { try { x = read (id, path, rate, std::move (bytes)); } catch (const std::exception&) {} } // out of memory, most likely
         const bool unreadable = x == nullptr && (isBuiltIn (id) || place.isNotEmpty());
         if (x) { const auto h = holdFor (id); padLoop (*x, h, false, rate); } // the loop for LOOP SUSTAIN, so that the audio thread finds it ready
         const ScopedLock l (lock);
@@ -641,6 +665,16 @@ int64 Core::bytesOf (const String& p) const
     const Place x (p);
     if (x.ram) { const ScopedLock l (lock); const auto i = memory.find (x.path); return i == memory.end() ? -1 : (int64) i->second->getSize(); }
     return x.part() ? x.size : File (x.path).getSize();
+}
+// for reading all of it in large pieces. What is only in memory needs no fetching
+std::unique_ptr<InputStream> Core::direct (const String& p) const
+{
+    const Place x (p);
+    if (x.ram || x.path.isEmpty()) return nullptr;
+    auto f = std::make_unique<FileInputStream> (File (x.path));
+    if (! f->openedOk()) return nullptr;
+    if (! x.part()) return f;
+    return std::make_unique<SubregionStream> (f.release(), x.at, x.size, true);
 }
 std::unique_ptr<InputStream> Core::open (const String& p) const
 {

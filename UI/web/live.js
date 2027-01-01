@@ -76,7 +76,7 @@ function mixer(){
  /* the current song comes into view when it changes, together with the one after it */
  const key=sets.cur+st.song;if(key!=lastShown){lastShown=key;const e=g.children[at],e2=g.children[at+1]||e;if(e&&e.offsetTop!=null){const top=e.offsetTop-g.offsetTop,bot=e2.offsetTop+e2.offsetHeight-g.offsetTop;if(top<g.scrollTop)g.scrollTop=top;else if(bot>g.scrollTop+g.clientHeight)g.scrollTop=bot-g.clientHeight}}
  /* long names get a little smaller so that they fit */
- for(const e of m.querySelectorAll('.mx .nm'))if(e.scrollWidth>e.clientWidth)e.style.fontSize=Math.max(7.6,10.3*(e.clientWidth-1)/e.scrollWidth)+'px';
+ for(const e of m.querySelectorAll('.mx .nm'))if(e.scrollWidth>e.clientWidth)fsz(e,Math.max(7.6,10.3*(e.clientWidth-1)/e.scrollWidth));
  sbar();liveSign();panelWin();if(now)histBtns()}
 /* the sound on screen is no longer what was saved: said in the song row in place of the preset's name, with a SAVE beside it (version 24) */
 function liveSign(){const e=mixOpen&&$('#mix .now .chg'),c=!!e&&changed();if(!e||!!e.firstChild==c)return;e.parentNode.classList.toggle('dif',c);e.innerHTML=c?'<i>changed, not saved</i><button class="btn" data-nowsave>SAVE</button>':''}

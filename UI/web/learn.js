@@ -42,7 +42,7 @@ function snap(id){const [I,k]=id.split('.'),c=linkStrip(id),cp=o=>structuredClon
 /* ---- the menu ---- */
 let qPoll;
 function quickClose(){clearInterval(qPoll);if(!qL)return;clearTimeout(qL.T);qL.el.remove();qL=null;if(mixOpen)mixer()}
-function quickOpen(id,x,y,set){quickClose();const el=document.createElement('div'),z=+$('.wrap').style.zoom||1;el.className='qmenu';el.setAttribute('role','dialog');el.setAttribute('aria-label','MIDI learn');el.style.zoom=z;document.body.append(el);qL={id,el,wait:false,done:true,set};quickDraw();
+function quickOpen(id,x,y,set){quickClose();const el=document.createElement('div'),z=+$('.wrap').style.zoom||1;el.className='qmenu';el.setAttribute('role','dialog');el.setAttribute('aria-label','MIDI learn');el.style.zoom=z;tz(el,z);document.body.append(el);qL={id,el,wait:false,done:true,set};quickDraw();
  const w=el.offsetWidth,h=el.offsetHeight+14,X=x/z+10,Y=y/z+10,W=innerWidth/z,H=innerHeight/z;el.style.left=Math.max(6,X+w>W-6?x/z-w-10:X)+'px';el.style.top=Math.max(6,Math.min(Y,H-h-6))+'px';
  el.addEventListener('click',e=>{const a=e.target.closest('[data-q]')?.dataset.q;if(a=='learn'){host.wake();qL.wait=true;qL.done=false;quickDraw();clearInterval(qPoll);qPoll=setInterval(()=>qL&&!qL.done?quickDraw():clearInterval(qPoll),500)}else if(a=='clear'){delete links[id];saveLinks();quickClose();toast('The MIDI link was removed.')}else if(a=='set'){quickClose();cur=set;modOpen='pad';pLearn=false;all()}else if(a)quickClose()})}
 function quickDraw(){const {id,el,wait,done,set}=qL,l=links[id],b=ONOFF.test(id),no=host.state().mc!='ok',is=l&&`Linked to ${mcName(l)}, channel ${l.c+1}.`,

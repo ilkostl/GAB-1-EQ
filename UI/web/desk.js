@@ -39,7 +39,7 @@ if(DESK)(()=>{
  l.append(q('.mode'),$('#kit').closest('.grp'),$('#reset'),$('#tophist'),$('#mixbtn'),gl);r.append(st0,cnt);h.append(l,r);hd.replaceChildren(t,h);
  const kopt=span(21,108).map(m=>`<option value="${m}">${nn(m)}</option>`).join(''),wh=(id,n,t)=>`<div class="wh"><div class="w0" id="${id}" title="${t}"><i></i></div><span>${n}</span></div>`;
  const k=mk('div','skb',`<div class="bar"></div><div class="kn0"></div>
- <div class="tv"><span id="tvk"></span><span class="krg"><span class="lbl">KEY RANGE</span><span class="lbl fr">FROM</span><span class="kd"><select id="kfrom" aria-label="Lowest key of the selected instrument">${kopt}</select></span><span class="lbl">TO</span><span class="kd"><select id="kto" aria-label="Highest key of the selected instrument">${kopt}</select></span></span></div>
+ <div class="tv"><span id="tvk"></span><span class="krg"><span class="lbl">KEY RANGE</span><span class="kd"><select id="kfrom" aria-label="Lowest key of the selected instrument">${kopt}</select></span><span class="lbl">TO</span><span class="kd"><select id="kto" aria-label="Highest key of the selected instrument">${kopt}</select></span></span></div>
  <div class="mv"><button class="ar" data-kgo="-7" aria-label="One octave down">${DARR(-1)}</button><div class="mm0" id="kmini" title="Drag to move the keyboard"><i></i></div><button class="ar" data-kgo="7" aria-label="One octave up">${DARR(1)}</button></div>
  <div class="kc"><div class="kseg" id="kmode"><button data-kmode="fixed" title="Sliding over the keys plays them">FIXED</button><button data-kmode="scroll" title="Sliding over the keys moves the keyboard">SCROLL</button></div><div class="kseg"><button data-kn="88">88 KEYS</button><button data-kn="44">44 KEYS</button></div></div>
  <div class="kbody"><div class="nms"><div id="rnames"></div></div><div class="rb"><div class="rv" id="rv"><div class="ocs"></div><div id="rrows"></div></div></div><div class="rsc" id="rsc"><i></i></div>
@@ -53,20 +53,20 @@ function deskPlayer(){const inst=lay=='inst',to=$(inst&&!mixOpen?'#tvk':'#tvh'),
 /* ---- sizes ---- */
 const deskInst=()=>lay=='inst'&&!mixOpen;
 function deskFit(){if(PAD){padFit();return}const W=innerWidth,H=innerHeight,w=$('.wrap'),P=$('.plugin');zb=Math.max(.6,Math.min(1.8,W/1266,H/750));zh=Math.max(.431,Math.min(1.8,W/1756,H/1012));
- w.style.zoom=zb;w.style.setProperty('--zh',zh);const pw=Math.max(1246,(W-20)/zb),ph=Math.max(738,(H-12)/zb);w.style.width=P.style.width=pw+'px';P.style.height=ph+'px';
- for(const e of [$('.head'),$('.master')])e.style.zoom=zh/zb;deskZoom();deskArt();if(lay=='inst')deskNames()}
+ w.style.zoom=zb;tz(w,zb);w.style.setProperty('--zh',zh);const pw=Math.max(1246,(W-20)/zb),ph=Math.max(738,(H-12)/zb);w.style.width=P.style.width=pw+'px';P.style.height=ph+'px';
+ for(const e of [$('.head'),$('.master')]){e.style.zoom=zh/zb;tz(e,zh)}deskZoom();deskArt();deskNames()}
 /* the iPad: two drawings, one for 4:3 (iPad 9, and larger on the 13 inch ones) and one for the wider screens (Air 11, Pro 11); .nar is the first one. All of it is scaled to the screen.
    A page that fills the whole screen keeps the strip of the clock and the line at the bottom free; inside a browser window with bars of its own there is nothing to keep free */
 let padH=0;
 function padFit(){const W=innerWidth,H=innerHeight,w=$('.wrap'),P=$('.plugin'),a=Math.min(screen.width,screen.height),b=Math.max(screen.width,screen.height),full=H>=(W>H?a:b)-3,btn=b/a<1.39&&a<=834,top=full?(btn?23:27):6,bot=full?(btn?6:20):6;padH=H-top-bot;
  zb=Math.max(.45,Math.min(1.8,W/1266,padH/738));zh=Math.max(.4,Math.min(1.8,(W-20)/1337,padH/984));document.body.style.padding=`${top}px 0 ${bot}px`;
- w.style.zoom=zb;w.style.setProperty('--zh',zh);w.style.width=P.style.width=(W-20)/zb+'px';P.style.height=padH/zb+'px';P.classList.toggle('nar',(W-20)/zh<1440);
- $('.head').style.zoom=zh/zb;deskZoom();deskArt();if(lay=='inst')deskNames()}
+ w.style.zoom=zb;tz(w,zb);w.style.setProperty('--zh',zh);w.style.width=P.style.width=(W-20)/zb+'px';P.style.height=padH/zb+'px';P.classList.toggle('nar',(W-20)/zh<1440);
+ $('.head').style.zoom=zh/zb;tz($('.head'),zh);deskZoom();deskArt();deskNames()}
 /* the row of buttons has the same gap everywhere, also before SETTINGS; the scroll piece above the keys fills the room between KEY RANGE and FIXED */
-function padRow(I){const m=I?zh/zb:.938,h=$('.hrow'),r=$('.hr'),G=7.8*zb/zh;$('.master').style.zoom=m;h.style.gap=G+'px';r.style.flexBasis=190*m*zb/zh+'px';
+function padRow(I){const m=I?zh/zb:.938,h=$('.hrow'),r=$('.hr'),G=7.8*zb/zh;$('.master').style.zoom=m;tz($('.master'),m*zb);h.style.gap=G+'px';r.style.flexBasis=190*m*zb/zh+'px';
  const g=r.offsetWidth-$('#setupb').offsetWidth-9-r.lastElementChild.offsetWidth+G;$('.hl').style.gap=Math.max(9,g)+'px';
  if(!I)return;const k=$('.krg'),q=$('.plugin').classList.contains('nar')?15:26,mv=$('.skb .mv');mv.style.paddingLeft=$('.tv').offsetLeft+k.offsetLeft+k.offsetWidth+15+q+'px';mv.style.paddingRight=$('.kc').offsetWidth+11+q+'px'}
-function deskZoom(){const I=deskInst(),a=$('.sarea'),s=$('#strips');a.style.zoom=I?zh/zb:1;a.classList.toggle('din',I);a.classList.toggle('dlow',false);$('#skb').hidden=!I;if(PAD)padRow(I);if(!I){s.style.maxHeight='';return}
+function deskZoom(){const I=deskInst(),a=$('.sarea'),s=$('#strips');a.style.zoom=I?zh/zb:1;tz(a,I?zh:zb);a.classList.toggle('din',I);a.classList.toggle('dlow',false);$('#skb').hidden=!I;if(PAD)padRow(I);if(!I){s.style.maxHeight='';return}
  /* four strips fill the room as they do in a window of 1440 x 900; a higher window shows more of them. In a lower one first the keys, then the strips get a little lower */
  const all=a.clientHeight,add=$('#addbar').hidden?0:37,k=$('#skb');const KH=PAD?81.7:98,KM=PAD?66:80,SH=PAD?149.5:155.5;k.style.setProperty('--kh',KH+'px');let room=all-k.offsetHeight-7-add;const lack=4*SH+21-room,kh=lack>0?Math.max(KM,KH-lack):KH;if(kh<KH){k.style.setProperty('--kh',kh+'px');room+=KH-kh}
  const n=Math.max(4,Math.floor((room+7)/(SH+1.5))),h=Math.max(138,(room+7)/n-7);s.style.setProperty('--sh',h+'px');s.style.maxHeight=room+'px';a.classList.toggle('dlow',h<150)}
@@ -75,9 +75,10 @@ function deskArt(){const e=$('.trow .art'),W=e.clientWidth,H=e.clientHeight;if(!
  for(let i=0;i<=N;i++){const t=i/N,x=w/2+i*p,sw=.5+.5*Math.sin(2*Math.PI*(2.6*t+.02)+.6*Math.sin(9*t)),env=(.25+.75*ss(0,.05,t))*(1-.88*Math.pow(t,.85))*(.62+.38*sw),a=Math.max(.05,.66*mx*env*(.35+.65*K[(i*5+(i>>4)*3)%16]));d+=`M${x.toFixed(2)} ${(m-a).toFixed(2)}V${(m+a).toFixed(2)}`}
  e.innerHTML=`<svg width="${W}" height="${H}" aria-hidden="true"><defs><linearGradient id="gd" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="${W}" y2="0">${[[0,'#c3ccd8',.44],[.12,'#bac4d1',.42],[.4,'#a3aebd',.33],[.7,'#8b96aa',.2],[1,'#8b96aa',.04]].map(([o,c,a])=>`<stop offset="${o}" stop-color="${c}" stop-opacity="${a}"/>`).join('')}</linearGradient></defs><path d="${d}" fill="none" stroke="url(#gd)" stroke-width="${w}" stroke-linecap="round"/></svg>`}
 /* a long name gets smaller letters: on the strips, beside the ranges, and in two rows beside VELOCITY */
-function deskNames(){for(const e of $$('#strips .hs .nm')){e.style.fontSize='';if(e.scrollWidth>e.clientWidth)e.style.fontSize=Math.max(9,13*(e.clientWidth-1)/e.scrollWidth)+'px'}
- for(const e of $$('#rnames em')){e.style.fontSize='';if(e.scrollWidth>e.clientWidth)e.style.fontSize=Math.max(8,10.5*(e.clientWidth-1)/e.scrollWidth)+'px'}
- const n=$('#skb .kn0');n.className='kn0';n.style.fontSize='';let f=17;while(n.scrollWidth>n.clientWidth&&f>13)n.style.fontSize=(f-=.5)+'px';if(n.scrollWidth>n.clientWidth){n.className='kn0 two';f=12.5;n.style.fontSize='';while((n.scrollWidth>n.clientWidth||n.scrollHeight>n.clientHeight+1)&&f>8)n.style.fontSize=(f-=.25)+'px'}}
+function deskNames(){if(lay!='inst'){for(const e of $$('#strips .nm.long')){fsz(e,'');if(e.scrollWidth>e.clientWidth)fsz(e,Math.max(7.4,9*(e.clientWidth-2)/e.scrollWidth))}return}
+ for(const e of $$('#strips .hs .nm')){fsz(e,'');if(e.scrollWidth>e.clientWidth)fsz(e,Math.max(9,13*(e.clientWidth-1)/e.scrollWidth))}
+ for(const e of $$('#rnames em')){fsz(e,'');if(e.scrollWidth>e.clientWidth)fsz(e,Math.max(8,10.5*(e.clientWidth-1)/e.scrollWidth))}
+ const n=$('#skb .kn0');n.className='kn0';fsz(n,'');let f=17;while(n.scrollWidth>n.clientWidth&&f>13)fsz(n,f-=.5);if(n.scrollWidth>n.clientWidth){n.className='kn0 two';f=12.5;fsz(n,'');while((n.scrollWidth>n.clientWidth||n.scrollHeight>n.clientHeight+1)&&f>8)fsz(n,f-=.25)}}
 
 /* ---- the keyboard and the ranges ---- */
 const kScale=()=>KW.n==44?2:1,kFrom=()=>KW.n==44?KW.o/W*100:0,kx=p=>(p-kFrom())*kScale();/* a place on 88 keys, in percent, on what is shown */
@@ -128,11 +129,17 @@ if(DESK){
    if(c.pad.on)padPress(cur,t.dataset.m%12);else glide(e,t,c)}});
  S.addEventListener('click',e=>{const g=s=>e.target.closest(s);let t;if(g('#tap'))tapTempo();else if(t=g('[data-kn]')){KW.n=+t.dataset.kn;keysAt();rows();saveView()}else if(t=g('[data-kmode]')){KW.mode=t.dataset.kmode;keysAt();saveView()}else if(t=g('[data-kgo]'))keysGo(Math.round(KW.o)+ +t.dataset.kgo)});
  /* FROM and TO: dragged up and down like VELOCITY, a click or a tap opens the list (version 30). A mouse would open it on the way down, so the list waits until the button is let go;
-    under a finger the browser itself opens it after a tap only */
+    on a tablet the menu itself gets no touches (Safari keeps the finger that lands on a menu), so the field works like VELOCITY and opens the list after a tap */
+ /* Safari cannot open the list of a menu from a script: a small list of our own */
+ if(!('showPicker' in HTMLSelectElement.prototype))HTMLSelectElement.prototype.showPicker=function(){document.getElementById('ownlist')?.remove();const q=this,r=q.getBoundingClientRect(),d=document.createElement('div');d.id='ownlist';d.tabIndex=-1;
+  d.innerHTML=[...q.options].map((o,i)=>`<button${i==q.selectedIndex?' class="on"':''} data-n="${i}"></button>`).join('');[...d.children].forEach((b,i)=>b.textContent=q.options[i].text);document.body.append(d);
+  const h=Math.min(PAD?440:320,innerHeight-16);d.style.maxHeight=h+'px';d.style.left=Math.min(r.left,innerWidth-d.offsetWidth-8)+'px';d.style.top=Math.max(8,r.top-Math.min(h,d.offsetHeight)-4)+'px';d.querySelector('.on')?.scrollIntoView({block:'center'});
+  const end=()=>{d.remove();removeEventListener('pointerdown',away,true);removeEventListener('keydown',esc0,true)},away=e=>{if(!d.contains(e.target))end()},esc0=e=>{if(e.key=='Escape'){e.stopPropagation();end()}};
+  addEventListener('pointerdown',away,true);addEventListener('keydown',esc0,true);d.onclick=e=>{const b=e.target.closest('button');if(!b)return;q.selectedIndex=+b.dataset.n;end();q.dispatchEvent(new Event('change',{bubbles:true}))}};
  let kdMoved=0;S.addEventListener('mousedown',e=>{if(e.button==0&&e.target.closest('.kd')&&'showPicker' in HTMLSelectElement.prototype)e.preventDefault()});
  for(const k of $$('#skb .kd'))k.addEventListener('pointerdown',e=>{const q=k.querySelector('select'),mouse=e.pointerType=='mouse';if(e.button||mouse&&!('showPicker' in q))return;const h=q.id=='kfrom'?'from':'to',c=ch(),v0=c[h];let on=false;kdMoved=0;
   const f=ev=>{if(ev.pointerId!=e.pointerId)return;const dy=(e.clientY-ev.clientY)*(ev.shiftKey?.2:1);if(!on){if(Math.abs(dy)<5)return;on=true;k.classList.add('drg');host.wake()}ev.preventDefault();const v=Math.max(21,Math.min(108,Math.round(v0+dy*LIM.from[2])));if(v!=c[h]&&c==ch())setRange(h,v)},
-  u=ev=>{if(ev.pointerId!=e.pointerId)return;for(const [t,x] of [['pointermove',f],['pointerup',u],['pointercancel',u]])removeEventListener(t,x);k.classList.remove('drg');if(on){kdMoved=performance.now();rows();if(open)voice()}else if(mouse&&ev.type=='pointerup'){q.focus({preventScroll:true});try{q.showPicker()}catch{}}};
+  u=ev=>{if(ev.pointerId!=e.pointerId)return;for(const [t,x] of [['pointermove',f],['pointerup',u],['pointercancel',u]])removeEventListener(t,x);k.classList.remove('drg');if(on){kdMoved=performance.now();rows();if(open)voice()}else if((mouse||PAD)&&ev.type=='pointerup'){q.focus({preventScroll:true});try{q.showPicker()}catch{}}};
   try{q.setPointerCapture(e.pointerId)}catch{}addEventListener('pointermove',f);addEventListener('pointerup',u);addEventListener('pointercancel',u)});
  S.addEventListener('click',e=>{if(e.target.closest('.kd')&&performance.now()-kdMoved<400){e.preventDefault();e.stopPropagation()}},true);
  S.addEventListener('change',e=>{const h={kfrom:'from',kto:'to'}[e.target.id];if(h){setRange(h,+e.target.value);rows();if(open)voice()}});

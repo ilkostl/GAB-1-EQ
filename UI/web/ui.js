@@ -173,7 +173,7 @@ function strips(){
   <div class="row2">${['mute','solo'].map(k=>dm(i,k,mbtn(c,i,k),'ms')).join('')}</div>
   ${outSel(c,i)}</div>`}).join('')+
  (list().length<MAXCH()?`<button class="add" id="add" style="background:none"><div class="plus">+</div><div>ADD<br>CHANNEL</div></button>`:'');
- box.scrollLeft=sc;box.scrollTop=sy;$('#cntlbl').textContent=inst?'INSTR.':'CHANNELS';
+ box.scrollLeft=sc;box.scrollTop=sy;if(DESK&&lay=='drum')deskNames();$('#cntlbl').textContent=inst?'INSTR.':'CHANNELS';
  $('#count').textContent=list().length+' / '+MAXCH();
  $$('[data-lay]').forEach(b=>{b.classList.toggle('on',b.dataset.lay==lay);b.setAttribute('aria-pressed',b.dataset.lay==lay)});
  $('#kitlbl').textContent=lay=='drum'?'KIT':'PRESET';kitMenu();player();if(DESK)desk();mixer();
@@ -571,7 +571,7 @@ const turn=(e,mv,done,el)=>{const x=e.clientX,y=e.clientY,g=e.pointerType!='mous
    a circle that flows into a box with round corners */
 function grow(el){
  const s=el.querySelector('svg'),z=+$('.wrap').style.zoom||1,q=s.getBoundingClientRect(),d=document.createElement('div');if(q.width>=88*z)return null;
- d.className='growk';d.setAttribute('aria-hidden','true');d.style.cssText=`zoom:${z};left:${Math.max(-5,Math.min(innerWidth/z-115,(q.left+q.width/2)/z-60))}px;top:${(q.top+q.height/2)/z-60}px`;
+ d.className='growk';d.setAttribute('aria-hidden','true');d.style.cssText=`zoom:${z};--tz:${z};left:${Math.max(-5,Math.min(innerWidth/z-115,(q.left+q.width/2)/z-60))}px;top:${(q.top+q.height/2)/z-60}px`;
  d.innerHTML='<svg class="o" viewBox="0 0 120 160"><path/></svg><div class="r"></div><div class="p"><b></b><span></span></div>';document.body.append(d);const [o,k,t,v]=['path','.r','b','.p span'].map(c=>d.querySelector(c));let wide=0;
  const show=()=>{const a=el.querySelector('svg'),l=el.querySelector('.k'),w=el.querySelector('.v');if(!a)return;k.innerHTML=a.outerHTML;t.textContent=l?l.textContent:'';v.innerHTML=w?w.innerHTML:'';v.className=v.textContent.length>9?'long':'';
   /* the box is as wide as the widest text so far, so that it does not jump about while the value changes */
@@ -949,7 +949,7 @@ async function loadAll(jobs){
  if(bad.length)toast(`Could not read ${bad.slice(0,3).join(', ')}${bad.length>3?` and ${bad.length-3} more`:''}.`);else if(jobs.length>3)toast(`${jobs.length} samples loaded.`);Promise.all(saving).catch(()=>{}).then(()=>setTimeout(copyTold,60));
  dirty();status();return bad.length<jobs.length}
 /* fills the window: scaled to its width or height, and where height is left over the main box, and with it the faders, gets longer */
-const PH=700,fit=()=>{if(DESK){deskFit();return}const w=$('.wrap'),row=38;const z=Math.max(.6,Math.min(1.8,innerWidth/1266,innerHeight/(PH+row+12)));w.style.zoom=z;$('.plugin').style.height=Math.max(PH,Math.min(1000,innerHeight/z-row-12))+'px';};
+const PH=700,fit=()=>{if(DESK){deskFit();return}const w=$('.wrap'),row=38;const z=Math.max(.6,Math.min(1.8,innerWidth/1266,innerHeight/(PH+row+12)));w.style.zoom=z;tz(w,z);$('.plugin').style.height=Math.max(PH,Math.min(1000,innerHeight/z-row-12))+'px';};
 addEventListener('resize',fit);
 (async()=>{
  await store.open();

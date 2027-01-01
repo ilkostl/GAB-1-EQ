@@ -97,7 +97,7 @@ out=f'''<!DOCTYPE html>
 {read('icons.js')}
 {{
 {plain((d/'host.js').read_text().replace('@VERSION@',version),'host.js')}
-{chr(10).join(read(n+'.js') for n in ['ui','desk','live','files','share','missing','learn','panel','lights','setup','sfz','sf2'])}
+{chr(10).join(read(n+'.js') for n in ['zoomfix','ui','desk','live','files','share','missing','learn','panel','lights','setup','sfz','sf2'])}
 }}
 </script>
 </body>

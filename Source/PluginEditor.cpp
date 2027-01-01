@@ -72,12 +72,14 @@ void GabEditor::paint (Graphics& g)
     if (web != nullptr)
     {
         if (! covered()) return;
-        // until the page is there: its own name, and three dots that show something is going on
-        const auto b = getLocalBounds().withSizeKeepingCentre (400, 90).toFloat();
-        g.setColour (Colour (0xffe9ecf1)); g.setFont (FontOptions (24, Font::bold)); g.drawText (JucePlugin_Name, b.withHeight (34), Justification::centred);
-        g.setColour (Colour (0xff8b93a3)); g.setFont (FontOptions (13, Font::bold)); g.drawText ("LOADING", b.withTrimmedTop (42).withHeight (20), Justification::centred);
+        // until the page is there: its own title (UI/title.png is drawn from the page), and three dots that show something is going on
+        const auto b = getLocalBounds().withSizeKeepingCentre (400, 150).toFloat();
+        const auto title = ImageCache::getFromMemory (BinaryData::title_png, BinaryData::title_pngSize);
+        g.setImageResamplingQuality (Graphics::highResamplingQuality);
+        g.drawImage (title, b.withSizeKeepingCentre (360, 360.f * (float) title.getHeight() / (float) title.getWidth()).withY (b.getY()), RectanglePlacement::centred);
+        g.setColour (Colour (0xff8b93a3)); g.setFont (FontOptions (13, Font::bold)); g.drawText ("LOADING", b.withTrimmedTop (88).withHeight (20), Justification::centred);
         const double t = Time::getMillisecondCounterHiRes() * .001;
-        for (int i = 0; i < 3; ++i) { g.setColour (Colour (0xff4089c6).withAlpha ((float) (.25 + .75 * std::pow (std::max (0.0, std::sin (t * 4 - i * .7)), 2)))); g.fillEllipse (b.getCentreX() - 19 + (float) i * 15, b.getY() + 74, 8, 8); }
+        for (int i = 0; i < 3; ++i) { g.setColour (Colour (0xff4089c6).withAlpha ((float) (.25 + .75 * std::pow (std::max (0.0, std::sin (t * 4 - i * .7)), 2)))); g.fillEllipse (b.getCentreX() - 19 + (float) i * 15, b.getY() + 120, 8, 8); }
         return;
     }
     g.setColour (Colours::white);
@@ -85,12 +87,28 @@ void GabEditor::paint (Graphics& g)
     g.drawFittedText (JucePlugin_Name " needs Microsoft's free WebView2 to show its window.\n\nIt is part of Windows 11 and of most Windows 10 computers. If it is missing, get the \"Evergreen Bootstrapper\" from\ndeveloper.microsoft.com/microsoft-edge/webview2\nand open this window again.\n\nThe sound works without it.", getLocalBounds().reduced (30), Justification::centred, 12);
 }
 
-// both ways as one text in plain ASCII: JUCE cuts messages with other letters short on Linux
+// both ways as one text in plain ASCII: JUCE cuts messages with other letters short on Linux.
+// JUCE puts a backslash before every quote and backslash by String::replace, which copies the whole text each time: for a large preset
+// that took many seconds, and the window stood still. So these four letters go as ~0 to ~3, and the page turns them back (UI/host.js)
+static String light (const String& s)
+{
+    MemoryOutputStream o ((size_t) s.length() * 5 / 4 + 64);
+    for (auto* p = s.toRawUTF8(); *p != 0; ++p)
+        switch (*p)
+        {
+            case '~': o << "~0"; break;
+            case '\\': o << "~1"; break;
+            case '\'': o << "~2"; break;
+            case '"': o << "~3"; break;
+            default: o.writeByte (*p);
+        }
+    return o.toUTF8();
+}
 void GabEditor::emit (const String& kind, const var& v)
 {
     if (web == nullptr) return;
     const auto f = JSON::FormatOptions().withSpacing (JSON::Spacing::none).withEncoding (JSON::Encoding::ascii);
-    web->emitEventIfBrowserIsVisible ("gab", JSON::toString (obj ({ { "k", kind }, { "v", v } }), f));
+    web->emitEventIfBrowserIsVisible ("gab", light (JSON::toString (obj ({ { "k", kind }, { "v", v } }), f)));
 }
 
 // what the page sends: messages for the engine in m, or a question f with the number it wants to be answered under

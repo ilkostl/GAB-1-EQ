@@ -97,11 +97,19 @@ jobs:
             python3 Tests/open-window.py "$BUILT/Standalone/$NAME.app/Contents/MacOS/$NAME" window-test --print
           fi
 
+      # Six window sizes: is everything where the page believes it is, do the faders follow a real mouse, and a picture of each
+      - name: Look at every window size (Mac)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: python3 Tests/places.py "$BUILT/Standalone/$NAME.app/Contents/MacOS/$NAME" places-test --print
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: window-${{ matrix.os }}
-          path: window-test/picture-*.png
+          path: |
+            window-test/picture-*.png
+            places-test/size-*.jpg
 
       # Apple's own check of the finished plugin, the same one Logic runs
       - name: Check the AU (Mac)

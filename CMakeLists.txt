@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.22)
 set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "Mac architectures")
 set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version")
 
-project(GABSAMPLER VERSION 0.3.0)
+project(GABSAMPLER VERSION 0.3.1)
 
 # The name people see: in the window, in the DAW's list, on the app and on the downloads. Change it here and nowhere else.
 # GABSAMPLER, the bundle ID, the two codes and the folder in Core::folder() are never shown. They must stay as they are, because
@@ -58,7 +58,7 @@ juce_add_plugin(GABSAMPLER
     COPY_PLUGIN_AFTER_BUILD ${GABSAMPLER_COPY_AFTER_BUILD})
 
 # The page of the window, and what a new copy of the plugin starts with
-juce_add_binary_data(GABSAMPLER_Data SOURCES UI/index.html UI/default.json)
+juce_add_binary_data(GABSAMPLER_Data SOURCES UI/index.html UI/default.json UI/title.png)
 
 set(GABSAMPLER_SOURCES
     Source/Engine.cpp

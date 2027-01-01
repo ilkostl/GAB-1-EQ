@@ -217,7 +217,8 @@ private:
     void queue (const juce::String& id, Done);
     void loadJob (const juce::String& id);
     HoldParams holdFor (const juce::String& id);
-    std::shared_ptr<const Sample> read (const juce::String& id, const juce::String& path, double rate);
+    std::shared_ptr<const Sample> read (const juce::String& id, const juce::String& path, double rate, std::shared_ptr<juce::MemoryBlock> bytes = {});
+    std::unique_ptr<juce::InputStream> direct (const juce::String& path) const;
     juce::var meta (const juce::String& id, const Sample&) const;
     void addPairs (ZoneSet&, const juce::var& z);
     void loaded (const juce::String& id);
