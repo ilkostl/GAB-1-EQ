@@ -31,6 +31,7 @@ cp -R "@NAME@.vst3" "$VST3_DIR/" && cp -R "@NAME@.component" "$AU_DIR/" && cp -R
 # your DAW is allowed to load the plugin.
 xattr -dr com.apple.quarantine "$VST3_DIR/@NAME@.vst3" "$AU_DIR/@NAME@.component" "$APP_DIR/@NAME@.app" 2>/dev/null
 killall -9 AudioComponentRegistrar >/dev/null 2>&1
+touch "$APP_DIR/@NAME@.app" # Finder shows the new icon
 
 echo "@NAME@ is installed."
 echo "  App: $APP_DIR/@NAME@.app"

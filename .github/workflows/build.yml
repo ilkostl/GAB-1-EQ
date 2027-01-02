@@ -122,6 +122,22 @@ jobs:
           sleep 3
           auval -v aumu GbS1 Eltk
 
+      # The AU in a very small DAW that cannot change the size itself: the corner is dragged with the real mouse. Only a report, like the
+      # way Logic keeps a plugin in a program of its own (out)
+      - name: Drag the corner of the AU (Mac)
+        if: runner.os == 'macOS'
+        continue-on-error: true
+        run: |
+          clang++ -std=c++17 -fobjc-arc -ObjC++ Tests/AuHost.mm -o AuHost -framework Cocoa -framework AudioToolbox -framework AudioUnit -framework AVFoundation -framework CoreAudioKit
+          R=0; for w in in out; do python3 Tests/au-resize.py "$PWD/AuHost" au-test $w || R=1; done; exit $R
+
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os == 'macOS'
+        with:
+          name: au-${{ matrix.os }}
+          path: au-test/*.png
+          if-no-files-found: ignore
+
       # A free checker by Tracktion that treats the VST3 like many different DAWs would
       - name: Check the VST3 (Windows)
         if: runner.os == 'Windows'

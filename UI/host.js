@@ -165,7 +165,8 @@ const songBpm=()=>plug.st.bpm>0?Math.round(plug.st.bpm*100)/100:st.bpm;
 document.addEventListener('click',e=>{const g=q=>e.target.closest(q);if(g('[data-iodir]'))setCopy('yes',true);if(g('[data-aumore]'))plug.ask('settings');else if(g('[data-aupanel]'))plug.ask('audio',{panel:1}).then(a=>{plug.au=a;setupWin()});else if(g('[data-reveal]'))plug.ask('reveal')});
 document.addEventListener('change',async e=>{const k=e.target.dataset?.au,v=e.target.value;if(!k||!v)return;e.target.blur();const a=await plug.ask('audio',{[k]:k=='rate'||k=='buf'?+v:v});plug.au=a;plug.auT=performance.now();setupSig='';setupWin()});
 document.addEventListener('contextmenu',e=>{if(!/INPUT|TEXTAREA/.test(e.target.tagName))e.preventDefault()});
-/* a plugin window has no edge to pull at in every DAW, so the page has a corner for it */
+/* a plugin window has no edge to pull at in every DAW, so the page has a corner for it. The next size goes out once the last one is there, and the last one always goes */
 function grip(){const g=document.createElement('div');g.id='grip';g.title='Drag to change the size of the window';document.body.append(g);
- g.addEventListener('pointerdown',e=>{e.preventDefault();g.setPointerCapture(e.pointerId);const x=e.screenX-innerWidth,y=e.screenY-innerHeight;let w=0;
-  const f=ev=>{const s={w:ev.screenX-x,h:ev.screenY-y};if(!w)requestAnimationFrame(()=>{w=0;plug.ask('size',f.s)});w=1;f.s=s};g.onpointermove=f;g.onpointerup=g.onpointercancel=()=>g.onpointermove=null})}
+ g.addEventListener('pointerdown',e=>{if(e.button)return;e.preventDefault();g.setPointerCapture(e.pointerId);g.className='on';const x=e.screenX-innerWidth,y=e.screenY-innerHeight;let want=null,busy=false;
+  const go=async()=>{if(busy)return;busy=true;while(want){const s=want;want=null;await plug.ask('size',s);await new Promise(r=>setTimeout(r,16))}busy=false};
+  g.onpointermove=v=>{want={w:Math.round(v.screenX-x),h:Math.round(v.screenY-y)};go()};g.onpointerup=g.onpointercancel=()=>{g.className='';g.onpointermove=null}})}

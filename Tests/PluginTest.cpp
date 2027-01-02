@@ -188,6 +188,12 @@ static void version28()
         h.strip ("a", id, ",'rot':{'mode':'A','on':true,'fast':true,'drive':0.3,'slow':0.8,'quick':6.7,'ramp':1,'width':0.8,'mix':1},'sh':{'v':0.5,'t':4,'tone':0.5,'mo':0.5,'fi':0,'fo':1.5}"); const auto w = h.run (2, h.note (48, 100, 0, 80000)); check ("Rotary and Shimmer sound", rms (w, 0, 1, 1.5, h.sr) > .02 && w.getMagnitude (0, w.getNumSamples()) < 1.01f, String (rms (w, 0, 1, 1.5, h.sr), 3));
         MemoryBlock b; h.p.getStateInformation (b); Host k; k.start(); k.p.setStateInformation (b.getData(), (int) b.getSize()); for (int i = 0; i < 300 && k.p.core.stillLoading(); ++i) wait (10); const auto z = k.run (2, k.note (48, 100, 0, 80000)); check ("also from a project", std::abs (db (rms (z, 0, 1, 1.5, k.sr) / rms (w, 0, 1, 1.5, h.sr))) < 3, String (rms (z, 0, 1, 1.5, k.sr), 3));
     }
+    {   // the window in a DAW: smaller than the app's, also in projects made when it opened too large, and after that as it was left
+        const auto size = [] (const String& more) { Host h; h.p.core.loadDefault ("{\"v\":1,\"lay\":\"inst\",\"insts\":1,\"strips\":[]" + more + "}"); return String (h.p.core.width.load()) + " x " + String (h.p.core.height.load()); };
+        check ("the window opens small in a DAW", size ({}) == "960 x 600", size ({}));
+        check ("also in a project of version 0.3.2", size (",\"w\":1440,\"h\":900,\"ui\":30") == "960 x 600");
+        check ("and as it was left from now on", size (",\"w\":1200,\"h\":700,\"ui\":33") == "1200 x 700");
+    }
     {   // version 0.1.0 named a sample after its place on the disk
         Host h; h.start(); const auto old = "p0123456789abcdef0123456789abcdef"; const auto q = [] (const File& f) { return JSON::toString (var (f.getFullPathName())); };
         const auto s = JSON::parse ("{\"v\":1,\"lay\":\"inst\",\"insts\":1,\"master\":1,\"fx\":[],\"strips\":[{\"id\":\"a\",\"p\":{\"lay\":\"inst\",\"on\":true,\"g\":1,\"cut\":20000,\"atk\":0.5,\"rel\":0.05,\"mode\":\"single\",\"from\":21,\"to\":108},\"z\":{\"all\":[{\"id\":\"" + String (old) + "\",\"a\":1,\"b\":127,\"lo\":21,\"hi\":108,\"rt\":60,\"lv\":0,\"tn\":0}],\"keys\":[],\"off\":[],\"layers\":[]},\"x\":null}],\"files\":{\"" + String (old) + "\":" + q (tone48) + "},\"session\":\"{}\",\"w\":1140,\"h\":750}");

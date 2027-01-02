@@ -82,7 +82,7 @@ public:
     int stillLoading() const { return loading.load(); }
     double rate() const { return sr; }
     double tempo() const { return hostBpm; }
-    std::atomic<int> width { 1440 }, height { 900 };    // of the window
+    std::atomic<int> width { 1440 }, height { 900 };    // of the window; smaller in a DAW, see Core()
 
 private:
     //------------------------------------------------------------------------------------------------ queue to the audio thread

@@ -45,6 +45,7 @@ Core::Core() : q (QN)
 {
     for (auto& a : linked) for (auto& b : a) for (auto& c : b) c = 0;
     for (auto& k : padKeys) k = 0;
+    if (! JUCEApplicationBase::isStandaloneApp()) { width = 960; height = 600; } // a DAW has other windows to show
     formats.registerBasicFormats();
     fx = Array<var>();
     setCopyFolder (misc ("copy")["dir"].toString());
@@ -1329,7 +1330,7 @@ var Core::stateVar() const
     }
     set (o, "v", 1); set (o, "lay", layInst.load() ? "inst" : "drum"); set (o, "insts", instCount); set (o, "drums", drumCount); set (o, "zones", zones); set (o, "master", masterG); set (o, "fx", fx);
     set (o, "strips", a); set (o, "files", files); set (o, "session", session);
-    set (o, "w", width.load()); set (o, "h", height.load()); set (o, "ui", 30);
+    set (o, "w", width.load()); set (o, "h", height.load()); set (o, "ui", 33);
     return o;
 }
 void Core::save (MemoryBlock& b) const
@@ -1359,7 +1360,8 @@ void Core::setState (const var& v)
         closed = var(); closedDirty = false; pressed.clear();
         pageStale = pageHere; pageReady = false; learning = 0; // what the page still sends belongs to what was there before
         session = v["session"].toString(); layInst = v["lay"].toString() == "inst"; instCount = json::whole (v, "insts", 1); drumCount = json::whole (v, "drums"); zones = v["zones"]; readLinks(); readZones();
-        if (v.hasProperty ("ui")) { width = json::whole (v, "w", 1440); height = json::whole (v, "h", 900); } // the window of older versions was made for a smaller layout
+        // the window of versions before 30 was made for a smaller layout, and before 33 it opened too large in a DAW
+        if (json::whole (v, "ui") >= (JUCEApplicationBase::isStandaloneApp() ? 30 : 33)) { width = json::whole (v, "w", width); height = json::whole (v, "h", height); }
         fx = v["fx"]; masterG = jlimit (0.0, 4.0, json::num (v, "master", 1));
         StringArray need;
         for (int i = 0; i < json::size (v["strips"]); ++i)

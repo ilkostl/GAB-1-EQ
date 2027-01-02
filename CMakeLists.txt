@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.22)
 set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "Mac architectures")
 set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version")
 
-project(GABSAMPLER VERSION 0.3.2)
+project(GABSAMPLER VERSION 0.3.3)
 
 # The name people see: in the window, in the DAW's list, on the app and on the downloads. Change it here and nowhere else.
 # GABSAMPLER, the bundle ID, the two codes and the folder in Core::folder() are never shown. They must stay as they are, because
@@ -44,6 +44,8 @@ juce_add_plugin(GABSAMPLER
     PLUGIN_CODE GbS1
     FORMATS VST3 AU Standalone
     PRODUCT_NAME "${VISIBLE_NAME}"
+    ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/UI/icon/icon.png"
+    ICON_SMALL "${CMAKE_CURRENT_SOURCE_DIR}/UI/icon/icon-small.png"
     DESCRIPTION "Drum and instrument sampler"
     IS_SYNTH TRUE
     NEEDS_MIDI_INPUT TRUE
